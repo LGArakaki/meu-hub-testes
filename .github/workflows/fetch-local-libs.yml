@@ -12,10 +12,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Configurar Node.js 20
-        uses: actions/setup-node@v4
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Instalar pacotes oficiais com versões fixadas (temporário)
         run: npm install --no-save --no-audit --no-fund chart.js@4.4.1 lucide@0.460.0
@@ -30,9 +30,30 @@ jobs:
             if (chartPkg.version !== '4.4.1') { console.error('Versão inesperada de chart.js'); process.exit(1); }
             if (lucidePkg.version !== '0.460.0') { console.error('Versão inesperada de lucide'); process.exit(1); }
           "
+          echo "=== Conteúdo de node_modules/chart.js/dist ==="
+          ls -la node_modules/chart.js/dist
+          echo "=== Conteúdo de node_modules/lucide/dist/umd ==="
+          ls -la node_modules/lucide/dist/umd
+
           mkdir -p _libs_out
-          cp node_modules/chart.js/dist/chart.umd.min.js _libs_out/chart.umd.min.js
-          cp node_modules/lucide/dist/umd/lucide.min.js _libs_out/lucide.min.js
+          if [ -f node_modules/chart.js/dist/chart.umd.min.js ]; then
+            echo "Usando chart.js/dist/chart.umd.min.js"
+            cp node_modules/chart.js/dist/chart.umd.min.js _libs_out/chart.umd.min.js
+          elif [ -f node_modules/chart.js/dist/chart.umd.js ]; then
+            echo "chart.umd.min.js ausente no pacote npm; usando chart.js/dist/chart.umd.js (bundle UMD oficial)"
+            cp node_modules/chart.js/dist/chart.umd.js _libs_out/chart.umd.min.js
+          else
+            echo "ERRO: nenhum bundle UMD de chart.js encontrado."
+            exit 1
+          fi
+
+          if [ -f node_modules/lucide/dist/umd/lucide.min.js ]; then
+            echo "Usando lucide/dist/umd/lucide.min.js"
+            cp node_modules/lucide/dist/umd/lucide.min.js _libs_out/lucide.min.js
+          else
+            echo "ERRO: lucide/dist/umd/lucide.min.js não encontrado."
+            exit 1
+          fi
 
       - name: Validar integridade, minificação, tamanho e SHA-256
         run: |
