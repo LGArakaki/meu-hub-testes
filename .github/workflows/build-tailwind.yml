@@ -1,1 +1,99 @@
+name: Compilar Tailwind CSS 3.4.17
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-tailwind:
+    name: Build tailwind.local.css
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clonar repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Instalar Tailwind CSS 3.4.17 (temporário)
+        run: npm install --no-save --no-audit --no-fund tailwindcss@3.4.17
+
+      - name: Confirmar versão instalada do Tailwind
+        run: |
+          ./node_modules/.bin/tailwindcss --help | head -n 3
+          node -e "const pkg = require('./node_modules/tailwindcss/package.json'); console.log('tailwindcss version:', pkg.version); if (pkg.version !== '3.4.17') process.exit(1);"
+
+      - name: Criar configuração temporária (tw-input.css e tailwind.config.js)
+        run: |
+          cat << 'EOF' > tw-input.css
+          @tailwind base;
+          @tailwind components;
+          @tailwind utilities;
+          EOF
+
+          cat << 'EOF' > tailwind.config.js
+          /** @type {import('tailwindcss').Config} */
+          module.exports = {
+            content: [
+              './index.html',
+              './app.js',
+              './backup.js',
+              './calculations.js',
+              './dashboard.js',
+              './documentos.js',
+              './financas.js',
+              './ponto.js',
+              './storage.js',
+            ],
+            safelist: [
+              'grid-cols-1',
+              'grid-cols-2',
+              'grid-cols-3',
+            ],
+            theme: {
+              extend: {},
+            },
+            plugins: [],
+          };
+          EOF
+
+      - name: Compilar e minificar tailwind.local.css
+        run: ./node_modules/.bin/tailwindcss -i ./tw-input.css -o ./tailwind.local.css --minify
+
+      - name: Validar integridade básica e calcular SHA-256
+        run: |
+          test -f tailwind.local.css
+          test -s tailwind.local.css
+          SIZE=$(wc -c < tailwind.local.css)
+          echo "Tamanho do arquivo: ${SIZE} bytes"
+          if [ "$SIZE" -le 1024 ]; then
+            echo "ERRO: tailwind.local.css está pequeno demais (${SIZE} bytes)."
+            exit 1
+          fi
+          grep -q "grid-cols-1" tailwind.local.css
+          grep -q "grid-cols-2" tailwind.local.css
+          grep -q "grid-cols-3" tailwind.local.css
+          SHA256=$(sha256sum tailwind.local.css | awk '{print $1}')
+          echo "SHA-256: ${SHA256}"
+          echo "### Resultado da compilação Tailwind CSS 3.4.17" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Arquivo:** \`tailwind.local.css\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Tamanho:** ${SIZE} bytes" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **SHA-256:** \`${SHA256}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Disponibilizar artefato para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: meu-hub-tailwind-css
+          path: tailwind.local.css
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remover arquivos temporários
+        if: always()
+        run: rm -rf tw-input.css tailwind.config.js tailwind.local.css node_modules package-lock.json
 
