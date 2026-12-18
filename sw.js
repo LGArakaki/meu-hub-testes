@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meu-hub-v47';
+const CACHE_NAME = 'meu-hub-v48';
 const CDN_CACHE = 'meu-hub-cdn-v2';
 const ASSETS = [
   './',
@@ -13,7 +13,11 @@ const ASSETS = [
   './documentos.js?v=47',
   './app.js?v=47',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png',
+  './apple-touch-icon.png'
 ];
 const CDN_ASSETS = [
   'https://cdn.tailwindcss.com/3.4.17',
