@@ -1,0 +1,220 @@
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const pwaDir = __dirname;
+const calcCode = fs.readFileSync(path.join(pwaDir, 'calculations.js'), 'utf8');
+const storageCode = fs.readFileSync(path.join(pwaDir, 'storage.js'), 'utf8');
+
+function createStorageSandbox(customLocalStorage, hasIndexedDB = false) {
+  const toasts = [];
+  const sandbox = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    Set,
+    Map,
+    Promise,
+    localStorage: customLocalStorage,
+    document: { getElementById: () => null },
+    showToast: (msg, type) => toasts.push({ msg, type }),
+    window: {},
+    module: { exports: {} }
+  };
+  if (hasIndexedDB) {
+    sandbox.indexedDB = { open: () => ({}) };
+  }
+  vm.createContext(sandbox);
+  vm.runInContext(calcCode, sandbox);
+  vm.runInContext(storageCode, sandbox);
+  return {
+    sandbox,
+    toasts,
+    evalIn: (expr) => vm.runInContext(expr, sandbox)
+  };
+}
+
+async function run() {
+  const tests = [];
+  const test = (name, fn) => tests.push({ name, fn });
+
+  test('S1. localStorage indisponível na leitura e gravação informa falha sem quebrar', () => {
+    const brokenStorage = {
+      getItem() { throw new Error('SecurityError: storage disabled'); },
+      setItem() { throw new Error('SecurityError: storage disabled'); }
+    };
+    const { sandbox, toasts, evalIn } = createStorageSandbox(brokenStorage);
+    const loaded = sandbox.loadState();
+    assert.strictEqual(evalIn('storageRecoveryState.corrupted'), true);
+    assert.ok(Array.isArray(loaded.companies));
+    evalIn('state = getDefaultState();');
+    const saved = sandbox.saveState();
+    assert.strictEqual(saved, false);
+    assert.ok(toasts.some(t => t.type === 'error' && t.msg.includes('Gravação bloqueada')));
+  });
+
+  test('S2. Conteúdo corrompido preserva backup bruto e bloqueia sobrescrita', () => {
+    const rawStore = { meu_ponto_empresas_v1: '{corrupted_json:::' };
+    const mockLs = {
+      getItem: (k) => (k in rawStore ? rawStore[k] : null),
+      setItem: (k, v) => { rawStore[k] = String(v); }
+    };
+    const { sandbox, toasts, evalIn } = createStorageSandbox(mockLs);
+    sandbox.loadState();
+    assert.strictEqual(evalIn('storageRecoveryState.corrupted'), true);
+    assert.strictEqual(rawStore.meu_ponto_empresas_v1_corrupted_backup, '{corrupted_json:::');
+    evalIn('state = getDefaultState();');
+    const ok = sandbox.saveState();
+    assert.strictEqual(ok, false);
+    assert.strictEqual(rawStore.meu_ponto_empresas_v1, '{corrupted_json:::');
+    assert.ok(toasts.some(t => t.type === 'error'));
+  });
+
+  test('S3. QuotaExceededError no setItem reverte atomicStateUpdate e informa erro', () => {
+    const rawStore = {};
+    const mockLs = {
+      getItem: (k) => (k in rawStore ? rawStore[k] : null),
+      setItem: (k, v) => {
+        if (k === 'meu_ponto_empresas_v1' && rawStore[k]) {
+          const err = new Error('Quota exceeded');
+          err.name = 'QuotaExceededError';
+          throw err;
+        }
+        rawStore[k] = String(v);
+      }
+    };
+    const { sandbox, toasts, evalIn } = createStorageSandbox(mockLs);
+    evalIn('state = getDefaultState();');
+    assert.strictEqual(sandbox.saveState(), true);
+
+    const ok = sandbox.atomicStateUpdate((st) => {
+      st.finance.accounts.push({ id: 'a_fail', name: 'Conta Falha', currency: 'JPY', balance: 1000 });
+      sandbox.logFinHistory('create_account', 'Conta Falha', null, { entityId: 'a_fail' });
+    });
+    assert.strictEqual(ok, false);
+    assert.strictEqual(evalIn('state.finance.accounts.length'), 0);
+    assert.strictEqual(evalIn('state.finance.finHistory.length'), 0);
+    assert.ok(toasts.some(t => t.type === 'error' && t.msg.includes('QuotaExceeded')));
+  });
+
+  test('S4. Falha na verificação integral (getItem divergente) reverte gravação', () => {
+    let savedOnce = false;
+    const mockLs = {
+      getItem: () => (savedOnce ? '{"stale":true}' : null),
+      setItem: () => { savedOnce = true; }
+    };
+    const { sandbox, toasts, evalIn } = createStorageSandbox(mockLs);
+    evalIn('state = getDefaultState();');
+    const ok = sandbox.atomicStateUpdate((st) => {
+      st.finance.investments.push({ id: 'inv_1', name: 'Inv', currency: 'JPY', currentValue: 5000 });
+    });
+    assert.strictEqual(ok, false);
+    assert.strictEqual(evalIn('state.finance.investments.length'), 0);
+    assert.ok(toasts.some(t => t.type === 'error'));
+  });
+
+  test('S5. IndexedDB indisponível sinaliza erro de abertura sem apagar estado', async () => {
+    const rawStore = {};
+    const mockLs = {
+      getItem: (k) => (k in rawStore ? rawStore[k] : null),
+      setItem: (k, v) => { rawStore[k] = String(v); }
+    };
+    const { sandbox } = createStorageSandbox(mockLs, false);
+    let rejected = false;
+    try {
+      await sandbox.openDocsDB();
+    } catch (e) {
+      rejected = e.message.includes('No IDB');
+    }
+    assert.strictEqual(rejected, true);
+  });
+
+  test('S6. Integridade do histórico: gravação conjunta, IDs únicos e sem duplicação em operações repetidas', () => {
+    const rawStore = {};
+    const mockLs = {
+      getItem: (k) => (k in rawStore ? rawStore[k] : null),
+      setItem: (k, v) => { rawStore[k] = String(v); }
+    };
+    const { sandbox, evalIn } = createStorageSandbox(mockLs);
+    evalIn('state = getDefaultState();');
+
+    const ok = sandbox.atomicStateUpdate((st) => {
+      st.finance.investments.push({ id: 'inv_h1', name: 'CDB', currency: 'JPY', currentValue: 10000, investedCapital: 10000 });
+      sandbox.logFinHistory('create_investment', 'Investimento criado: CDB', null, { entityType: 'investment', entityId: 'inv_h1' });
+      sandbox.logFinHistory('investment_aporte', 'Aporte: CDB', null, { entityType: 'investment', entityId: 'inv_h1', amount: 5000 });
+    });
+    assert.strictEqual(ok, true);
+    assert.strictEqual(evalIn('state.finance.finHistory.length'), 2);
+    const ids = evalIn('state.finance.finHistory.map(h => h.id)');
+    assert.strictEqual(new Set(ids).size, 2);
+  });
+
+  for (const t of tests) {
+    try {
+      await t.fn();
+      console.log(`PASS: ${t.name}`);
+    } catch (err) {
+      console.error(`FAIL: ${t.name}`);
+      console.error(err);
+      process.exitCode = 1;
+    }
+  }
+}
+
+run();
+
+// S7. Proteção de controllerchange do Service Worker durante operação crítica (app.js)
+{
+  const listeners = {};
+  let reloadCount = 0;
+  const toasts = [];
+  const win = {
+    isCriticalOpRunning: true,
+    location: { reload: () => { reloadCount++; } }
+  };
+  const nav = {
+    serviceWorker: {
+      controller: {},
+      addEventListener: (ev, cb) => { listeners[ev] = cb; },
+      register: () => Promise.resolve({ addEventListener: () => {} })
+    }
+  };
+  const appCode = fs.readFileSync(path.join(pwaDir, 'app.js'), 'utf8');
+  const start = appCode.indexOf('let pendingSwWorker = null;');
+  assert.ok(start > -1, 'Bloco de Service Worker não encontrado em app.js');
+  const swSnippet = appCode.slice(start);
+  const ctx = vm.createContext({
+    window: win,
+    navigator: nav,
+    document: { getElementById: () => null },
+    showToast: (msg) => { toasts.push(msg); },
+    console
+  });
+  vm.runInContext(swSnippet, ctx);
+  assert.strictEqual(typeof listeners.controllerchange, 'function', 'Listener controllerchange ausente');
+  assert.strictEqual(typeof win.notifyCriticalOpFinished, 'function', 'notifyCriticalOpFinished ausente');
+  // Dispara controllerchange durante operação crítica -> não pode recarregar
+  listeners.controllerchange();
+  assert.strictEqual(reloadCount, 0, 'Recarregou durante operação crítica!');
+  assert.ok(toasts.some((t) => t.includes('adiada')), 'Toast de adiamento não exibido');
+  // Dispara novamente enquanto ainda crítico -> não duplica
+  listeners.controllerchange();
+  assert.strictEqual(reloadCount, 0);
+  // Encerra operação crítica -> deve recarregar exatamente 1 vez
+  win.isCriticalOpRunning = false;
+  win.notifyCriticalOpFinished();
+  assert.strictEqual(reloadCount, 1, 'Não recarregou após encerrar operação crítica');
+  // Chamada repetida não deve recarregar novamente
+  win.notifyCriticalOpFinished();
+  assert.strictEqual(reloadCount, 1, 'Recarga repetida detectada');
+  console.log('PASS: S7. Service Worker controllerchange bloqueado durante operação crítica e liberado com segurança após conclusão');
+}

@@ -1,0 +1,588 @@
+// Meu Hub - State Persistence, Migrations, Recovery & IndexedDB
+
+const STORAGE_KEY = 'meu_ponto_empresas_v1';
+const CORRUPTED_BACKUP_KEY = 'meu_ponto_empresas_v1_corrupted_backup';
+const BACKUP_META_KEY = 'meu_hub_backup_meta';
+const CURRENT_SCHEMA_VERSION = '3.7';
+const IDB_NAME = 'meu_ponto_files_db';
+const IDB_STORE = 'payslips';
+const DOCS_DB_NAME = 'meu_ponto_docs_db';
+const DOCS_STORE = 'docs';
+
+let memoryPayslipsFallback = [];
+let memoryDocsFallback = [];
+let idbPayslipsTemporary = false;
+let idbDocsTemporary = false;
+
+let storageRecoveryState = {
+  corrupted: false,
+  rawBackup: null,
+  reason: ''
+};
+let lastKnownStorageRaw = null;
+let storageInitialized = false;
+let externalStorageConflict = {
+  detected: false,
+  detectedAt: null
+};
+
+function getDefaultState() {
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    userName: '',
+    theme: 'auto',
+    liquidGlass: false,
+    accent: 'indigo',
+    companies: [],
+    records: [],
+    history: [],
+    dependents: [],
+    finance: {
+      baseCurrency: 'JPY',
+      fxRates: [],
+      accounts: [],
+      transactions: [],
+      investments: [],
+      otherAssets: [],
+      debts: [],
+      goals: [],
+      budgets: {},
+      netWorthSnapshots: [],
+      investmentEvents: [],
+      cards: [],
+      cardPurchases: [],
+      cardInvoicePayments: [],
+      emergencyReserve: { monthlyEssential: 0, targetMonths: 6, monthlyContribution: 0, entries: [] },
+      finHistory: [],
+      trash: []
+    },
+    trash: [],
+    docAlertDays: 30,
+    payments: [],
+    paymentConferences: [],
+    expenses: []
+  };
+}
+
+function migrateState(parsed) {
+  if (!parsed || typeof parsed !== 'object') return getDefaultState();
+  if (!Array.isArray(parsed.companies)) parsed.companies = [];
+  if (!Array.isArray(parsed.records)) parsed.records = [];
+  if (!Array.isArray(parsed.history)) parsed.history = [];
+  if (!Array.isArray(parsed.dependents)) parsed.dependents = [];
+  if (!Array.isArray(parsed.payments)) parsed.payments = [];
+  if (!Array.isArray(parsed.paymentConferences)) parsed.paymentConferences = [];
+  if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
+  if (!Array.isArray(parsed.trash)) parsed.trash = [];
+  if (!parsed.finance || typeof parsed.finance !== 'object') {
+    parsed.finance = getDefaultState().finance;
+  }
+  const fin = parsed.finance;
+  if (!Array.isArray(fin.accounts)) fin.accounts = [];
+  if (!Array.isArray(fin.transactions)) fin.transactions = [];
+  if (!Array.isArray(fin.investments)) fin.investments = [];
+  if (!Array.isArray(fin.otherAssets)) fin.otherAssets = [];
+  if (!Array.isArray(fin.debts)) fin.debts = [];
+  if (!Array.isArray(fin.goals)) fin.goals = [];
+  if (!Array.isArray(fin.fxRates)) fin.fxRates = [];
+  if (!Array.isArray(fin.netWorthSnapshots)) fin.netWorthSnapshots = [];
+  if (!Array.isArray(fin.investmentEvents)) fin.investmentEvents = [];
+  if (!Array.isArray(fin.cards)) fin.cards = [];
+  if (!Array.isArray(fin.cardPurchases)) fin.cardPurchases = [];
+  if (!Array.isArray(fin.cardInvoicePayments)) fin.cardInvoicePayments = [];
+  if (!fin.emergencyReserve || typeof fin.emergencyReserve !== 'object') {
+    fin.emergencyReserve = { monthlyEssential: 0, targetMonths: 6, monthlyContribution: 0, entries: [] };
+  }
+  if (!Array.isArray(fin.emergencyReserve.entries)) fin.emergencyReserve.entries = [];
+  if (!Array.isArray(fin.finHistory)) fin.finHistory = [];
+  if (!Array.isArray(fin.trash)) fin.trash = [];
+  parsed.schemaVersion = CURRENT_SCHEMA_VERSION;
+  if (!parsed.docAlertDays) parsed.docAlertDays = 30;
+  if (!fin.budgets || typeof fin.budgets !== 'object') fin.budgets = {};
+
+  const defaultCurr = typeof normalizeCurrencyCode === 'function'
+    ? normalizeCurrencyCode(parsed.companies[0] ? parsed.companies[0].currency : 'JPY')
+    : 'JPY';
+  if (!fin.baseCurrency) fin.baseCurrency = defaultCurr;
+
+  // Backfill rateSnapshot on legacy Ponto records
+  if (typeof buildRateSnapshot === 'function') {
+    parsed.records.forEach((r) => {
+      if (!r || r.dayType === 'off' || r.dayType === 'absence') return;
+      const comp = parsed.companies.find(c => c.id === r.companyId);
+      if (!r.rateSnapshot && comp && r.end) {
+        r.rateSnapshot = buildRateSnapshot(comp);
+      } else if (r.rateSnapshot && comp) {
+        if (r.rateSnapshot.currency === undefined) r.rateSnapshot.currency = comp.currency || '¥';
+        if (r.rateSnapshot.breakNightInsideMin === undefined) {
+          r.rateSnapshot.breakNightInsideMin = (comp.breakNightInsideMin !== undefined && comp.breakNightInsideMin !== null && comp.breakNightInsideMin !== '') ? Number(comp.breakNightInsideMin) : null;
+        }
+      }
+    });
+  }
+
+  // Preserve original currency on finance entries
+  if (typeof normalizeCurrencyCode === 'function') {
+    fin.accounts.forEach((a) => { if (a && !a.currency) a.currency = fin.baseCurrency; });
+    fin.transactions.forEach((t) => {
+      if (!t) return;
+      if (!t.currency) {
+        const acc = fin.accounts.find(a => a.id === t.accountId);
+        t.currency = acc && acc.currency ? acc.currency : fin.baseCurrency;
+      }
+    });
+    fin.investments.forEach((i) => {
+      if (!i) return;
+      if (!i.currency) i.currency = fin.baseCurrency;
+      const canonicalVal = i.currentValue !== undefined && i.currentValue !== null && i.currentValue !== ''
+        ? (Number(i.currentValue) || 0)
+        : (Number(i.amount) || 0);
+      i.currentValue = canonicalVal;
+      i.amount = canonicalVal;
+      if (i.investedCapital === undefined) i.investedCapital = canonicalVal;
+      if (i.redeemedCapital === undefined) i.redeemedCapital = 0;
+      if (i.yieldsReceived === undefined) i.yieldsReceived = 0;
+      if (!Array.isArray(i.valuations)) i.valuations = [];
+      i.archived = Boolean(i.archived);
+    });
+    fin.otherAssets.forEach((o) => { if (o && !o.currency) o.currency = fin.baseCurrency; });
+    fin.debts.forEach((d) => { if (d && !d.currency) d.currency = fin.baseCurrency; });
+    fin.goals.forEach((g) => { if (g && !g.currency) g.currency = fin.baseCurrency; });
+    parsed.expenses.forEach((x) => { if (x && !x.currency) x.currency = fin.baseCurrency; });
+
+    const invById = {};
+    fin.investments.forEach((i) => { if (i && i.id) invById[i.id] = i; });
+    const accById = {};
+    fin.accounts.forEach((a) => { if (a && a.id) accById[a.id] = a; });
+    const evById = {};
+
+    fin.investmentEvents.forEach((ev) => {
+      if (!ev) return;
+      if (ev.id) evById[ev.id] = ev;
+      const inv = invById[ev.investmentId];
+      const acc = ev.accountId ? accById[ev.accountId] : null;
+      const invCurr = normalizeCurrencyCode(ev.currency || ev.targetCurrency || (inv && inv.currency) || fin.baseCurrency);
+      const srcCurr = normalizeCurrencyCode(ev.sourceCurrency || (acc && acc.currency) || invCurr);
+      const amt = Number(ev.amount) || 0;
+      ev.currency = invCurr;
+      ev.targetCurrency = invCurr;
+      ev.sourceCurrency = srcCurr;
+      if (ev.targetAmount === undefined || ev.targetAmount === null) ev.targetAmount = amt;
+      if (ev.fxRate === undefined || ev.fxRate === null || !(Number(ev.fxRate) > 0)) ev.fxRate = 1;
+      if (ev.feeAmount === undefined || ev.feeAmount === null) ev.feeAmount = 0;
+      if (ev.grossAmount === undefined || ev.grossAmount === null) {
+        ev.grossAmount = ev.sourceAmount !== undefined && ev.sourceAmount !== null ? Number(ev.sourceAmount) : amt;
+      }
+      if (ev.netAmount === undefined || ev.netAmount === null) {
+        ev.netAmount = ev.sourceAmount !== undefined && ev.sourceAmount !== null ? Number(ev.sourceAmount) : ev.grossAmount;
+      }
+      if (ev.sourceAmount === undefined || ev.sourceAmount === null) ev.sourceAmount = ev.netAmount;
+      if (!ev.destinationType) {
+        if (ev.kind === 'rendimento_reinvestido') ev.destinationType = 'reinvested';
+        else if (ev.accountId) ev.destinationType = 'account';
+        else if (ev.kind === 'resgate') ev.destinationType = 'external';
+        else ev.destinationType = 'none';
+      }
+    });
+
+    fin.transactions.forEach((t) => {
+      if (!t) return;
+      if (t.invEventId && (t.type === 'expense' || t.type === 'income')) {
+        const ev = evById[t.invEventId];
+        if (ev) {
+          if (ev.kind === 'aporte') t.type = 'investment_contribution';
+          else if (ev.kind === 'resgate') t.type = 'investment_redemption';
+          else if (ev.kind === 'rendimento_recebido' || ev.kind === 'rendimento') t.type = 'investment_yield';
+        } else if (typeof classifyFinancialTransaction === 'function') {
+          const role = classifyFinancialTransaction(t, evById);
+          if (role !== 'other') t.type = role;
+        }
+      }
+    });
+  }
+
+  return parsed;
+}
+
+function loadState() {
+  storageRecoveryState = { corrupted: false, rawBackup: null, reason: '' };
+  let raw = null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+  } catch (e) {
+    storageRecoveryState = { corrupted: true, rawBackup: null, reason: 'Armazenamento local inacessível.' };
+    return getDefaultState();
+  }
+  if (!raw) {
+    lastKnownStorageRaw = null;
+    storageInitialized = true;
+    externalStorageConflict = { detected: false, detectedAt: null };
+    return getDefaultState();
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.companies)) {
+      throw new Error('Estrutura de dados inválida');
+    }
+    lastKnownStorageRaw = raw;
+    storageInitialized = true;
+    externalStorageConflict = { detected: false, detectedAt: null };
+    return migrateState(parsed);
+  } catch (e) {
+    // Preserve raw corrupted content instead of silently overwriting it
+    try { localStorage.setItem(CORRUPTED_BACKUP_KEY, raw); } catch (err) {}
+    storageRecoveryState = {
+      corrupted: true,
+      rawBackup: raw,
+      reason: e && e.message ? e.message : 'JSON corrompido'
+    };
+    return getDefaultState();
+  }
+}
+
+function clearCorruptionState() {
+  storageRecoveryState = { corrupted: false, rawBackup: null, reason: '' };
+  try { localStorage.removeItem(CORRUPTED_BACKUP_KEY); } catch (e) {}
+}
+
+function esc(v) {
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function validateStateStructure(obj) {
+  if (!obj || typeof obj !== 'object') return false;
+  if (!Array.isArray(obj.companies) || !Array.isArray(obj.records)) return false;
+  if (!obj.finance || typeof obj.finance !== 'object') return false;
+  if (!Array.isArray(obj.finance.accounts) || !Array.isArray(obj.finance.transactions) || !Array.isArray(obj.finance.investments)) return false;
+  return true;
+}
+
+function saveState(forceOverwrite = false) {
+  if (storageRecoveryState.corrupted && !forceOverwrite) {
+    if (typeof showToast === 'function') {
+      showToast('Gravação bloqueada: armazenamento anterior corrompido preservado. Use a recuperação de dados.', 'error');
+    }
+    return false;
+  }
+  if (!forceOverwrite && storageInitialized) {
+    let currentRaw = null;
+    try {
+      currentRaw = localStorage.getItem(STORAGE_KEY);
+    } catch (e) {
+      if (typeof showToast === 'function') {
+        showToast('Gravação bloqueada: não foi possível verificar alterações recentes no armazenamento local.', 'error');
+      }
+      return false;
+    }
+    if (currentRaw !== lastKnownStorageRaw) {
+      externalStorageConflict = { detected: true, detectedAt: new Date().toISOString() };
+      const msg = currentRaw === null
+        ? 'Conflito entre abas: os dados foram removidos em outra aba. Gravação pausada para evitar sobrescrita acidental.'
+        : 'Conflito entre abas: outra aba alterou os dados mais recentemente. Gravação pausada para evitar sobrescrita. Recarregue a aba quando salvar seu rascunho.';
+      if (typeof showToast === 'function') {
+        showToast(msg, 'error');
+      }
+      return false;
+    }
+  }
+  if (!validateStateStructure(state)) {
+    if (typeof showToast === 'function') {
+      showToast('Gravação bloqueada: estrutura de dados incompleta detectada.', 'error');
+    }
+    return false;
+  }
+  try {
+    const serialized = JSON.stringify(state);
+    localStorage.setItem(STORAGE_KEY, serialized);
+    const verify = localStorage.getItem(STORAGE_KEY);
+    if (verify === null || verify !== serialized) {
+      throw new Error('Verificação integral de gravação falhou');
+    }
+    lastKnownStorageRaw = serialized;
+    storageInitialized = true;
+    if (forceOverwrite) {
+      externalStorageConflict = { detected: false, detectedAt: null };
+    }
+    const lbl = document.getElementById('last-saved-label');
+    if (lbl) lbl.textContent = `Salvo em ${new Date().toLocaleTimeString('pt-BR')}`;
+    return true;
+  } catch (e) {
+    const isQuota = e && (e.name === 'QuotaExceededError' || e.code === 22);
+    if (typeof showToast === 'function') {
+      showToast(
+        isQuota
+          ? 'Espaço local esgotado (QuotaExceeded)! Exporte um backup criptografado e libere espaço.'
+          : 'Falha ao salvar permanentemente no navegador! Faça um backup agora.',
+        'error'
+      );
+    }
+    return false;
+  }
+}
+
+function atomicStateUpdate(mutatorFn) {
+  const snapshot = JSON.parse(JSON.stringify(state));
+  try {
+    const result = mutatorFn(state);
+    if (result === false) {
+      state = snapshot;
+      return false;
+    }
+    if (!saveState()) {
+      state = snapshot;
+      return false;
+    }
+    return true;
+  } catch (err) {
+    state = snapshot;
+    throw err;
+  }
+}
+
+function getBackupMeta() {
+  try {
+    return JSON.parse(localStorage.getItem(BACKUP_META_KEY)) || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveBackupMeta(patch) {
+  try {
+    const prev = getBackupMeta();
+    localStorage.setItem(BACKUP_META_KEY, JSON.stringify({ ...prev, ...patch }));
+  } catch (e) {}
+}
+
+function logHistory(companyId, action, summary, snapshotBefore = null, recordId = null) {
+  if (!Array.isArray(state.history)) state.history = [];
+  state.history.unshift({
+    id: `h_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    companyId,
+    at: new Date().toISOString(),
+    action,
+    summary,
+    recordId,
+    snapshotBefore: snapshotBefore ? JSON.parse(JSON.stringify(snapshotBefore)) : null
+  });
+  if (state.history.length > 100) state.history = state.history.slice(0, 100);
+}
+
+function logFinHistory(action, summary, snapshotBefore = null, meta = {}) {
+  if (!state.finance) state.finance = getDefaultState().finance;
+  if (!Array.isArray(state.finance.finHistory)) state.finance.finHistory = [];
+  const dtStr = meta.date || (typeof toLocalDateStr === 'function' ? toLocalDateStr() : '');
+  state.finance.finHistory.unshift({
+    id: `fh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    date: dtStr,
+    at: new Date().toISOString(),
+    origin: meta.origin || 'Minhas Finanças',
+    type: meta.type || action,
+    entityType: meta.entityType || null,
+    entityId: meta.entityId || meta.refId || null,
+    prevValue: meta.prevValue !== undefined ? meta.prevValue : null,
+    newValue: meta.newValue !== undefined ? meta.newValue : null,
+    amount: meta.amount !== undefined ? Number(meta.amount) : null,
+    currency: meta.currency || null,
+    refId: meta.refId || null,
+    note: meta.note || '',
+    action,
+    summary,
+    snapshotBefore: snapshotBefore ? JSON.parse(JSON.stringify(snapshotBefore)) : null
+  });
+  if (state.finance.finHistory.length > 300) state.finance.finHistory = state.finance.finHistory.slice(0, 300);
+}
+
+// ==================== INDEXEDDB (PAYSLIPS, FOTOS DIÁRIAS & DOCUMENTOS) ====================
+function warnTemporaryStorage(area) {
+  if (typeof showToast === 'function') {
+    showToast(`Atenção: armazenamento permanente (${area}) indisponível. Dados salvos apenas temporariamente nesta sessão!`, 'error');
+  }
+}
+
+function openPayslipDB() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('No IndexedDB'));
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('Erro ao abrir IndexedDB de holerites'));
+  });
+}
+
+async function savePayslipRecord(item) {
+  try {
+    const db = await openPayslipDB();
+    await new Promise((res, rej) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(item);
+      tx.oncomplete = res;
+      tx.onerror = tx.onabort = () => rej(tx.error || new Error('IDB write error'));
+    });
+    idbPayslipsTemporary = false;
+    return { ok: true, temporary: false };
+  } catch (e) {
+    idbPayslipsTemporary = true;
+    memoryPayslipsFallback = [...memoryPayslipsFallback.filter(x => x.id !== item.id), item];
+    warnTemporaryStorage('holerites/fotos');
+    return { ok: true, temporary: true, error: e && e.message };
+  }
+}
+
+async function listPayslipsByCompany(companyId) {
+  try {
+    const db = await openPayslipDB();
+    const all = await new Promise((res, rej) => {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).getAll();
+      req.onsuccess = () => res(req.result || []);
+      req.onerror = () => rej(req.error);
+    });
+    return all.filter(x => x.companyId === companyId && x.kind !== 'daily_report').sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  } catch (e) {
+    return memoryPayslipsFallback.filter(x => x.companyId === companyId && x.kind !== 'daily_report');
+  }
+}
+
+async function listAllPayslipRecords() {
+  try {
+    const db = await openPayslipDB();
+    const res = await new Promise((resolve, rej) => {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => rej(req.error);
+    });
+    return res;
+  } catch (e) {
+    idbPayslipsTemporary = true;
+    return memoryPayslipsFallback || [];
+  }
+}
+
+async function replaceAllPayslipsTransactional(items) {
+  const db = await openPayslipDB();
+  await new Promise((res, rej) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    const store = tx.objectStore(IDB_STORE);
+    store.clear();
+    for (const item of items) store.put(item);
+    tx.oncomplete = res;
+    tx.onerror = tx.onabort = () => rej(tx.error || new Error('Falha na transação de holerites'));
+  });
+  // Verify persisted count
+  const verify = await listAllPayslipRecords();
+  if (verify.length !== items.length) {
+    throw new Error(`Confirmação de holerites falhou (${verify.length}/${items.length})`);
+  }
+  idbPayslipsTemporary = false;
+  return verify.length;
+}
+
+async function deletePayslipById(id) {
+  try {
+    const db = await openPayslipDB();
+    await new Promise((res, rej) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(id);
+      tx.oncomplete = res;
+      tx.onerror = tx.onabort = () => rej(tx.error);
+    });
+  } catch (e) {
+    memoryPayslipsFallback = memoryPayslipsFallback.filter(x => x.id !== id);
+  }
+}
+
+function openDocsDB() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('No IDB'));
+    const req = indexedDB.open(DOCS_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(DOCS_STORE)) {
+        req.result.createObjectStore(DOCS_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('Erro ao abrir IndexedDB de documentos'));
+  });
+}
+
+async function listAllDocRecordsStrict() {
+  const db = await openDocsDB();
+  return new Promise((res, rej) => {
+    const t = db.transaction(DOCS_STORE, 'readonly');
+    const r = t.objectStore(DOCS_STORE).getAll();
+    t.oncomplete = () => res(r.result || []);
+    t.onerror = t.onabort = () => rej(t.error || new Error('Erro ao ler documentos'));
+  });
+}
+
+async function replaceAllDocsTransactional(docs) {
+  const db = await openDocsDB();
+  await new Promise((res, rej) => {
+    const t = db.transaction(DOCS_STORE, 'readwrite');
+    const store = t.objectStore(DOCS_STORE);
+    store.clear();
+    for (const rec of docs) store.put(rec);
+    t.oncomplete = res;
+    t.onerror = t.onabort = () => rej(t.error || new Error('Falha na transação de documentos'));
+  });
+  const verify = await listAllDocRecordsStrict();
+  if (verify.length !== docs.length) {
+    throw new Error(`Confirmação de documentos falhou (${verify.length}/${docs.length})`);
+  }
+  idbDocsTemporary = false;
+  return verify.length;
+}
+
+async function docsTx(modeStr, fn) {
+  try {
+    const db = await openDocsDB();
+    const res = await new Promise((res, rej) => {
+      const t = db.transaction(DOCS_STORE, modeStr);
+      const r = fn(t.objectStore(DOCS_STORE));
+      t.oncomplete = () => res(r.result);
+      t.onerror = t.onabort = () => rej(t.error || new Error('Docs IDB error'));
+    });
+    idbDocsTemporary = false;
+    return res;
+  } catch (e) {
+    idbDocsTemporary = true;
+    if (modeStr === 'readonly') return memoryDocsFallback;
+    warnTemporaryStorage('documentos');
+    return null;
+  }
+}
+
+let state = loadState();
+
+// Detecção de alterações externas em outra aba (limitada à mesma origem; não substitui lock distribuído)
+function initMultiTabStorageListener() {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  window.addEventListener('storage', (event) => {
+    if (!event || event.key !== STORAGE_KEY) return;
+    if (event.newValue === lastKnownStorageRaw) return;
+    externalStorageConflict = { detected: true, detectedAt: new Date().toISOString() };
+    const msg = event.newValue === null
+      ? 'Atenção: os dados foram removidos em outra aba. Seu formulário atual não foi fechado, mas novas gravações serão pausadas.'
+      : 'Atenção: os dados foram atualizados em outra aba. Seu formulário atual não foi fechado, mas novas gravações serão pausadas para evitar sobrescrever dados mais recentes.';
+    if (typeof showToast === 'function') {
+      showToast(msg, 'info');
+    }
+  });
+}
+function clearExternalStorageConflict() {
+  externalStorageConflict = { detected: false, detectedAt: null };
+  try { lastKnownStorageRaw = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+}
+initMultiTabStorageListener();
