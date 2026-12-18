@@ -1,9 +1,11 @@
-const CACHE_NAME = 'meu-hub-v50';
+const CACHE_NAME = 'meu-hub-v51';
 const CDN_CACHE = 'meu-hub-cdn-v2';
 const ASSETS = [
   './',
   './index.html',
   './tailwind.local.css?v=1',
+  './chart.umd.min.js?v=1',
+  './lucide.min.js?v=1',
   './styles.css?v=322',
   './calculations.js?v=47',
   './storage.js?v=47',
@@ -21,13 +23,10 @@ const ASSETS = [
   './apple-touch-icon.png'
 ];
 const CDN_ASSETS = [
-  'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
-  'https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js',
   'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
 ];
 const CDN_ORIGINS = [
-  'https://cdn.jsdelivr.net/',
-  'https://unpkg.com/'
+  'https://cdn.jsdelivr.net/'
 ];
 let lastCdnFailures = [];
 
