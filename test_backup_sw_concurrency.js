@@ -356,12 +356,29 @@ async function runBackupTests() {
       version: 2, state: newState, payslips: [], docs: [], extras: { encryptedSignature: validSigA }
     }, [], 'SenhaTeste123');
 
+    let saveStateCalls = 0;
+    let replaceDocsCalls = 0;
+    let replacePsCalls = 0;
+    const origSave = env.ctx.saveState;
+    const origRepDocs = env.ctx.replaceAllDocsTransactional;
+    const origRepPs = env.ctx.replaceAllPayslipsTransactional;
+    env.ctx.saveState = (...args) => { saveStateCalls++; return origSave(...args); };
+    env.ctx.replaceAllDocsTransactional = async (...args) => { replaceDocsCalls++; return origRepDocs(...args); };
+    env.ctx.replaceAllPayslipsTransactional = async (...args) => { replacePsCalls++; return origRepPs(...args); };
+
     env.setFailSigRead(true);
     let errMsg = '';
     try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123'); } catch (e) { errMsg = e.message; }
     env.setFailSigRead(false);
 
+    env.ctx.saveState = origSave;
+    env.ctx.replaceAllDocsTransactional = origRepDocs;
+    env.ctx.replaceAllPayslipsTransactional = origRepPs;
+
     assert.ok(errMsg.includes('cancelada preventivamente') && errMsg.includes('rollback'), `got: ${errMsg}`);
+    assert.strictEqual(saveStateCalls, 0, 'saveState() NÃO pode ser executado quando o snapshot da assinatura falha');
+    assert.strictEqual(replaceDocsCalls, 0, 'replaceAllDocsTransactional() NÃO pode ser executado');
+    assert.strictEqual(replacePsCalls, 0, 'replaceAllPayslipsTransactional() NÃO pode ser executado');
     assert.strictEqual(vm.runInContext('state.companies[0].name', env.ctx), origCompany, 'state não pode ter sido alterado');
     assert.strictEqual(env.getDocs()[0].id, 'doc_orig', 'docs não podem ter sido alterados');
     assert.strictEqual(env.getPayslips()[0].id, 'ps_orig', 'payslips não podem ter sido alterados');
