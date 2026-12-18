@@ -1,0 +1,74 @@
+name: Obter Chart.js e Lucide locais
+
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-libs:
+    name: Fetch Chart.js 4.4.1 & Lucide 0.460.0
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Instalar pacotes oficiais com versões fixadas (temporário)
+        run: npm install --no-save --no-audit --no-fund chart.js@4.4.1 lucide@0.460.0
+
+      - name: Confirmar versões exatas e extrair arquivos esperados
+        run: |
+          node -e "
+            const chartPkg = require('./node_modules/chart.js/package.json');
+            const lucidePkg = require('./node_modules/lucide/package.json');
+            console.log('chart.js version:', chartPkg.version);
+            console.log('lucide version:', lucidePkg.version);
+            if (chartPkg.version !== '4.4.1') { console.error('Versão inesperada de chart.js'); process.exit(1); }
+            if (lucidePkg.version !== '0.460.0') { console.error('Versão inesperada de lucide'); process.exit(1); }
+          "
+          mkdir -p _libs_out
+          cp node_modules/chart.js/dist/chart.umd.min.js _libs_out/chart.umd.min.js
+          cp node_modules/lucide/dist/umd/lucide.min.js _libs_out/lucide.min.js
+
+      - name: Validar integridade, minificação, tamanho e SHA-256
+        run: |
+          echo "### Bibliotecas obtidas — Etapa 2.5B (Fase 1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Arquivo | Tamanho (bytes) | Linhas | Sintaxe JS | SHA-256 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+
+          for f in _libs_out/chart.umd.min.js _libs_out/lucide.min.js; do
+            NAME=$(basename "$f")
+            test -f "$f"
+            test -s "$f"
+            SIZE=$(wc -c < "$f")
+            LINES=$(wc -l < "$f")
+            if [ "$SIZE" -le 10240 ]; then
+              echo "ERRO: $NAME está pequeno demais ($SIZE bytes)."
+              exit 1
+            fi
+            node --check "$f"
+            SHA256=$(sha256sum "$f" | awk '{print $1}')
+            echo "VALIDADO: $NAME | ${SIZE} bytes | ${LINES} linhas | SHA-256: ${SHA256}"
+            echo "| \`${NAME}\` | ${SIZE} | ${LINES} | OK | \`${SHA256}\` |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+          ls -la _libs_out
+
+      - name: Disponibilizar artefato meu-hub-bibliotecas-locais
+        uses: actions/upload-artifact@v4
+        with:
+          name: meu-hub-bibliotecas-locais
+          path: |
+            _libs_out/chart.umd.min.js
+            _libs_out/lucide.min.js
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remover arquivos temporários
+        if: always()
+        run: rm -rf _libs_out node_modules package-lock.json
