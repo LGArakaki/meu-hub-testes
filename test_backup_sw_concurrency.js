@@ -140,10 +140,11 @@ function makeBackupEnv() {
   let failDocsWrite = false;
   let failPsWrite = false;
   let failSigRollback = false;
+  let failSigRead = false;
   let downloadedBlob = null;
   const sigKey = 'meu_ponto_sig';
   const localStorageMock = {
-    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    getItem: (k) => { if (failSigRead && k === sigKey) throw new Error('SIG_READ_FAIL'); return store.has(k) ? store.get(k) : null; },
     setItem: (k, v) => {
       if (failSigRollback && k === sigKey) throw new Error('SIG_WRITE_FAIL');
       store.set(k, String(v));
@@ -195,7 +196,8 @@ function makeBackupEnv() {
     getDownloaded: () => downloadedBlob,
     setFailDocs: (v) => { failDocsWrite = v; },
     setFailPs: (v) => { failPsWrite = v; },
-    setFailSigRollback: (v) => { failSigRollback = v; }
+    setFailSigRollback: (v) => { failSigRollback = v; },
+    setFailSigRead: (v) => { failSigRead = v; }
   };
 }
 
@@ -337,6 +339,69 @@ async function runBackupTests() {
     try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123'); } catch (e) { errMsg = e.message; }
     assert.ok(errMsg.includes('assinatura digital') && errMsg.includes('NÃO pôde ser concluído'), `got: ${errMsg}`);
     console.log('PASS: B9. Falha no rollback da assinatura digital reportada explicitamente');
+  }
+
+  // B10: Falha ao ler assinatura anterior durante restauração -> cancela antes de alterar state, IndexedDB ou assinatura
+  {
+    const env = makeBackupEnv();
+    env.store.set('meu_ponto_sig', validSigB);
+    const origCompany = 'Empresa Original';
+    vm.runInContext(`state.companies = [{ id: "c_orig", name: "${origCompany}", currency: "JPY", hourlyRate: 1200 }]; saveState(true);`, env.ctx);
+    env.setDocs([{ id: 'doc_orig', name: 'Original', pages: [new NodeBlob([pngBytes], { type: 'image/png' })] }]);
+    env.setPayslips([{ id: 'ps_orig', companyId: 'c_orig', name: 'ps.png', type: 'image/png', size: 12 }]);
+
+    const newState = JSON.parse(vm.runInContext('JSON.stringify(state)', env.ctx));
+    newState.companies[0].name = 'Empresa Nova';
+    const blob = await buildCustomMhbk(env.ctx, 'MHBK2', {
+      version: 2, state: newState, payslips: [], docs: [], extras: { encryptedSignature: validSigA }
+    }, [], 'SenhaTeste123');
+
+    env.setFailSigRead(true);
+    let errMsg = '';
+    try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123'); } catch (e) { errMsg = e.message; }
+    env.setFailSigRead(false);
+
+    assert.ok(errMsg.includes('cancelada preventivamente') && errMsg.includes('rollback'), `got: ${errMsg}`);
+    assert.strictEqual(vm.runInContext('state.companies[0].name', env.ctx), origCompany, 'state não pode ter sido alterado');
+    assert.strictEqual(env.getDocs()[0].id, 'doc_orig', 'docs não podem ter sido alterados');
+    assert.strictEqual(env.getPayslips()[0].id, 'ps_orig', 'payslips não podem ter sido alterados');
+    assert.strictEqual(env.store.get('meu_ponto_sig'), validSigB, 'assinatura não pode ter sido alterada');
+    console.log('PASS: B10. Falha ao ler assinatura anterior cancela restauração sem alterar state, IndexedDB ou assinatura');
+  }
+
+  // B11: Falha ao ler assinatura durante exportação -> cancela e não apresenta backup como completo
+  {
+    const env = makeBackupEnv();
+    env.setFailSigRead(true);
+    let errMsg = '';
+    try { await env.ctx.createUnifiedEncryptedBackup('SenhaTeste123'); } catch (e) { errMsg = e.message; }
+    env.setFailSigRead(false);
+    assert.ok(errMsg.includes('Falha ao ler a assinatura digital'), `got: ${errMsg}`);
+    assert.strictEqual(env.getDownloaded(), null, 'não deve gerar download de backup incompleto');
+    console.log('PASS: B11. Falha ao ler assinatura na exportação bloqueia backup incompleto');
+  }
+
+  // B12: Assinatura malformada durante exportação -> informa problema sem apagar nem modificar a chave original
+  {
+    const env = makeBackupEnv();
+    const badRaw = '{assinatura_corrompida';
+    env.store.set('meu_ponto_sig', badRaw);
+    let errMsg = '';
+    try { await env.ctx.createUnifiedEncryptedBackup('SenhaTeste123'); } catch (e) { errMsg = e.message; }
+    assert.ok(errMsg.includes('estrutura inválida'), `got: ${errMsg}`);
+    assert.strictEqual(env.store.get('meu_ponto_sig'), badRaw, 'assinatura original não pode ser alterada ou apagada');
+    assert.strictEqual(env.getDownloaded(), null);
+    console.log('PASS: B12. Assinatura malformada na exportação gera aviso e preserva chave original intacta');
+  }
+
+  // B13: Exportação normal quando não existe assinatura cadastrada
+  {
+    const env = makeBackupEnv();
+    assert.strictEqual(env.store.has('meu_ponto_sig'), false);
+    const report = await env.ctx.createUnifiedEncryptedBackup('SenhaTeste123');
+    assert.strictEqual(report.ok, true);
+    assert.ok(env.getDownloaded() && env.getDownloaded().size > 0);
+    console.log('PASS: B13. Exportação normal sem assinatura cadastrada concluída com sucesso');
   }
 }
 

@@ -127,12 +127,18 @@ async function createUnifiedEncryptedBackup(pass) {
   }
 
   let encryptedSignature = null;
+  let rawSig = null;
   try {
-    const rawSig = localStorage.getItem(SIG_STORAGE_KEY);
-    if (rawSig && isValidEncryptedSigPayload(rawSig)) {
-      encryptedSignature = rawSig;
+    rawSig = localStorage.getItem(SIG_STORAGE_KEY);
+  } catch (e) {
+    throw new Error('Falha ao ler a assinatura digital local. Backup completo cancelado para evitar perda silenciosa da assinatura.');
+  }
+  if (rawSig !== null && rawSig !== '') {
+    if (!isValidEncryptedSigPayload(rawSig)) {
+      throw new Error('A assinatura digital salva localmente está com estrutura inválida. Backup completo cancelado para evitar perda silenciosa (a assinatura original não foi alterada).');
     }
-  } catch (e) {}
+    encryptedSignature = rawSig;
+  }
 
   const payload = {
     version: 2,
@@ -281,10 +287,18 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
   const prevWasCorrupted = storageRecoveryState.corrupted;
   let prevSigRaw = null;
   let prevSigReadOk = true;
-  try {
-    prevSigRaw = localStorage.getItem(SIG_STORAGE_KEY);
-  } catch (e) {
-    prevSigReadOk = false;
+  if (hasSigField) {
+    try {
+      prevSigRaw = localStorage.getItem(SIG_STORAGE_KEY);
+    } catch (e) {
+      throw new Error('Não foi possível ler a assinatura digital atual para garantir o rollback. Restauração cancelada preventivamente sem alterar seus dados.');
+    }
+  } else {
+    try {
+      prevSigRaw = localStorage.getItem(SIG_STORAGE_KEY);
+    } catch (e) {
+      prevSigReadOk = false;
+    }
   }
   let prevDocs = [];
   let prevPayslips = [];
