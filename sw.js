@@ -1,9 +1,9 @@
-const CACHE_NAME = 'meu-hub-v48';
+const CACHE_NAME = 'meu-hub-v49';
 const CDN_CACHE = 'meu-hub-cdn-v2';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=321',
+  './styles.css?v=322',
   './calculations.js?v=47',
   './storage.js?v=47',
   './backup.js?v=47',
