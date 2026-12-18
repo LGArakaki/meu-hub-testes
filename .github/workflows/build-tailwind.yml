@@ -1,6 +1,6 @@
 name: Compilar Tailwind CSS 3.4.17
 
-on:
+"on":
   workflow_dispatch:
 
 permissions:
