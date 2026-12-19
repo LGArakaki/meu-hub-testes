@@ -1,0 +1,296 @@
+name: Obter e Validar SheetJS 0.18.5
+
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-sheetjs:
+    name: Fetch & Validate SheetJS (xlsx@0.18.5)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Baixar pacote oficial xlsx@0.18.5 do registro npm e verificar integridade
+        run: |
+          set -euo pipefail
+          rm -rf _sheetjs_tmp _sheetjs_out
+          mkdir -p _sheetjs_tmp _sheetjs_out
+
+          EXPECTED_VERSION="0.18.5"
+          EXPECTED_TARBALL="$(npm view "xlsx@${EXPECTED_VERSION}" dist.tarball)"
+          EXPECTED_INTEGRITY="$(npm view "xlsx@${EXPECTED_VERSION}" dist.integrity)"
+
+          echo "Origem oficial (tarball): ${EXPECTED_TARBALL}"
+          echo "Integridade publicada (npm): ${EXPECTED_INTEGRITY}"
+
+          TARBALL_FILE="$(npm pack "xlsx@${EXPECTED_VERSION}" --pack-destination _sheetjs_tmp | tail -n 1)"
+          TARBALL_PATH="_sheetjs_tmp/${TARBALL_FILE}"
+          test -f "${TARBALL_PATH}"
+
+          TARBALL_SHA256="$(sha256sum "${TARBALL_PATH}" | awk '{print $1}')"
+          TARBALL_BYTES="$(wc -c < "${TARBALL_PATH}")"
+
+          # Comparar SHA-512 SRI do tarball baixado com dist.integrity publicado pelo npm
+          ACTUAL_INTEGRITY="$(node -e "
+            const fs = require('fs');
+            const crypto = require('crypto');
+            const buf = fs.readFileSync(process.argv[1]);
+            console.log('sha512-' + crypto.createHash('sha512').update(buf).digest('base64'));
+          " "${TARBALL_PATH}")"
+
+          echo "Integridade calculada: ${ACTUAL_INTEGRITY}"
+          if [ "${ACTUAL_INTEGRITY}" != "${EXPECTED_INTEGRITY}" ]; then
+            echo "ERRO: Integridade do tarball diverge do registro npm!"
+            exit 1
+          fi
+
+          # Extrair pacote e confirmar versão
+          tar -xzf "${TARBALL_PATH}" -C _sheetjs_tmp
+          ACTUAL_VERSION="$(node -e "
+            const pkg = require('./_sheetjs_tmp/package/package.json');
+            console.log(pkg.version);
+          ")"
+
+          echo "Versão confirmada no package.json: ${ACTUAL_VERSION}"
+          if [ "${ACTUAL_VERSION}" != "${EXPECTED_VERSION}" ]; then
+            echo "ERRO: Versão obtida (${ACTUAL_VERSION}) difere de ${EXPECTED_VERSION}."
+            exit 1
+          fi
+
+          # Registrar metadados para o relatório
+          {
+            echo "Versão obtida: ${ACTUAL_VERSION}"
+            echo "Origem oficial: ${EXPECTED_TARBALL}"
+            echo "Tarball: ${TARBALL_FILE} (${TARBALL_BYTES} bytes)"
+            echo "Tarball SHA-256: ${TARBALL_SHA256}"
+            echo "Integridade npm (dist.integrity): ${EXPECTED_INTEGRITY}"
+            echo "Integridade calculada: ${ACTUAL_INTEGRITY}"
+            echo "Verificação de integridade: OK (match exato)"
+            echo ""
+          } > _sheetjs_out/validation-report.txt
+
+      - name: Localizar, validar sintaxe, tamanho, SHA-256 e compatibilidade das APIs
+        run: |
+          set -euo pipefail
+
+          node - << 'EOF'
+          const fs = require('fs');
+          const path = require('path');
+          const crypto = require('crypto');
+          const vm = require('vm');
+          const { execFileSync } = require('child_process');
+
+          const distDir = path.resolve('_sheetjs_tmp/package/dist');
+          const outDir = path.resolve('_sheetjs_out');
+          const reportPath = path.join(outDir, 'validation-report.txt');
+
+          const candidates = [
+            { key: 'full', name: 'xlsx.full.min.js' },
+            { key: 'mini', name: 'xlsx.mini.min.js' }
+          ];
+
+          const lines = [];
+          const summaryRows = [];
+
+          // Listar arquivos disponíveis em dist/
+          const distFiles = fs.existsSync(distDir) ? fs.readdirSync(distDir).sort() : [];
+          lines.push('Arquivos encontrados em dist/: ' + distFiles.join(', '));
+          lines.push('');
+
+          let fullAvailable = false;
+
+          for (const item of candidates) {
+            const src = path.join(distDir, item.name);
+            if (!fs.existsSync(src)) {
+              lines.push(`=== ${item.name} ===`);
+              lines.push('Status: NÃO DISPONÍVEL em dist/');
+              lines.push('');
+              summaryRows.push(`| \`${item.name}\` | Não disponível | — | — | — | — |`);
+              continue;
+            }
+
+            if (item.key === 'full') fullAvailable = true;
+
+            const buf = fs.readFileSync(src);
+            if (buf.length === 0) {
+              throw new Error(`${item.name} está vazio!`);
+            }
+
+            // Copiar intacto para artefato de saída
+            const dst = path.join(outDir, item.name);
+            fs.copyFileSync(src, dst);
+
+            const bytes = buf.length;
+            const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+
+            // Sintaxe via node --check
+            execFileSync('node', ['--check', dst], { stdio: 'inherit' });
+
+            // Teste em contexto browser-like (semelhante a <script src="..."> no index.html)
+            const code = buf.toString('utf8');
+            const sandbox = {
+              console,
+              Buffer,
+              Uint8Array,
+              ArrayBuffer,
+              DataView,
+              Date,
+              Math,
+              RegExp,
+              Error,
+              TypeError,
+              JSON,
+              parseInt,
+              parseFloat,
+              isNaN,
+              isFinite,
+              encodeURIComponent,
+              decodeURIComponent,
+              setTimeout,
+              clearTimeout
+            };
+            sandbox.globalThis = sandbox;
+            sandbox.window = sandbox;
+            sandbox.self = sandbox;
+            vm.runInNewContext(code, sandbox, { filename: item.name });
+
+            const XLSX_WIN = sandbox.XLSX;
+            const hasGlobal = !!XLSX_WIN;
+
+            // Teste real via require() em Node para escrita de arquivo com abas Registros e Resumo
+            const XLSX_NODE = require(src);
+            const XLSX_READER = fs.existsSync(path.join(distDir, 'xlsx.full.min.js'))
+              ? require(path.join(distDir, 'xlsx.full.min.js'))
+              : XLSX_NODE;
+            const apiCheck = {
+              windowGlobal: hasGlobal,
+              book_new: typeof (XLSX_WIN && XLSX_WIN.utils && XLSX_WIN.utils.book_new) === 'function',
+              json_to_sheet: typeof (XLSX_WIN && XLSX_WIN.utils && XLSX_WIN.utils.json_to_sheet) === 'function',
+              book_append_sheet: typeof (XLSX_WIN && XLSX_WIN.utils && XLSX_WIN.utils.book_append_sheet) === 'function',
+              writeFile: typeof (XLSX_WIN && XLSX_WIN.writeFile) === 'function'
+            };
+
+            const allApisOk = Object.values(apiCheck).every(Boolean);
+            let writeTest = 'PULADO (API ausente)';
+            let sheetsReadBack = 'N/A';
+            let generatedBytes = 0;
+
+            if (allApisOk) {
+              const rows = [
+                {
+                  Empresa: 'Fábrica Teste',
+                  Data: '2026-12-10',
+                  Turno: 'Dia',
+                  Entrada: '08:00',
+                  Saida: '17:00',
+                  Intervalo_min: 60,
+                  Horas_Liquidas: '8.00',
+                  Horas_Extras: '0.00',
+                  Noturno: '0.00',
+                  Sabado: '0.00',
+                  Domingo: '0.00',
+                  Estimativa: 12000,
+                  Moeda: '¥',
+                  Observacao: 'Teste controlado'
+                }
+              ];
+              const summary = [
+                {
+                  Empresa: 'Fábrica Teste',
+                  Total_Horas: '8.00',
+                  Horas_Extras: '0.00',
+                  Noturno: '0.00',
+                  Sabado: '0.00',
+                  Domingo: '0.00',
+                  Bonus_Mensais: 0,
+                  Estimativa_Total: 12000,
+                  Moeda: '¥'
+                }
+              ];
+
+              const wb = XLSX_NODE.utils.book_new();
+              const ws1 = XLSX_NODE.utils.json_to_sheet(rows);
+              const ws2 = XLSX_NODE.utils.json_to_sheet(summary);
+              XLSX_NODE.utils.book_append_sheet(wb, ws1, 'Registros');
+              XLSX_NODE.utils.book_append_sheet(wb, ws2, 'Resumo');
+
+              try {
+                const testFile = path.resolve('_sheetjs_tmp', `teste_${item.key}.xlsx`);
+                XLSX_NODE.writeFile(wb, testFile);
+
+                const stat = fs.statSync(testFile);
+                generatedBytes = stat.size;
+
+                // Verificar leitura das abas usando a build full (garante checagem mesmo se a mini não incluir readFile)
+                const readWb = XLSX_READER.readFile(testFile);
+                sheetsReadBack = JSON.stringify(readWb.SheetNames);
+                const expectedOk =
+                  Array.isArray(readWb.SheetNames) &&
+                  readWb.SheetNames.length === 2 &&
+                  readWb.SheetNames[0] === 'Registros' &&
+                  readWb.SheetNames[1] === 'Resumo';
+
+                writeTest = expectedOk ? `OK (${generatedBytes} bytes)` : `FALHA (${sheetsReadBack})`;
+              } catch (err) {
+                writeTest = `ERRO: ${err.message}`;
+              }
+            }
+
+            const versionBanner = code.split('\n').slice(0, 3).join(' ').slice(0, 140);
+
+            lines.push(`=== ${item.name} ===`);
+            lines.push(`Tamanho exato: ${bytes} bytes`);
+            lines.push(`SHA-256: ${sha256}`);
+            lines.push(`node --check: OK`);
+            lines.push(`Cabeçalho: ${versionBanner}`);
+            lines.push(`APIs (window.XLSX): ${JSON.stringify(apiCheck)}`);
+            lines.push(`Todas as 4 APIs + global: ${allApisOk ? 'SIM' : 'NÃO'}`);
+            lines.push(`Teste de geração (.xlsx com Registros + Resumo): ${writeTest}`);
+            lines.push(`Abas lidas de volta: ${sheetsReadBack}`);
+            lines.push('');
+
+            summaryRows.push(
+              `| \`${item.name}\` | ${bytes} bytes | \`${sha256}\` | OK | ${allApisOk ? '4/4 + global' : 'INCOMPLETO'} | ${writeTest} |`
+            );
+          }
+
+          if (!fullAvailable) {
+            throw new Error('dist/xlsx.full.min.js não encontrado no pacote oficial!');
+          }
+
+          fs.appendFileSync(reportPath, lines.join('\n') + '\n', 'utf8');
+
+          const stepSummary = process.env.GITHUB_STEP_SUMMARY;
+          if (stepSummary) {
+            const md = [
+              '### Validação Controlada — SheetJS (`xlsx@0.18.5`)',
+              '',
+              '| Arquivo | Tamanho | SHA-256 | `node --check` | APIs | Teste `.xlsx` (`Registros` + `Resumo`) |',
+              '| --- | ---: | --- | --- | --- | --- |',
+              ...summaryRows,
+              '',
+              'Consulte o arquivo `validation-report.txt` dentro do artefato para integridade npm (`dist.integrity`) e detalhes completos.'
+            ].join('\n');
+            fs.appendFileSync(stepSummary, md + '\n', 'utf8');
+          }
+
+          console.log(fs.readFileSync(reportPath, 'utf8'));
+          EOF
+
+      - name: Publicar artefatos validados (sem integrar ao repositório)
+        uses: actions/upload-artifact@v4
+        with:
+          name: meu-hub-sheetjs-0.18.5
+          path: _sheetjs_out/
+          retention-days: 30
+
+      - name: Remover arquivos temporários
+        if: always()
+        run: rm -rf _sheetjs_tmp _sheetjs_out
