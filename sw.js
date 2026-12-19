@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meu-hub-v51';
+const CACHE_NAME = 'meu-hub-v52';
 const CDN_CACHE = 'meu-hub-cdn-v2';
 const ASSETS = [
   './',
@@ -6,6 +6,7 @@ const ASSETS = [
   './tailwind.local.css?v=1',
   './chart.umd.min.js?v=1',
   './lucide.min.js?v=1',
+  './xlsx.mini.min.js?v=1',
   './styles.css?v=322',
   './calculations.js?v=47',
   './storage.js?v=47',
@@ -22,9 +23,7 @@ const ASSETS = [
   './icon-maskable-512.png',
   './apple-touch-icon.png'
 ];
-const CDN_ASSETS = [
-  'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
-];
+const CDN_ASSETS = [];
 const CDN_ORIGINS = [
   'https://cdn.jsdelivr.net/'
 ];
