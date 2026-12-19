@@ -427,6 +427,160 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
   }
 }
 
+function parseSchemaVersionParts(ver) {
+  if (typeof ver !== 'string') return null;
+  const trimmed = ver.trim();
+  const m = /^(\d+)\.(\d+)$/.exec(trimmed);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2])];
+}
+
+function validateLegacyJsonBackup(parsed) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, code: 'INVALID_ROOT', reason: 'A raiz do arquivo JSON não é um objeto válido.' };
+  }
+
+  const currentParts = parseSchemaVersionParts(typeof CURRENT_SCHEMA_VERSION === 'string' ? CURRENT_SCHEMA_VERSION : '3.7') || [3, 7];
+  let legacyNoSchema = false;
+  let schemaLabel = 'sem versão (legado)';
+  const warnings = [];
+
+  if (parsed.schemaVersion === undefined || parsed.schemaVersion === null || parsed.schemaVersion === '') {
+    legacyNoSchema = true;
+    warnings.push('Backup sem campo schemaVersion (será migrado como legado).');
+  } else {
+    const fileParts = parseSchemaVersionParts(parsed.schemaVersion);
+    if (!fileParts) {
+      return { ok: false, code: 'INVALID_SCHEMA_FORMAT', reason: `Formato de schemaVersion inválido: "${String(parsed.schemaVersion)}".` };
+    }
+    schemaLabel = `v${parsed.schemaVersion.trim()}`;
+    if (fileParts[0] !== currentParts[0] || fileParts[1] > currentParts[1]) {
+      return {
+        ok: false,
+        code: 'INCOMPATIBLE_SCHEMA',
+        reason: `Versão de schema incompatível (${schemaLabel}). Versões suportadas: ${currentParts[0]}.0 até ${currentParts[0]}.${currentParts[1]}.`
+      };
+    }
+  }
+
+  if (!Array.isArray(parsed.companies)) {
+    return { ok: false, code: 'INVALID_COMPANIES', reason: 'O campo obrigatório "companies" está ausente ou não é uma lista.' };
+  }
+  for (let i = 0; i < parsed.companies.length; i++) {
+    const comp = parsed.companies[i];
+    if (!comp || typeof comp !== 'object' || Array.isArray(comp)) {
+      return { ok: false, code: 'INVALID_COMPANY_ITEM', reason: `Item inválido em "companies[${i}]".` };
+    }
+    const hasName = typeof comp.name === 'string' && comp.name.trim().length > 0;
+    const hasId = typeof comp.id === 'string' && comp.id.trim().length > 0;
+    if (!hasName && !hasId) {
+      return { ok: false, code: 'COMPANY_MISSING_ID_OR_NAME', reason: `Empresa em "companies[${i}]" sem nome ou identificador válido.` };
+    }
+  }
+
+  const optionalArrays = ['records', 'history', 'dependents', 'payments', 'paymentConferences', 'expenses', 'trash'];
+  for (const key of optionalArrays) {
+    if (parsed[key] !== undefined && parsed[key] !== null && !Array.isArray(parsed[key])) {
+      return { ok: false, code: 'INVALID_ARRAY_FIELD', reason: `O campo "${key}" deve ser uma lista.` };
+    }
+  }
+
+  if (parsed.finance !== undefined && parsed.finance !== null) {
+    if (typeof parsed.finance !== 'object' || Array.isArray(parsed.finance)) {
+      return { ok: false, code: 'INVALID_FINANCE_OBJECT', reason: 'O campo "finance" deve ser um objeto válido.' };
+    }
+    const finArrays = [
+      'accounts', 'transactions', 'investments', 'otherAssets', 'debts', 'goals',
+      'fxRates', 'netWorthSnapshots', 'investmentEvents', 'cards',
+      'cardPurchases', 'cardInvoicePayments', 'finHistory', 'trash'
+    ];
+    for (const key of finArrays) {
+      if (parsed.finance[key] !== undefined && parsed.finance[key] !== null && !Array.isArray(parsed.finance[key])) {
+        return { ok: false, code: 'INVALID_FINANCE_ARRAY', reason: `O campo "finance.${key}" deve ser uma lista.` };
+      }
+    }
+  }
+
+  const summary = {
+    schemaLabel,
+    legacyNoSchema,
+    companiesCount: parsed.companies.length,
+    recordsCount: Array.isArray(parsed.records) ? parsed.records.length : 0,
+    hasFinance: Boolean(parsed.finance && typeof parsed.finance === 'object'),
+    accountsCount: parsed.finance && Array.isArray(parsed.finance.accounts) ? parsed.finance.accounts.length : 0,
+    transactionsCount: parsed.finance && Array.isArray(parsed.finance.transactions) ? parsed.finance.transactions.length : 0
+  };
+  return { ok: true, warnings, summary };
+}
+
+function executeLegacyJsonRestore(parsed) {
+  const validation = validateLegacyJsonBackup(parsed);
+  if (!validation.ok) {
+    console.warn('[MeuHub JSON Restore] Validação rejeitou backup:', validation.code, validation.reason);
+    if (typeof showToast === 'function') showToast(`Backup JSON inválido: ${validation.reason}`, 'error');
+    return { ok: false, stage: 'validate', error: validation.reason, code: validation.code };
+  }
+
+  window.isCriticalOpRunning = true;
+  let prev = null;
+  try {
+    prev = JSON.parse(JSON.stringify(state));
+    const workingCopy = JSON.parse(JSON.stringify(parsed));
+    let migrated;
+    try {
+      migrated = migrateState(workingCopy);
+      if (!migrated || typeof migrated !== 'object' || !Array.isArray(migrated.companies)) {
+        throw new Error('migrateState retornou estrutura inválida.');
+      }
+    } catch (migErr) {
+      console.error('[MeuHub JSON Restore] Erro em migrateState():', migErr);
+      state = prev;
+      if (typeof showToast === 'function') {
+        showToast('Não foi possível migrar o backup JSON. Seus dados atuais foram preservados.', 'error');
+      }
+      return { ok: false, stage: 'migrate', error: migErr && migErr.message ? migErr.message : String(migErr) };
+    }
+
+    state = migrated;
+    let saved = false;
+    try {
+      saved = Boolean(saveState(true));
+    } catch (saveErr) {
+      console.error('[MeuHub JSON Restore] Exceção ao gravar backup:', saveErr);
+      state = prev;
+      if (typeof showToast === 'function') {
+        showToast('Erro ao salvar o backup restaurado. Seus dados atuais foram preservados.', 'error');
+      }
+      return { ok: false, stage: 'save', error: saveErr && saveErr.message ? saveErr.message : String(saveErr) };
+    }
+
+    if (!saved) {
+      state = prev;
+      return { ok: false, stage: 'save', error: 'saveState(true) retornou false' };
+    }
+
+    if (typeof clearCorruptionState === 'function') clearCorruptionState();
+    const recModal = document.getElementById('modal-data-recovery');
+    if (recModal) recModal.classList.add('hidden');
+    if (typeof closeModal === 'function') closeModal('modal-general-settings');
+    if (typeof applyTheme === 'function') applyTheme();
+    if (typeof renderHome === 'function') renderHome();
+    if (typeof renderDashboard === 'function') renderDashboard();
+    if (typeof showToast === 'function') showToast('Backup JSON restaurado com sucesso!', 'success');
+    return { ok: true, summary: validation.summary, warnings: validation.warnings };
+  } catch (err) {
+    console.error('[MeuHub JSON Restore] Erro inesperado na restauração JSON:', err);
+    if (prev !== null) state = prev;
+    if (typeof showToast === 'function') {
+      showToast('Falha inesperada na restauração JSON. Seus dados atuais foram preservados.', 'error');
+    }
+    return { ok: false, stage: 'unexpected', error: err && err.message ? err.message : String(err) };
+  } finally {
+    window.isCriticalOpRunning = false;
+    if (typeof window.notifyCriticalOpFinished === 'function') window.notifyCriticalOpFinished();
+  }
+}
+
 function initBackupListeners() {
   document.getElementById('btn-export-enc-backup').addEventListener('click', () => {
     askEncryptedBackupPass(true, createUnifiedEncryptedBackup);
@@ -478,28 +632,31 @@ function initBackupListeners() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
+      let parsed;
       try {
-        const parsed = JSON.parse(reader.result);
-        if (!parsed || !Array.isArray(parsed.companies)) throw new Error('Formato inválido');
-        openConfirm('Restaurar backup JSON', 'Isso substituirá os dados principais atuais pelos dados do arquivo (documentos no IndexedDB serão preservados). Continuar?', () => {
-          const prev = JSON.parse(JSON.stringify(state));
-          state = migrateState(parsed);
-          if (!saveState(true)) {
-            state = prev;
-            return;
-          }
-          clearCorruptionState();
-          const recModal = document.getElementById('modal-data-recovery');
-          if (recModal) recModal.classList.add('hidden');
-          closeModal('modal-general-settings');
-          if (typeof applyTheme === 'function') applyTheme();
-          if (typeof renderHome === 'function') renderHome();
-          if (typeof renderDashboard === 'function') renderDashboard();
-          showToast('Backup JSON restaurado com sucesso!', 'success');
-        });
+        parsed = JSON.parse(reader.result);
       } catch (err) {
+        console.warn('[MeuHub JSON Restore] JSON malformado:', err);
         showToast('Arquivo de backup inválido ou corrompido.', 'error');
+        return;
       }
+      const validation = validateLegacyJsonBackup(parsed);
+      if (!validation.ok) {
+        console.warn('[MeuHub JSON Restore] Backup rejeitado:', validation.code, validation.reason);
+        showToast(`Backup JSON inválido: ${validation.reason}`, 'error');
+        return;
+      }
+      const s = validation.summary;
+      const avisoLegado = s.legacyNoSchema ? ' (Aviso: arquivo sem schemaVersion; será migrado como legado.)' : '';
+      const detalheFin = s.hasFinance ? `, ${s.accountsCount} conta(s) e ${s.transactionsCount} lançamento(s)` : '';
+      const msg = `Isso substituirá os dados principais atuais (${s.companiesCount} empresa(s), ${s.recordsCount} registro(s)${detalheFin}, schema ${s.schemaLabel}). Documentos no IndexedDB serão preservados.${avisoLegado} Continuar?`;
+      openConfirm('Restaurar backup JSON', msg, () => {
+        executeLegacyJsonRestore(parsed);
+      });
+    };
+    reader.onerror = () => {
+      console.warn('[MeuHub JSON Restore] Falha ao ler arquivo selecionado.');
+      showToast('Não foi possível ler o arquivo de backup.', 'error');
     };
     reader.readAsText(file);
     e.target.value = '';
