@@ -12,6 +12,95 @@
       let indivReportMode = 'monthly';
       let genReportMode = 'monthly';
 
+      // ==================== SEGURANÇA: VALIDAÇÃO DE URLs E MÍDIA ====================
+      const RASTER_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+      const RASTER_DATA_URL_RE = /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i;
+      const PDF_DATA_URL_RE = /^data:application\/pdf;base64,[A-Za-z0-9+/=\s]+$/i;
+      const sessionSafeImageBlobUrls = new Set();
+      const sessionSafePdfBlobUrls = new Set();
+
+      function registerSessionBlobUrl(url, kind) {
+        if (typeof url !== 'string' || !url.startsWith('blob:')) return;
+        if (kind === 'pdf') sessionSafePdfBlobUrls.add(url);
+        else sessionSafeImageBlobUrls.add(url);
+      }
+
+      function revokeSessionBlobUrl(url) {
+        if (typeof url !== 'string') return;
+        sessionSafeImageBlobUrls.delete(url);
+        sessionSafePdfBlobUrls.delete(url);
+        try { URL.revokeObjectURL(url); } catch (e) {}
+      }
+
+      function isSafeExternalImageUrl(url, opts) {
+        if (typeof url !== 'string') return false;
+        const trimmed = url.trim();
+        if (!trimmed) return false;
+        let parsed;
+        try {
+          parsed = new URL(trimmed);
+        } catch (e) {
+          return false;
+        }
+        if (parsed.protocol !== 'https:') return false;
+        if (opts && opts.wikimediaOnly) {
+          const host = (parsed.hostname || '').toLowerCase();
+          if (host !== 'wikimedia.org' && !host.endsWith('.wikimedia.org')) return false;
+        }
+        return true;
+      }
+
+      function isSafeRasterDataUrl(url) {
+        if (typeof url !== 'string') return false;
+        const trimmed = url.trim();
+        return RASTER_DATA_URL_RE.test(trimmed);
+      }
+
+      function isSafeCompanyImage(url) {
+        if (typeof url !== 'string') return false;
+        const trimmed = url.trim();
+        if (!trimmed) return false;
+        if (isSafeExternalImageUrl(trimmed)) return true;
+        if (isSafeRasterDataUrl(trimmed)) return true;
+        if (sessionSafeImageBlobUrls.has(trimmed)) return true;
+        return false;
+      }
+
+      function isSafeDailyPhotoUrl(url) {
+        if (typeof url !== 'string') return false;
+        const trimmed = url.trim();
+        if (!trimmed) return false;
+        return isSafeRasterDataUrl(trimmed) || sessionSafeImageBlobUrls.has(trimmed);
+      }
+
+      function isSafePdfUrl(url) {
+        if (typeof url !== 'string') return false;
+        const trimmed = url.trim();
+        if (!trimmed) return false;
+        return PDF_DATA_URL_RE.test(trimmed) || sessionSafePdfBlobUrls.has(trimmed);
+      }
+
+      function detectBinaryMediaType(bytes) {
+        if (!(bytes instanceof Uint8Array) || bytes.length < 4) return null;
+        if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
+            bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A) return 'image/png';
+        if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'image/jpeg';
+        if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 &&
+            (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61) return 'image/gif';
+        if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+            bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
+        if (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2D) return 'application/pdf';
+        return null;
+      }
+
+      async function verifyFileBinaryType(file, allowedMimes) {
+        if (!file || typeof file.slice !== 'function') return null;
+        const buf = await file.slice(0, 16).arrayBuffer();
+        const detected = detectBinaryMediaType(new Uint8Array(buf));
+        if (!detected || !allowedMimes.has(detected)) return null;
+        return detected;
+      }
+
       // ==================== RENDER HOME ====================
       function updateGreetings() {
         const hour = new Date().getHours();
@@ -58,9 +147,11 @@
           const card = document.createElement('div');
           card.className = 'bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-xs hover:shadow-md transition flex flex-col justify-between gap-3 relative';
 
-          const avatarHtml = comp.image
-            ? `<img src="${comp.image}" alt="${esc(comp.name)}" class="w-full h-full object-cover" />`
-            : `<span class="text-xl font-extrabold">${comp.name.slice(0, 2).toUpperCase()}</span>`;
+          const safeCompImg = isSafeCompanyImage(comp.image) ? comp.image.trim() : '';
+          const compInitials = esc(String(comp.name || '').slice(0, 2).toUpperCase());
+          const avatarHtml = safeCompImg
+            ? `<img src="${esc(safeCompImg)}" alt="${esc(comp.name)}" class="w-full h-full object-cover" />`
+            : `<span class="text-xl font-extrabold">${compInitials}</span>`;
 
           card.innerHTML = `
             ${activeRec ? '<span class="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Ativo</span>' : ''}
@@ -73,10 +164,10 @@
               <p class="text-xs font-bold text-indigo-600 mt-1 tabular-nums">${formatHours(totalMin)} · ${formatCurrency(totalGross, comp.currency)}</p>
             </div>
             <div class="grid grid-cols-2 gap-1.5 pt-2 border-t border-slate-100">
-              <button type="button" data-open-company="${comp.id}" title="Abrir Ponto" aria-label="Abrir Ponto" class="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white transition flex items-center justify-center accent-bg">
+              <button type="button" data-open-company="${esc(comp.id)}" title="Abrir Ponto" aria-label="Abrir Ponto" class="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white transition flex items-center justify-center accent-bg">
                 <i data-lucide="clock" class="w-4 h-4"></i>
               </button>
-              <button type="button" data-config-company="${comp.id}" title="Configurar Empresa" aria-label="Configurar Empresa" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center justify-center">
+              <button type="button" data-config-company="${esc(comp.id)}" title="Configurar Empresa" aria-label="Configurar Empresa" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center justify-center">
                 <i data-lucide="settings-2" class="w-4 h-4"></i>
               </button>
             </div>
@@ -123,9 +214,11 @@
         document.getElementById('company-header-meta').textContent = `${formatCurrency(comp.hourlyRate, comp.currency)}/h · Extra ${comp.overtimePct}% · Noturno ${comp.nightPct}%`;
 
         const avatarEl = document.getElementById('company-header-avatar');
-        avatarEl.innerHTML = comp.image
-          ? `<img src="${comp.image}" alt="${esc(comp.name)}" class="w-full h-full object-cover" />`
-          : `<span>${comp.name.slice(0, 2).toUpperCase()}</span>`;
+        const safeHeaderImg = isSafeCompanyImage(comp.image) ? comp.image.trim() : '';
+        const headerInitials = esc(String(comp.name || '').slice(0, 2).toUpperCase());
+        avatarEl.innerHTML = safeHeaderImg
+          ? `<img src="${esc(safeHeaderImg)}" alt="${esc(comp.name)}" class="w-full h-full object-cover" />`
+          : `<span>${headerInitials}</span>`;
 
         // Active punch check
         const activeRec = state.records.find(r => r.companyId === comp.id && !r.end);
@@ -265,7 +358,7 @@
                 : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${r.shift === 'night' ? 'bg-slate-800 text-white' : 'bg-amber-100 text-amber-800'}">${r.shift === 'night' ? 'Noite' : 'Dia'}</span>`;
 
             item.innerHTML = `
-              <button type="button" data-edit-record="${r.id}" class="flex-1 text-left min-w-0">
+              <button type="button" data-edit-record="${esc(r.id)}" class="flex-1 text-left min-w-0">
                 <div class="flex items-center gap-2">
                   <span class="font-bold text-slate-900 text-xs">${s.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}</span>
                   ${badge}
@@ -283,9 +376,9 @@
                   <p class="text-xs font-semibold text-indigo-600 tabular-nums">${isOff || isAbsence ? '--' : (e ? formatCurrency(calc.gross, comp.currency) : '--')}</p>
                 </div>
                 ${!isOff && !isAbsence ? (r.hasReportPhoto
-                  ? `<button type="button" data-view-daily-photo="${r.id}" title="Ver foto do relatório diário" aria-label="Ver foto do relatório diário" class="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition"><i data-lucide="file-image" class="w-4 h-4"></i></button>`
-                  : `<button type="button" data-attach-daily-photo="${r.id}" title="Anexar foto do relatório diário" aria-label="Anexar foto do relatório diário" class="p-2 rounded-xl bg-slate-100 hover:bg-indigo-100 text-slate-500 hover:text-indigo-700 transition"><i data-lucide="camera" class="w-4 h-4"></i></button>`) : ''}
-                ${!isOff && !isAbsence && e ? `<button type="button" data-duplicate-record="${r.id}" title="Duplicar para o dia seguinte" aria-label="Duplicar para o dia seguinte" class="p-2 rounded-xl bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700 transition">
+                  ? `<button type="button" data-view-daily-photo="${esc(r.id)}" title="Ver foto do relatório diário" aria-label="Ver foto do relatório diário" class="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition"><i data-lucide="file-image" class="w-4 h-4"></i></button>`
+                  : `<button type="button" data-attach-daily-photo="${esc(r.id)}" title="Anexar foto do relatório diário" aria-label="Anexar foto do relatório diário" class="p-2 rounded-xl bg-slate-100 hover:bg-indigo-100 text-slate-500 hover:text-indigo-700 transition"><i data-lucide="camera" class="w-4 h-4"></i></button>`) : ''}
+                ${!isOff && !isAbsence && e ? `<button type="button" data-duplicate-record="${esc(r.id)}" title="Duplicar para o dia seguinte" aria-label="Duplicar para o dia seguinte" class="p-2 rounded-xl bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700 transition">
                   <i data-lucide="copy" class="w-4 h-4"></i>
                 </button>` : ''}
               </div>
@@ -575,7 +668,7 @@
                   <p class="font-bold text-slate-900 text-sm">${formatCurrency(p.amount, comp.currency)}</p>
                   <p class="text-xs text-slate-500">${new Date(p.date + 'T12:00:00').toLocaleDateString('pt-BR')} ${p.note ? `· ${esc(p.note)}` : ''}</p>
                 </div>
-                <button type="button" data-delete-payment="${p.id}" class="p-2 text-rose-500 hover:bg-rose-50 rounded-xl transition">
+                <button type="button" data-delete-payment="${esc(p.id)}" class="p-2 text-rose-500 hover:bg-rose-50 rounded-xl transition">
                   <i data-lucide="trash-2" class="w-4 h-4"></i>
                 </button>
               </div>
@@ -590,7 +683,7 @@
         const filterSel = document.getElementById('gen-company-filter');
         const currentVal = filterSel.value || 'all';
         filterSel.innerHTML = '<option value="all">Todas as empresas</option>' +
-          state.companies.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+          state.companies.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
         filterSel.value = state.companies.some(c => c.id === currentVal) ? currentVal : 'all';
 
         renderGeneralReport();
@@ -805,8 +898,14 @@
       function updateCompanyImagePreview() {
         const prev = document.getElementById('comp-image-preview');
         const removeBtn = document.getElementById('btn-remove-comp-image');
-        if (tempCompanyImage) {
-          prev.innerHTML = `<img src="${tempCompanyImage}" alt="Logo" class="w-full h-full object-cover" />`;
+        const safePreviewImg = isSafeCompanyImage(tempCompanyImage) ? tempCompanyImage.trim() : '';
+        if (safePreviewImg) {
+          prev.textContent = '';
+          const img = document.createElement('img');
+          img.src = safePreviewImg;
+          img.alt = 'Logo';
+          img.className = 'w-full h-full object-cover';
+          prev.appendChild(img);
           removeBtn.classList.remove('hidden');
         } else {
           prev.innerHTML = '<i data-lucide="building-2" class="w-7 h-7"></i>';
@@ -938,7 +1037,7 @@
               </div>
               <p class="text-xs font-medium text-slate-700 mt-1">${esc(h.summary)}</p>
             </div>
-            ${h.snapshotBefore ? `<button type="button" data-restore-history="${h.id}" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-indigo-50 text-indigo-600 font-semibold text-[11px] shrink-0">Restaurar</button>` : ''}
+            ${h.snapshotBefore ? `<button type="button" data-restore-history="${esc(h.id)}" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-indigo-50 text-indigo-600 font-semibold text-[11px] shrink-0">Restaurar</button>` : ''}
           </div>
         `).join('');
       }
@@ -995,10 +1094,10 @@
               <p class="text-[11px] text-slate-400">${new Date(item.createdAt).toLocaleDateString('pt-BR')} · ${(item.size / 1024).toFixed(0)} KB</p>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" data-view-payslip="${item.id}" class="p-2 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition" title="Visualizar">
+              <button type="button" data-view-payslip="${esc(item.id)}" class="p-2 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition" title="Visualizar">
                 <i data-lucide="eye" class="w-3.5 h-3.5"></i>
               </button>
-              <button type="button" data-del-payslip="${item.id}" class="p-2 rounded-lg text-rose-500 hover:bg-rose-50 transition" title="Excluir">
+              <button type="button" data-del-payslip="${esc(item.id)}" class="p-2 rounded-lg text-rose-500 hover:bg-rose-50 transition" title="Excluir">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               </button>
             </div>
@@ -1087,7 +1186,7 @@
           ? deps.map(d => `
               <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
                 <span><strong>${esc(d.name)}</strong> · ${esc(d.relation)}</span>
-                <button type="button" data-del-dep="${d.id}" class="text-rose-500 hover:text-rose-700 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                <button type="button" data-del-dep="${esc(d.id)}" class="text-rose-500 hover:text-rose-700 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
               </div>
             `).join('')
           : '<p class="text-xs text-slate-400">Nenhum dependente cadastrado.</p>';
@@ -1098,7 +1197,7 @@
                 <span><strong>${esc(x.name)}</strong> (${esc(x.category)}${x.dueDay ? ` · dia ${x.dueDay}` : ''})</span>
                 <div class="flex items-center gap-2">
                   <span class="font-bold text-slate-800 tabular-nums money-val">${formatCurrency(x.amount, x.currency || mainCurrency)}</span>
-                  <button type="button" data-del-exp="${x.id}" class="text-rose-500 hover:text-rose-700 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                  <button type="button" data-del-exp="${esc(x.id)}" class="text-rose-500 hover:text-rose-700 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                 </div>
               </div>
             `).join('')
@@ -1215,11 +1314,20 @@
           statusEl.classList.add('hidden');
           imgs.forEach(info => {
             const thumb = info.thumburl || info.url;
+            if (!isSafeExternalImageUrl(thumb, { wikimediaOnly: true })) return;
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'aspect-square rounded-xl overflow-hidden border border-slate-200 hover:border-indigo-500 hover:ring-2 hover:ring-indigo-400 bg-white transition';
-            btn.innerHTML = `<img src="${thumb}" alt="Resultado" class="w-full h-full object-contain p-1" />`;
+            const img = document.createElement('img');
+            img.src = thumb;
+            img.alt = 'Resultado';
+            img.className = 'w-full h-full object-contain p-1';
+            btn.appendChild(img);
             btn.addEventListener('click', () => {
+              if (!isSafeExternalImageUrl(thumb, { wikimediaOnly: true })) {
+                showToast('URL de imagem inválida ou não permitida.', 'error');
+                return;
+              }
               tempCompanyImage = thumb;
               document.getElementById('comp-img-url-input').value = thumb;
               updateCompanyImagePreview();
@@ -1235,6 +1343,10 @@
       document.getElementById('btn-apply-img-url').addEventListener('click', () => {
         const val = document.getElementById('comp-img-url-input').value.trim();
         if (!val) return;
+        if (!isSafeCompanyImage(val)) {
+          showToast('URL de imagem inválida. Use HTTPS ou uma imagem PNG, JPEG, GIF ou WebP.', 'error');
+          return;
+        }
         tempCompanyImage = val;
         updateCompanyImagePreview();
         showToast('Imagem aplicada!', 'success');
@@ -1245,11 +1357,33 @@
         window.open(`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`, '_blank', 'noopener');
       });
 
-      document.getElementById('comp-image-input').addEventListener('change', (e) => {
+      document.getElementById('comp-image-input').addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
+        const declaredMime = String(file.type || '').toLowerCase();
+        if (declaredMime && !RASTER_IMAGE_MIMES.has(declaredMime)) {
+          e.target.value = '';
+          showToast('Formato não permitido. Envie apenas PNG, JPEG, GIF ou WebP.', 'error');
+          return;
+        }
+        try {
+          const detected = await verifyFileBinaryType(file, RASTER_IMAGE_MIMES);
+          if (!detected) {
+            e.target.value = '';
+            showToast('Arquivo de imagem inválido ou formato não suportado (use PNG, JPEG, GIF ou WebP).', 'error');
+            return;
+          }
+        } catch (err) {
+          e.target.value = '';
+          showToast('Não foi possível validar o arquivo de imagem.', 'error');
+          return;
+        }
         const reader = new FileReader();
         reader.onload = () => {
+          if (!isSafeRasterDataUrl(reader.result)) {
+            showToast('Conteúdo de imagem inválido ou não permitido.', 'error');
+            return;
+          }
           tempCompanyImage = reader.result;
           updateCompanyImagePreview();
         };
@@ -1703,10 +1837,47 @@
           const footer = document.getElementById('payslip-preview-footer');
           if (footer) footer.classList.add('hidden');
           const body = document.getElementById('payslip-preview-body');
-          if ((item.type || '').startsWith('image/')) {
-            body.innerHTML = `<img src="${item.dataUrl}" alt="${esc(item.name)}" class="max-w-full max-h-[70vh] rounded-xl object-contain" />`;
+          body.textContent = '';
+          const itemType = String(item.type || '').toLowerCase();
+          if (itemType.startsWith('image/')) {
+            if (!RASTER_IMAGE_MIMES.has(itemType) || !isSafeDailyPhotoUrl(item.dataUrl)) {
+              const warn = document.createElement('p');
+              warn.className = 'text-xs text-rose-600 py-6 text-center';
+              warn.textContent = 'Imagem inválida ou formato não permitido.';
+              body.appendChild(warn);
+              document.getElementById('modal-payslip-preview').classList.remove('hidden');
+              return;
+            }
+            const img = document.createElement('img');
+            img.src = item.dataUrl.trim();
+            img.alt = String(item.name || 'Holerite');
+            img.className = 'max-w-full max-h-[70vh] rounded-xl object-contain';
+            body.appendChild(img);
           } else {
-            body.innerHTML = `<div class="text-center space-y-3 py-6"><p class="text-xs text-slate-600">Arquivo PDF anexado: <strong>${esc(item.name)}</strong></p><a href="${item.dataUrl}" download="${esc(item.name)}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Baixar PDF</a></div>`;
+            if (!isSafePdfUrl(item.dataUrl)) {
+              const warn = document.createElement('p');
+              warn.className = 'text-xs text-rose-600 py-6 text-center';
+              warn.textContent = 'Arquivo PDF inválido ou formato não permitido.';
+              body.appendChild(warn);
+              document.getElementById('modal-payslip-preview').classList.remove('hidden');
+              return;
+            }
+            const wrap = document.createElement('div');
+            wrap.className = 'text-center space-y-3 py-6';
+            const p = document.createElement('p');
+            p.className = 'text-xs text-slate-600';
+            p.appendChild(document.createTextNode('Arquivo PDF anexado: '));
+            const strong = document.createElement('strong');
+            strong.textContent = String(item.name || 'holerite.pdf');
+            p.appendChild(strong);
+            const a = document.createElement('a');
+            a.href = item.dataUrl.trim();
+            a.download = String(item.name || 'holerite.pdf');
+            a.className = 'inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold';
+            a.textContent = 'Baixar PDF';
+            wrap.appendChild(p);
+            wrap.appendChild(a);
+            body.appendChild(wrap);
           }
           document.getElementById('modal-payslip-preview').classList.remove('hidden');
           return;
@@ -1844,7 +2015,20 @@
         activePreviewPhotoRecordId = recordId;
         const dateFmt = rec && rec.start ? rec.start.slice(0, 10).split('-').reverse().join('/') : '';
         document.getElementById('payslip-preview-title').textContent = `Relatório Diário · ${dateFmt}`;
-        document.getElementById('payslip-preview-body').innerHTML = `<img src="${photo.dataUrl}" alt="Relatório Diário" class="max-w-full max-h-[70vh] rounded-xl shadow-sm object-contain" />`;
+        const previewBody = document.getElementById('payslip-preview-body');
+        previewBody.textContent = '';
+        if (!isSafeDailyPhotoUrl(photo.dataUrl)) {
+          const warn = document.createElement('p');
+          warn.className = 'text-xs text-rose-600 py-6 text-center';
+          warn.textContent = 'Foto inválida ou formato não permitido.';
+          previewBody.appendChild(warn);
+        } else {
+          const img = document.createElement('img');
+          img.src = photo.dataUrl.trim();
+          img.alt = 'Relatório Diário';
+          img.className = 'max-w-full max-h-[70vh] rounded-xl shadow-sm object-contain';
+          previewBody.appendChild(img);
+        }
         document.getElementById('payslip-preview-footer').classList.remove('hidden');
         document.getElementById('modal-payslip-preview').classList.remove('hidden');
         lucide.createIcons();
@@ -1881,7 +2065,17 @@
           openDailyPhotoPreview(recId);
         } else {
           document.getElementById('payslip-preview-title').textContent = 'Pré-visualização do Relatório';
-          document.getElementById('payslip-preview-body').innerHTML = `<img src="${src}" alt="Relatório Diário" class="max-w-full max-h-[70vh] rounded-xl shadow-sm object-contain" />`;
+          const previewBody = document.getElementById('payslip-preview-body');
+          previewBody.textContent = '';
+          if (!isSafeDailyPhotoUrl(src)) {
+            showToast('Foto inválida ou formato não permitido.', 'error');
+            return;
+          }
+          const img = document.createElement('img');
+          img.src = src.trim();
+          img.alt = 'Relatório Diário';
+          img.className = 'max-w-full max-h-[70vh] rounded-xl shadow-sm object-contain';
+          previewBody.appendChild(img);
           document.getElementById('payslip-preview-footer').classList.add('hidden');
           document.getElementById('modal-payslip-preview').classList.remove('hidden');
         }
