@@ -180,7 +180,15 @@ let confirmCallback = null;
 
       document.getElementById('btn-reset-finance-data').addEventListener('click', () => {
         openConfirm('Zerar Finanças', 'Isso apagará todas as contas, lançamentos, investimentos, metas e despesas fixas. Continuar?', () => {
-          state.finance = { accounts: [], transactions: [], investments: [], goals: [] };
+          const rawBaseCurr = state.finance && typeof state.finance.baseCurrency === 'string'
+            ? state.finance.baseCurrency.trim().toUpperCase()
+            : '';
+          const freshFinance = getDefaultState().finance;
+          const supportedCurrencies = (typeof CURRENCY_META === 'object' && CURRENCY_META !== null) ? CURRENCY_META : null;
+          if (rawBaseCurr && supportedCurrencies && Object.prototype.hasOwnProperty.call(supportedCurrencies, rawBaseCurr)) {
+            freshFinance.baseCurrency = rawBaseCurr;
+          }
+          state.finance = freshFinance;
           state.expenses = [];
           saveState();
           closeModal('modal-general-settings');
@@ -337,21 +345,46 @@ function checkAndShowRecoveryModal() {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    if (window.isCriticalOpRunning) {
+      showToast('Aguarde a conclusão da operação atual antes de restaurar o backup.', 'info');
+      return;
+    }
+    if (typeof validateLegacyJsonBackup !== 'function' || typeof executeLegacyJsonRestore !== 'function') {
+      console.warn('[MeuHub Recovery] Funções de validação/restauração JSON indisponíveis.');
+      showToast('Restauração JSON indisponível: validação de segurança não carregada.', 'error');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
+      let parsed;
       try {
-        const parsed = JSON.parse(reader.result);
-        if (!parsed || !Array.isArray(parsed.companies)) throw new Error('Formato inválido');
-        state = migrateState(parsed);
-        if (saveState(true)) {
-          clearCorruptionState();
-          modal.classList.add('hidden');
-          applyTheme(); renderHome(); renderDashboard();
-          showToast('Dados recuperados do backup JSON!', 'success');
-        }
+        parsed = JSON.parse(reader.result);
       } catch (err) {
-        showToast('Backup JSON inválido.', 'error');
+        console.warn('[MeuHub Recovery] JSON malformado:', err);
+        showToast('Arquivo de backup inválido ou corrompido.', 'error');
+        return;
       }
+      const validation = validateLegacyJsonBackup(parsed);
+      if (!validation.ok) {
+        console.warn('[MeuHub Recovery] Backup rejeitado:', validation.code, validation.reason);
+        showToast(`Backup JSON inválido: ${validation.reason}`, 'error');
+        return;
+      }
+      const s = validation.summary;
+      const avisoLegado = s.legacyNoSchema ? ' (Aviso: arquivo sem schemaVersion; será migrado como legado.)' : '';
+      const detalheFin = s.hasFinance ? `, ${s.accountsCount} conta(s) e ${s.transactionsCount} lançamento(s)` : '';
+      const msg = `Isso substituirá os dados principais atuais (${s.companiesCount} empresa(s), ${s.recordsCount} registro(s)${detalheFin}, schema ${s.schemaLabel}). Documentos no IndexedDB serão preservados.${avisoLegado} Continuar?`;
+      openConfirm('Recuperar dados do backup JSON', msg, () => {
+        if (window.isCriticalOpRunning) {
+          showToast('Aguarde a conclusão da operação atual antes de restaurar o backup.', 'info');
+          return;
+        }
+        executeLegacyJsonRestore(parsed);
+      });
+    };
+    reader.onerror = () => {
+      console.warn('[MeuHub Recovery] Falha ao ler arquivo selecionado.');
+      showToast('Não foi possível ler o arquivo de backup.', 'error');
     };
     reader.readAsText(file);
   };
@@ -368,15 +401,6 @@ function checkAndShowRecoveryModal() {
 }
 checkAndShowRecoveryModal();
 
-
-// Acessibilidade: fechar modal aberto com tecla Escape (exceto bloqueio PIN)
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  const openModals = Array.from(document.querySelectorAll('[id^="modal-"]:not(.hidden)')).filter(m => m.id !== 'modal-pin-lock');
-  if (openModals.length > 0) {
-    openModals[openModals.length - 1].classList.add('hidden');
-  }
-});
 
 // Registro do Service Worker e ciclo seguro de atualização
 let pendingSwWorker = null;

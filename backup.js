@@ -257,14 +257,20 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
       }
       const pages = [];
       const rawTypes = Array.isArray(d.pageTypes) ? d.pageTypes : null;
+      if (d.pages !== undefined && d.pages !== null && !Array.isArray(d.pages)) {
+        throw new Error(`Lista de páginas inválida para o documento "${(d && (d.name || d.id)) || 'sem nome'}".`);
+      }
       const pageSizes = d.pages || [];
       for (let idx = 0; idx < pageSizes.length; idx++) {
         const sz = pageSizes[idx];
-        if (!sz) {
+        if (sz === null || sz === undefined || sz === 0) {
           pages.push(null);
           continue;
         }
-        if (pos + sz > plainBuf.byteLength) throw new Error('Arquivo de documentos truncado ou corrompido.');
+        if (typeof sz !== 'number' || !Number.isInteger(sz) || sz < 0) {
+          throw new Error(`Tamanho de página inválido para o documento "${(d && (d.name || d.id)) || 'sem nome'}".`);
+        }
+        if (sz > plainBuf.byteLength - pos) throw new Error('Arquivo de documentos truncado ou corrompido.');
         const mime = (rawTypes && rawTypes[idx]) ? rawTypes[idx] : 'image/jpeg';
         pages.push(new Blob([plainBuf.slice(pos, pos + sz)], { type: mime }));
         pos += sz;
@@ -607,9 +613,9 @@ function initBackupListeners() {
           <div class="grid grid-cols-2 gap-2 text-xs">
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5"><p class="text-[10px] text-slate-400 font-bold uppercase">Último backup</p><p class="font-bold text-slate-800 mt-0.5">${esc(fmtDt(meta.lastBackupAt))}</p></div>
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5"><p class="text-[10px] text-slate-400 font-bold uppercase">Formato</p><p class="font-bold text-slate-800 mt-0.5">${esc(meta.formatVersion || '--')}</p></div>
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5"><p class="text-[10px] text-slate-400 font-bold uppercase">Registros de Ponto</p><p class="font-bold text-slate-800 mt-0.5">${meta.recordsCount !== undefined ? meta.recordsCount : (state.records || []).length}</p></div>
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5"><p class="text-[10px] text-slate-400 font-bold uppercase">Documentos / Páginas</p><p class="font-bold text-slate-800 mt-0.5">${meta.docsCount ?? '--'} docs / ${meta.pagesCount ?? '--'} págs</p></div>
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5"><p class="text-[10px] text-slate-400 font-bold uppercase">Holerites / Fotos</p><p class="font-bold text-slate-800 mt-0.5">${meta.payslipsCount ?? '--'}</p></div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5"><p class="text-[10px] text-slate-400 font-bold uppercase">Registros de Ponto</p><p class="font-bold text-slate-800 mt-0.5">${esc(meta.recordsCount !== undefined ? meta.recordsCount : (state.records || []).length)}</p></div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5"><p class="text-[10px] text-slate-400 font-bold uppercase">Documentos / Páginas</p><p class="font-bold text-slate-800 mt-0.5">${esc(meta.docsCount ?? '--')} docs / ${esc(meta.pagesCount ?? '--')} págs</p></div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5"><p class="text-[10px] text-slate-400 font-bold uppercase">Holerites / Fotos</p><p class="font-bold text-slate-800 mt-0.5">${esc(meta.payslipsCount ?? '--')}</p></div>
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5"><p class="text-[10px] text-slate-400 font-bold uppercase">Armazenamento IDB</p><p class="font-bold ${(idbDocsTemporary || idbPayslipsTemporary) ? 'text-rose-600' : 'text-emerald-700'} mt-0.5">${(idbDocsTemporary || idbPayslipsTemporary) ? 'Temporário (risco)' : 'Persistente OK'}</p></div>
           </div>
           <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs space-y-1 mt-2">
