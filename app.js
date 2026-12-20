@@ -387,6 +387,9 @@ function initServiceWorker() {
       showToast('Alguns recursos externos não puderam ser salvos para uso offline.', 'info');
     }
   });
+  const SW_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+  let lastSwUpdateCheckAt = Date.now();
+  let wasControlled = Boolean(navigator.serviceWorker.controller);
   let refreshing = false;
   let pendingSwReload = false;
   window.notifyCriticalOpFinished = () => {
@@ -397,6 +400,10 @@ function initServiceWorker() {
     }
   };
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!wasControlled) {
+      wasControlled = true;
+      return;
+    }
     if (refreshing) return;
     if (window.isCriticalOpRunning) {
       pendingSwReload = true;
@@ -426,7 +433,23 @@ function initServiceWorker() {
         }
       });
     });
-  }).catch(() => {});
+    if (typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        if (typeof navigator.onLine === 'boolean' && !navigator.onLine) return;
+        const now = Date.now();
+        if (now - lastSwUpdateCheckAt < SW_UPDATE_CHECK_INTERVAL_MS) return;
+        lastSwUpdateCheckAt = now;
+        if (typeof reg.update === 'function') {
+          Promise.resolve(reg.update()).catch((err) => {
+            console.warn('[MeuHub SW] Falha ao verificar atualizações:', err);
+          });
+        }
+      });
+    }
+  }).catch((err) => {
+    console.warn('[MeuHub SW] Falha ao registrar Service Worker:', err);
+  });
 
   const btnNow = document.getElementById('btn-sw-update-now');
   const btnLater = document.getElementById('btn-sw-update-later');
