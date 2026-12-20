@@ -14,22 +14,59 @@
 
       // ==================== SEGURANÇA: VALIDAÇÃO DE URLs E MÍDIA ====================
       const RASTER_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
-      const RASTER_DATA_URL_RE = /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i;
-      const PDF_DATA_URL_RE = /^data:application\/pdf;base64,[A-Za-z0-9+/=\s]+$/i;
-      const sessionSafeImageBlobUrls = new Set();
-      const sessionSafePdfBlobUrls = new Set();
+      const PAYSLIP_ALLOWED_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf']);
+      const RASTER_DATA_URL_RE = /^data:(image\/(?:png|jpe?g|gif|webp));base64,([A-Za-z0-9+/=\s]+)$/i;
+      const PDF_DATA_URL_RE = /^data:(application\/pdf);base64,([A-Za-z0-9+/=\s]+)$/i;
 
-      function registerSessionBlobUrl(url, kind) {
-        if (typeof url !== 'string' || !url.startsWith('blob:')) return;
-        if (kind === 'pdf') sessionSafePdfBlobUrls.add(url);
-        else sessionSafeImageBlobUrls.add(url);
+      function normalizeMediaMime(mime) {
+        const m = String(mime || '').trim().toLowerCase();
+        return m === 'image/jpg' ? 'image/jpeg' : m;
       }
 
-      function revokeSessionBlobUrl(url) {
-        if (typeof url !== 'string') return;
-        sessionSafeImageBlobUrls.delete(url);
-        sessionSafePdfBlobUrls.delete(url);
-        try { URL.revokeObjectURL(url); } catch (e) {}
+      function decodeBase64PrefixBytes(b64, maxChars = 24) {
+        if (typeof b64 !== 'string') return null;
+        const cleaned = b64.replace(/\s+/g, '');
+        if (!cleaned || cleaned.length < 8) return null;
+        if (cleaned.length % 4 === 1) return null;
+        if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned)) return null;
+        const sliceLen = Math.min(cleaned.length, maxChars);
+        const alignedLen = sliceLen - (sliceLen % 4);
+        if (alignedLen < 8) return null;
+        const prefix = cleaned.slice(0, alignedLen);
+        try {
+          const bin = atob(prefix);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return bytes;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function detectBinaryMediaType(bytes) {
+        if (!(bytes instanceof Uint8Array) || bytes.length < 4) return null;
+        if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
+            bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A) return 'image/png';
+        if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'image/jpeg';
+        if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 &&
+            (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61) return 'image/gif';
+        if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+            bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
+        if (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2D) return 'application/pdf';
+        return null;
+      }
+
+      function verifyDataUrlSignature(url, regex, allowedMimes) {
+        if (typeof url !== 'string') return false;
+        const trimmed = url.trim();
+        const m = regex.exec(trimmed);
+        if (!m) return false;
+        const declared = normalizeMediaMime(m[1]);
+        if (!allowedMimes.has(declared)) return false;
+        const bytes = decodeBase64PrefixBytes(m[2], 24);
+        if (!bytes) return false;
+        const detected = detectBinaryMediaType(bytes);
+        return Boolean(detected && detected === declared && allowedMimes.has(detected));
       }
 
       function isSafeExternalImageUrl(url, opts) {
@@ -51,46 +88,22 @@
       }
 
       function isSafeRasterDataUrl(url) {
-        if (typeof url !== 'string') return false;
-        const trimmed = url.trim();
-        return RASTER_DATA_URL_RE.test(trimmed);
+        return verifyDataUrlSignature(url, RASTER_DATA_URL_RE, RASTER_IMAGE_MIMES);
       }
 
       function isSafeCompanyImage(url) {
         if (typeof url !== 'string') return false;
         const trimmed = url.trim();
         if (!trimmed) return false;
-        if (isSafeExternalImageUrl(trimmed)) return true;
-        if (isSafeRasterDataUrl(trimmed)) return true;
-        if (sessionSafeImageBlobUrls.has(trimmed)) return true;
-        return false;
+        return isSafeExternalImageUrl(trimmed) || isSafeRasterDataUrl(trimmed);
       }
 
       function isSafeDailyPhotoUrl(url) {
-        if (typeof url !== 'string') return false;
-        const trimmed = url.trim();
-        if (!trimmed) return false;
-        return isSafeRasterDataUrl(trimmed) || sessionSafeImageBlobUrls.has(trimmed);
+        return isSafeRasterDataUrl(url);
       }
 
       function isSafePdfUrl(url) {
-        if (typeof url !== 'string') return false;
-        const trimmed = url.trim();
-        if (!trimmed) return false;
-        return PDF_DATA_URL_RE.test(trimmed) || sessionSafePdfBlobUrls.has(trimmed);
-      }
-
-      function detectBinaryMediaType(bytes) {
-        if (!(bytes instanceof Uint8Array) || bytes.length < 4) return null;
-        if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
-            bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A) return 'image/png';
-        if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'image/jpeg';
-        if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 &&
-            (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61) return 'image/gif';
-        if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
-            bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
-        if (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2D) return 'application/pdf';
-        return null;
+        return verifyDataUrlSignature(url, PDF_DATA_URL_RE, new Set(['application/pdf']));
       }
 
       async function verifyFileBinaryType(file, allowedMimes) {
@@ -1360,7 +1373,7 @@
       document.getElementById('comp-image-input').addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        const declaredMime = String(file.type || '').toLowerCase();
+        const declaredMime = normalizeMediaMime(file.type);
         if (declaredMime && !RASTER_IMAGE_MIMES.has(declaredMime)) {
           e.target.value = '';
           showToast('Formato não permitido. Envie apenas PNG, JPEG, GIF ou WebP.', 'error');
@@ -1368,7 +1381,7 @@
         }
         try {
           const detected = await verifyFileBinaryType(file, RASTER_IMAGE_MIMES);
-          if (!detected) {
+          if (!detected || (declaredMime && declaredMime !== detected)) {
             e.target.value = '';
             showToast('Arquivo de imagem inválido ou formato não suportado (use PNG, JPEG, GIF ou WebP).', 'error');
             return;
@@ -1755,16 +1768,43 @@
         showToast('Despesa adicionada!', 'success');
       });
 
-      document.getElementById('input-attach-payslip').addEventListener('change', (e) => {
+      document.getElementById('input-attach-payslip').addEventListener('change', async (e) => {
         const file = e.target.files[0];
+        e.target.value = '';
         if (!file || !activeCompanyId) return;
+        const declaredMime = normalizeMediaMime(file.type);
+        if (declaredMime && !PAYSLIP_ALLOWED_MIMES.has(declaredMime)) {
+          showToast('Formato não permitido. Envie apenas PNG, JPEG, GIF, WebP ou PDF.', 'error');
+          return;
+        }
+        let detectedMime = null;
+        try {
+          detectedMime = await verifyFileBinaryType(file, PAYSLIP_ALLOWED_MIMES);
+        } catch (err) {
+          showToast('Não foi possível validar o arquivo do holerite.', 'error');
+          return;
+        }
+        if (!detectedMime || (declaredMime && declaredMime !== detectedMime)) {
+          showToast('Arquivo de holerite inválido ou incompatível com o tipo declarado.', 'error');
+          return;
+        }
         const reader = new FileReader();
+        reader.onerror = () => {
+          showToast('Erro ao ler o arquivo do holerite.', 'error');
+        };
         reader.onload = async () => {
+          const okContent = detectedMime === 'application/pdf'
+            ? isSafePdfUrl(reader.result)
+            : isSafeRasterDataUrl(reader.result);
+          if (!okContent) {
+            showToast('Conteúdo do holerite inválido ou formato não permitido.', 'error');
+            return;
+          }
           await savePayslipRecord({
             id: `ps_${Date.now()}`,
             companyId: activeCompanyId,
             name: file.name,
-            type: file.type,
+            type: detectedMime,
             size: file.size,
             dataUrl: reader.result,
             createdAt: new Date().toISOString()
@@ -1773,7 +1813,6 @@
           showToast('Holerite anexado!', 'success');
         };
         reader.readAsDataURL(file);
-        e.target.value = '';
       });
 
       document.addEventListener('click', async (e) => {
@@ -1956,11 +1995,24 @@
         }
       }
 
-      function compressReportImage(file) {
+      async function compressReportImage(file) {
+        if (!file) throw new Error('Arquivo ausente');
+        const declaredMime = normalizeMediaMime(file.type);
+        if (declaredMime && !RASTER_IMAGE_MIMES.has(declaredMime)) {
+          throw new Error('Formato de imagem não permitido. Use PNG, JPEG, GIF ou WebP.');
+        }
+        const detectedMime = await verifyFileBinaryType(file, RASTER_IMAGE_MIMES);
+        if (!detectedMime || (declaredMime && declaredMime !== detectedMime)) {
+          throw new Error('Arquivo de imagem inválido ou incompatível com o tipo declarado.');
+        }
         return new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onerror = reject;
           reader.onload = () => {
+            if (!isSafeRasterDataUrl(reader.result)) {
+              reject(new Error('Conteúdo de imagem inválido.'));
+              return;
+            }
             const img = new Image();
             img.onerror = reject;
             img.onload = () => {
@@ -1997,9 +2049,16 @@
         if (rec && rec.id) {
           const photo = await getDailyReportPhoto(rec.id);
           if (photo && photo.dataUrl) {
-            img.src = photo.dataUrl;
-            prev.classList.remove('hidden');
-            btnDel.classList.remove('hidden');
+            if (!isSafeDailyPhotoUrl(photo.dataUrl)) {
+              img.removeAttribute('src');
+              prev.classList.add('hidden');
+              btnDel.classList.add('hidden');
+              showToast('Foto do relatório inválida ou formato não permitido.', 'error');
+            } else {
+              img.src = photo.dataUrl.trim();
+              prev.classList.remove('hidden');
+              btnDel.classList.remove('hidden');
+            }
           }
         }
       }
