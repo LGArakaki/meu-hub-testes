@@ -1974,19 +1974,71 @@
           showToast('Foto diária inválida ou formato não permitido.', 'error');
           return false;
         }
+        const photoId = `dr_${rec.id}`;
         const dateFmt = rec.start ? rec.start.slice(0, 10).split('-').reverse().join('/') : '';
-        await savePayslipRecord({
-          id: `dr_${rec.id}`,
-          companyId: rec.companyId,
-          recordId: rec.id,
-          kind: 'daily_report',
-          name: `Relatório Diário ${dateFmt}`,
-          type: 'image/jpeg',
-          dataUrl,
-          createdAt: new Date().toISOString()
-        });
+        const mimeMatch = typeof dataUrl === 'string' ? dataUrl.match(/^data:([^;,]+);base64,/i) : null;
+        const photoType = (mimeMatch ? normalizeMediaMime(mimeMatch[1]) : '') || 'image/jpeg';
+        let saveRes = null;
+        try {
+          saveRes = await savePayslipRecord({
+            id: photoId,
+            companyId: rec.companyId,
+            recordId: rec.id,
+            kind: 'daily_report',
+            name: `Relatório Diário ${dateFmt}`,
+            type: photoType,
+            dataUrl,
+            createdAt: new Date().toISOString()
+          });
+        } catch (err) {
+          showToast('Erro ao salvar permanentemente a foto do relatório.', 'error');
+          return false;
+        }
+        if (!saveRes || saveRes.ok === false) {
+          showToast('Não foi possível salvar a foto do relatório.', 'error');
+          return false;
+        }
+        if (saveRes.temporary) {
+          if (typeof memoryPayslipsFallback !== 'undefined' && Array.isArray(memoryPayslipsFallback)) {
+            memoryPayslipsFallback = memoryPayslipsFallback.filter(x => x.id !== photoId);
+          }
+          showToast('Armazenamento permanente indisponível. A foto diária não foi salva.', 'error');
+          return false;
+        }
+        const prevHadFlag = Object.prototype.hasOwnProperty.call(rec, 'hasReportPhoto');
+        const prevHasReportPhoto = rec.hasReportPhoto;
         rec.hasReportPhoto = true;
-        saveState();
+        let stateSaved = false;
+        try {
+          stateSaved = saveState() !== false;
+        } catch (err) {
+          stateSaved = false;
+        }
+        if (!stateSaved) {
+          if (!prevHadFlag) {
+            delete rec.hasReportPhoto;
+          } else {
+            rec.hasReportPhoto = prevHasReportPhoto;
+          }
+          let rollbackFailed = false;
+          try {
+            if (typeof deletePayslipById === 'function') {
+              await deletePayslipById(photoId);
+            } else {
+              rollbackFailed = true;
+            }
+          } catch (err) {
+            rollbackFailed = true;
+            console.warn('Falha ao reverter foto diária após erro em saveState():', err);
+          }
+          showToast(
+            rollbackFailed
+              ? 'Falha ao salvar o estado da foto diária e ao remover o registro temporário do armazenamento local.'
+              : 'Não foi possível salvar o estado da foto diária. Nenhuma alteração foi mantida.',
+            'error'
+          );
+          return false;
+        }
         return true;
       }
 
@@ -2444,24 +2496,31 @@
           }
 
           let savedPayslip = false;
-          let savedPayslipTemp = false;
           if (payslipRecordToSave) {
+            let saveRes = null;
             try {
-              const saveRes = await savePayslipRecord(payslipRecordToSave);
-              if (saveRes && saveRes.ok === false) {
-                showToast('Não foi possível salvar o anexo do holerite.', 'error');
-                return;
-              }
-              savedPayslip = true;
-              savedPayslipTemp = Boolean(saveRes && saveRes.temporary);
+              saveRes = await savePayslipRecord(payslipRecordToSave);
             } catch (err) {
-              showToast('Erro ao salvar o anexo do holerite.', 'error');
+              showToast('Erro ao salvar permanentemente o anexo do holerite. A conferência não foi registrada.', 'error');
               return;
             }
+            if (!saveRes || saveRes.ok === false) {
+              showToast('Não foi possível salvar o anexo do holerite. A conferência não foi registrada.', 'error');
+              return;
+            }
+            if (saveRes.temporary) {
+              if (typeof memoryPayslipsFallback !== 'undefined' && Array.isArray(memoryPayslipsFallback)) {
+                memoryPayslipsFallback = memoryPayslipsFallback.filter(x => x.id !== payslipId);
+              }
+              showToast('Armazenamento permanente indisponível no navegador. O anexo não pôde ser salvo e a conferência não foi registrada.', 'error');
+              return;
+            }
+            savedPayslip = true;
           }
 
-          const prevConferencesExisted = Array.isArray(state.paymentConferences);
-          if (!prevConferencesExisted) state.paymentConferences = [];
+          const prevHadConferences = Object.prototype.hasOwnProperty.call(state, 'paymentConferences');
+          const prevConferencesVal = state.paymentConferences;
+          if (!Array.isArray(state.paymentConferences)) state.paymentConferences = [];
           const confId = `conf_${Date.now()}`;
           state.paymentConferences.push({
             id: confId,
@@ -2474,6 +2533,8 @@
             createdAt: new Date().toISOString()
           });
 
+          const prevHadPayments = Object.prototype.hasOwnProperty.call(state, 'payments');
+          const prevPaymentsVal = state.payments;
           let addedPayId = null;
           let addedTxId = null;
           if (document.getElementById('conf-register-payment').checked) {
@@ -2486,6 +2547,7 @@
                 ? getCompanyPaymentDate(comp, new Date(pY, (pM || 1) - 1, 15))
                 : null;
               const payDate = calcConfDt ? toLocalDateStr(calcConfDt) : `${period}-28`;
+              if (!Array.isArray(state.payments)) state.payments = [];
               state.payments.push({ id: payId, companyId: compId, date: payDate, amount: metrics.netReceived, note: `Conferência ${period}` });
               addedPayId = payId;
               if (state.finance && Array.isArray(state.finance.transactions)) {
@@ -2514,27 +2576,46 @@
           }
 
           if (!stateSaved) {
-            state.paymentConferences = state.paymentConferences.filter(c => c.id !== confId);
-            if (!prevConferencesExisted && state.paymentConferences.length === 0) {
-              delete state.paymentConferences;
+            if (Array.isArray(state.paymentConferences)) {
+              state.paymentConferences = state.paymentConferences.filter(c => c.id !== confId);
             }
-            if (addedPayId && Array.isArray(state.payments)) {
-              state.payments = state.payments.filter(p => p.id !== addedPayId);
+            if (!prevHadConferences) {
+              delete state.paymentConferences;
+            } else if (!Array.isArray(prevConferencesVal)) {
+              state.paymentConferences = prevConferencesVal;
+            }
+            if (addedPayId) {
+              if (Array.isArray(state.payments)) {
+                state.payments = state.payments.filter(p => p.id !== addedPayId);
+              }
+              if (!prevHadPayments) {
+                delete state.payments;
+              } else if (!Array.isArray(prevPaymentsVal)) {
+                state.payments = prevPaymentsVal;
+              }
             }
             if (addedTxId && state.finance && Array.isArray(state.finance.transactions)) {
               state.finance.transactions = state.finance.transactions.filter(t => t.id !== addedTxId);
             }
+            let rollbackFailed = false;
             if (savedPayslip && payslipId) {
               try {
                 if (typeof deletePayslipById === 'function') {
                   await deletePayslipById(payslipId);
+                } else {
+                  rollbackFailed = true;
                 }
-              } catch (err) {}
-              if (savedPayslipTemp && typeof memoryPayslipsFallback !== 'undefined' && Array.isArray(memoryPayslipsFallback)) {
-                memoryPayslipsFallback = memoryPayslipsFallback.filter(x => x.id !== payslipId);
+              } catch (err) {
+                rollbackFailed = true;
+                console.warn('Falha ao remover anexo recém-criado durante rollback:', err);
               }
             }
-            showToast('Não foi possível salvar a conferência. Nenhuma alteração foi mantida.', 'error');
+            showToast(
+              rollbackFailed
+                ? 'Não foi possível salvar a conferência. O estado foi revertido, mas o anexo recém-criado não pôde ser removido do armazenamento local.'
+                : 'Não foi possível salvar a conferência. Nenhuma alteração foi mantida.',
+              'error'
+            );
             return;
           }
           closeModal('modal-payment-conference');
