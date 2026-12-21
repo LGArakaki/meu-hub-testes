@@ -496,10 +496,20 @@ async function deletePayslipById(id) {
       const tx = db.transaction(IDB_STORE, 'readwrite');
       tx.objectStore(IDB_STORE).delete(id);
       tx.oncomplete = res;
-      tx.onerror = tx.onabort = () => rej(tx.error);
+      tx.onerror = tx.onabort = () => rej(tx.error || new Error('IDB delete error'));
     });
-  } catch (e) {
+    const prevFallbackLen = memoryPayslipsFallback.length;
     memoryPayslipsFallback = memoryPayslipsFallback.filter(x => x.id !== id);
+    const removedFromFallback = memoryPayslipsFallback.length < prevFallbackLen;
+    return { ok: true, persistent: true, removedFromFallback };
+  } catch (e) {
+    idbPayslipsTemporary = true;
+    return {
+      ok: false,
+      persistent: false,
+      removedFromFallback: false,
+      error: (e && e.message) ? String(e.message) : 'IDB delete error'
+    };
   }
 }
 

@@ -1,0 +1,25 @@
+--- /tmp/audit_27e1d/storage.js	2026-12-21 02:30:24.026419240 +0000
++++ /tmp/build_27e1e/storage.js	2026-12-21 02:32:48.802420728 +0000
+@@ -496,10 +496,20 @@
+       const tx = db.transaction(IDB_STORE, 'readwrite');
+       tx.objectStore(IDB_STORE).delete(id);
+       tx.oncomplete = res;
+-      tx.onerror = tx.onabort = () => rej(tx.error);
++      tx.onerror = tx.onabort = () => rej(tx.error || new Error('IDB delete error'));
+     });
+-  } catch (e) {
++    const prevFallbackLen = memoryPayslipsFallback.length;
+     memoryPayslipsFallback = memoryPayslipsFallback.filter(x => x.id !== id);
++    const removedFromFallback = memoryPayslipsFallback.length < prevFallbackLen;
++    return { ok: true, persistent: true, removedFromFallback };
++  } catch (e) {
++    idbPayslipsTemporary = true;
++    return {
++      ok: false,
++      persistent: false,
++      removedFromFallback: false,
++      error: (e && e.message) ? String(e.message) : 'IDB delete error'
++    };
+   }
+ }
+ 

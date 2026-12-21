@@ -1925,7 +1925,11 @@
         if (delPs) {
           const id = delPs.dataset.delPayslip;
           openConfirm('Excluir holerite', 'Deseja remover este holerite anexado?', async () => {
-            await deletePayslipById(id);
+            const delRes = await deletePayslipById(id);
+            if (!delRes || delRes.ok !== true || delRes.persistent !== true) {
+              showToast('Não foi possível excluir permanentemente o holerite.', 'error');
+              return;
+            }
             renderPayslipsList();
             showToast('Holerite removido.');
           });
@@ -2023,7 +2027,11 @@
           let rollbackFailed = false;
           try {
             if (typeof deletePayslipById === 'function') {
-              await deletePayslipById(photoId);
+              const delRes = await deletePayslipById(photoId);
+              if (!delRes || delRes.ok !== true || delRes.persistent !== true) {
+                rollbackFailed = true;
+                console.warn('Exclusão persistente da foto diária não confirmada no rollback:', delRes && delRes.error);
+              }
             } else {
               rollbackFailed = true;
             }
@@ -2043,13 +2051,23 @@
       }
 
       async function removeDailyReportPhoto(recordId) {
-        if (!recordId) return;
-        await deletePayslipById(`dr_${recordId}`);
+        if (!recordId) return false;
+        let delRes = null;
+        try {
+          delRes = await deletePayslipById(`dr_${recordId}`);
+        } catch (err) {
+          delRes = { ok: false, persistent: false, error: err && err.message };
+        }
+        if (!delRes || delRes.ok !== true || delRes.persistent !== true) {
+          showToast('Não foi possível remover permanentemente a foto do relatório.', 'error');
+          return false;
+        }
         const rec = state.records.find(r => r.id === recordId);
         if (rec) {
           rec.hasReportPhoto = false;
           saveState();
         }
+        return true;
       }
 
       async function compressReportImage(file) {
@@ -2208,7 +2226,8 @@
         if (!activePreviewPhotoRecordId) return;
         const targetId = activePreviewPhotoRecordId;
         openConfirm('Excluir foto do relatório', 'Deseja remover a foto do relatório diário deste registro?', async () => {
-          await removeDailyReportPhoto(targetId);
+          const removed = await removeDailyReportPhoto(targetId);
+          if (!removed) return;
           closeModal('modal-payslip-preview');
           renderCompanyView();
           showToast('Foto removida.', 'info');
@@ -2601,7 +2620,11 @@
             if (savedPayslip && payslipId) {
               try {
                 if (typeof deletePayslipById === 'function') {
-                  await deletePayslipById(payslipId);
+                  const delRes = await deletePayslipById(payslipId);
+                  if (!delRes || delRes.ok !== true || delRes.persistent !== true) {
+                    rollbackFailed = true;
+                    console.warn('Exclusão persistente do anexo não confirmada no rollback:', delRes && delRes.error);
+                  }
                 } else {
                   rollbackFailed = true;
                 }
