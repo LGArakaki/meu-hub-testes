@@ -2052,6 +2052,35 @@
 
       async function removeDailyReportPhoto(recordId) {
         if (!recordId) return false;
+        const rec = state.records.find(r => r.id === recordId);
+        const prevHadFlag = rec ? Object.prototype.hasOwnProperty.call(rec, 'hasReportPhoto') : false;
+        const prevHasReportPhoto = rec ? rec.hasReportPhoto : undefined;
+
+        const restoreFlagInMemory = () => {
+          if (!rec) return;
+          if (!prevHadFlag) {
+            delete rec.hasReportPhoto;
+          } else {
+            rec.hasReportPhoto = prevHasReportPhoto;
+          }
+        };
+
+        if (rec) {
+          rec.hasReportPhoto = false;
+          let stateSaved = false;
+          try {
+            stateSaved = saveState() !== false;
+          } catch (err) {
+            stateSaved = false;
+            console.warn('Falha ao persistir estado antes de remover foto diária:', recordId, err);
+          }
+          if (!stateSaved) {
+            restoreFlagInMemory();
+            showToast('Não foi possível atualizar o estado local. A foto foi preservada.', 'error');
+            return false;
+          }
+        }
+
         let delRes = null;
         try {
           delRes = await deletePayslipById(`dr_${recordId}`);
@@ -2059,13 +2088,25 @@
           delRes = { ok: false, persistent: false, error: err && err.message };
         }
         if (!delRes || delRes.ok !== true || delRes.persistent !== true) {
-          showToast('Não foi possível remover permanentemente a foto do relatório.', 'error');
+          if (rec) {
+            restoreFlagInMemory();
+            let stateRestored = false;
+            try {
+              stateRestored = saveState() !== false;
+            } catch (err) {
+              stateRestored = false;
+              console.warn('Falha ao restaurar estado após erro ao excluir foto diária:', recordId, err);
+            }
+            if (!stateRestored) {
+              console.warn('Inconsistência na remoção de foto diária: arquivo preservado no IndexedDB, mas saveState() falhou ao restaurar hasReportPhoto para o registro:', recordId, delRes && delRes.error);
+              showToast('A foto foi preservada no armazenamento local, mas o estado persistido precisa de recuperação.', 'error');
+            } else {
+              showToast('Não foi possível remover permanentemente a foto do relatório. O estado anterior foi restaurado.', 'error');
+            }
+          } else {
+            showToast('Não foi possível remover permanentemente a foto do relatório.', 'error');
+          }
           return false;
-        }
-        const rec = state.records.find(r => r.id === recordId);
-        if (rec) {
-          rec.hasReportPhoto = false;
-          saveState();
         }
         return true;
       }
