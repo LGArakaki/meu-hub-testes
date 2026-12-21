@@ -2076,7 +2076,7 @@
           }
           if (!stateSaved) {
             restoreFlagInMemory();
-            showToast('Não foi possível atualizar o estado local. A foto foi preservada.', 'error');
+            showToast('Não foi possível confirmar a atualização do estado local. A foto foi preservada no armazenamento local, mas verifique seus dados.', 'error');
             return false;
           }
         }

@@ -269,6 +269,8 @@ function saveState(forceOverwrite = false) {
     }
     return false;
   }
+  let previousRaw = null;
+  let hasPreviousSnapshot = false;
   if (!forceOverwrite && storageInitialized) {
     let currentRaw = null;
     try {
@@ -289,6 +291,8 @@ function saveState(forceOverwrite = false) {
       }
       return false;
     }
+    previousRaw = currentRaw;
+    hasPreviousSnapshot = true;
   }
   if (!validateStateStructure(state)) {
     if (typeof showToast === 'function') {
@@ -296,8 +300,21 @@ function saveState(forceOverwrite = false) {
     }
     return false;
   }
+  if (!hasPreviousSnapshot) {
+    try {
+      previousRaw = localStorage.getItem(STORAGE_KEY);
+      hasPreviousSnapshot = true;
+    } catch (e) {
+      if (typeof showToast === 'function') {
+        showToast('Gravação bloqueada: não foi possível ler o estado anterior do armazenamento local.', 'error');
+      }
+      return false;
+    }
+  }
+  let attemptedWrite = false;
   try {
     const serialized = JSON.stringify(state);
+    attemptedWrite = true;
     localStorage.setItem(STORAGE_KEY, serialized);
     const verify = localStorage.getItem(STORAGE_KEY);
     if (verify === null || verify !== serialized) {
@@ -312,14 +329,55 @@ function saveState(forceOverwrite = false) {
     if (lbl) lbl.textContent = `Salvo em ${new Date().toLocaleTimeString('pt-BR')}`;
     return true;
   } catch (e) {
+    let rollbackFailed = false;
+    if (attemptedWrite && hasPreviousSnapshot) {
+      try {
+        let needsRestore = true;
+        try {
+          const observedRaw = localStorage.getItem(STORAGE_KEY);
+          if (observedRaw === previousRaw) {
+            needsRestore = false;
+          }
+        } catch (readErr) {
+          needsRestore = true;
+        }
+        if (needsRestore) {
+          if (previousRaw === null) {
+            localStorage.removeItem(STORAGE_KEY);
+            const checkRemoved = localStorage.getItem(STORAGE_KEY);
+            if (checkRemoved !== null) {
+              throw new Error('Remoção da chave recém-criada não foi confirmada');
+            }
+          } else {
+            localStorage.setItem(STORAGE_KEY, previousRaw);
+            const checkRestored = localStorage.getItem(STORAGE_KEY);
+            if (checkRestored !== previousRaw) {
+              throw new Error('Restauração do conteúdo anterior não foi confirmada');
+            }
+          }
+        }
+      } catch (rbErr) {
+        rollbackFailed = true;
+        console.warn('Inconsistência em saveState(): falha ao restaurar o estado anterior no localStorage:', rbErr);
+      }
+    }
     const isQuota = e && (e.name === 'QuotaExceededError' || e.code === 22);
     if (typeof showToast === 'function') {
-      showToast(
-        isQuota
-          ? 'Espaço local esgotado (QuotaExceeded)! Exporte um backup criptografado e libere espaço.'
-          : 'Falha ao salvar permanentemente no navegador! Faça um backup agora.',
-        'error'
-      );
+      if (rollbackFailed) {
+        showToast(
+          isQuota
+            ? 'Espaço local esgotado (QuotaExceeded) e falha ao restaurar o estado anterior no navegador! Faça um backup agora e verifique seus dados.'
+            : 'Falha ao salvar e ao restaurar o estado anterior no navegador! Faça um backup agora e verifique seus dados.',
+          'error'
+        );
+      } else {
+        showToast(
+          isQuota
+            ? 'Espaço local esgotado (QuotaExceeded)! Exporte um backup criptografado e libere espaço.'
+            : 'Falha ao salvar permanentemente no navegador! Faça um backup agora.',
+          'error'
+        );
+      }
     }
     return false;
   }
