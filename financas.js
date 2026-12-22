@@ -60,8 +60,9 @@
           btn.classList.toggle('tab-active', isTarget);
           btn.classList.toggle('text-slate-600', !isTarget);
         });
-        ['resumo', 'categorias', 'investimentos', 'metas', 'calendario'].forEach(t => {
-          document.getElementById(`fin-tab-${t}`).classList.toggle('hidden', t !== tab);
+        ['resumo', 'categorias', 'investimentos', 'metas', 'calendario', 'holerites'].forEach(t => {
+          const tabEl = document.getElementById(`fin-tab-${t}`);
+          if (tabEl) tabEl.classList.toggle('hidden', t !== tab);
         });
         if (tab === 'categorias') renderFinCategories();
         if (tab === 'investimentos') renderFinInvestments();

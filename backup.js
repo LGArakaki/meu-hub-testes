@@ -484,7 +484,7 @@ function validateLegacyJsonBackup(parsed) {
     }
   }
 
-  const optionalArrays = ['records', 'history', 'dependents', 'payments', 'paymentConferences', 'expenses', 'trash'];
+  const optionalArrays = ['records', 'history', 'dependents', 'payments', 'paymentConferences', 'payslipStatements', 'expenses', 'trash'];
   for (const key of optionalArrays) {
     if (parsed[key] !== undefined && parsed[key] !== null && !Array.isArray(parsed[key])) {
       return { ok: false, code: 'INVALID_ARRAY_FIELD', reason: `O campo "${key}" deve ser uma lista.` };
