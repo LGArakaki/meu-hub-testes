@@ -555,21 +555,24 @@
       </header>
 
       <!-- Finance Sub-tabs -->
-      <nav class="px-4 py-2 bg-slate-50 border-b border-slate-200 grid grid-cols-5 gap-1.5">
-        <button type="button" data-fin-tab="resumo" title="Resumo e Lançamentos" class="fin-tab-btn py-2.5 rounded-xl transition tab-active flex items-center justify-center">
+      <nav class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex gap-1.5 overflow-x-auto">
+        <button type="button" data-fin-tab="resumo" title="Resumo e Lançamentos" class="fin-tab-btn flex-1 min-w-0 py-2.5 rounded-xl transition tab-active flex items-center justify-center">
           <i data-lucide="wallet" class="w-4 h-4"></i>
         </button>
-        <button type="button" data-fin-tab="categorias" title="Análise de Gastos" class="fin-tab-btn py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
+        <button type="button" data-fin-tab="categorias" title="Análise de Gastos" class="fin-tab-btn flex-1 min-w-0 py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
           <i data-lucide="pie-chart" class="w-4 h-4"></i>
         </button>
-        <button type="button" data-fin-tab="investimentos" title="Patrimônio e Dívidas" class="fin-tab-btn py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
+        <button type="button" data-fin-tab="investimentos" title="Patrimônio e Dívidas" class="fin-tab-btn flex-1 min-w-0 py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
           <i data-lucide="trending-up" class="w-4 h-4"></i>
         </button>
-        <button type="button" data-fin-tab="metas" title="Metas Financeiras" class="fin-tab-btn py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
+        <button type="button" data-fin-tab="metas" title="Metas Financeiras" class="fin-tab-btn flex-1 min-w-0 py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
           <i data-lucide="target" class="w-4 h-4"></i>
         </button>
-        <button type="button" data-fin-tab="calendario" title="Calendário Financeiro" class="fin-tab-btn py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
+        <button type="button" data-fin-tab="calendario" title="Calendário Financeiro" class="fin-tab-btn flex-1 min-w-0 py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
           <i data-lucide="calendar" class="w-4 h-4"></i>
+        </button>
+        <button type="button" data-fin-tab="holerites" title="Holerites" aria-label="Holerites" class="fin-tab-btn flex-1 min-w-0 py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
+          <i data-lucide="file-text" class="w-4 h-4"></i>
         </button>
       </nav>
 
@@ -886,6 +889,20 @@
           <div id="fin-calendar-events" class="space-y-2 text-xs"></div>
         </div>
       </section>
+
+      <!-- Fin Tab 6: Central de Holerites -->
+      <section id="fin-tab-holerites" class="hidden flex-1 p-4 sm:p-5 space-y-4 overflow-y-auto pb-24">
+        <div>
+          <h3 class="font-bold text-slate-900">Holerites</h3>
+          <p class="text-xs text-slate-500">Central de Holerites</p>
+        </div>
+        <div id="fin-holerites-empty" class="bg-white border border-dashed border-slate-300 rounded-2xl p-6 text-center space-y-2">
+          <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <i data-lucide="file-text" class="w-5 h-5"></i>
+          </div>
+          <p class="text-sm font-semibold text-slate-700">Nenhum holerite cadastrado ainda.</p>
+        </div>
+      </section>
     </div>
 
     <!-- ==================== DOCUMENTS / SCANNER HUB VIEW ==================== -->
@@ -1120,6 +1137,21 @@
                 <input type="url" id="comp-img-url-input" placeholder="https://.../logo.png" class="flex-1 bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-xs outline-none" />
                 <button type="button" id="btn-apply-img-url" class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold shrink-0">Usar</button>
               </div>
+            </div>
+          </div>
+
+          <!-- Modalidade de contratação e Empreiteira -->
+          <div class="bg-slate-50 rounded-2xl p-3.5 space-y-2.5 border border-slate-200/80">
+            <div>
+              <label for="comp-employment-type" class="block text-xs font-semibold text-slate-600 mb-1">Modalidade de contratação</label>
+              <select id="comp-employment-type" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                <option value="direct">Contratação direta</option>
+                <option value="outsourced">Terceirizado (via empreiteira)</option>
+              </select>
+            </div>
+            <div id="comp-staffing-agency-wrap" class="hidden">
+              <label for="comp-staffing-agency" class="block text-xs font-semibold text-slate-600 mb-1">Nome da empreiteira *</label>
+              <input type="text" id="comp-staffing-agency" placeholder="Ex.: Empreiteira ABC" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
             </div>
           </div>
         </div>

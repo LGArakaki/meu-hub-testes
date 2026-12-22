@@ -3,7 +3,7 @@
 const STORAGE_KEY = 'meu_ponto_empresas_v1';
 const CORRUPTED_BACKUP_KEY = 'meu_ponto_empresas_v1_corrupted_backup';
 const BACKUP_META_KEY = 'meu_hub_backup_meta';
-const CURRENT_SCHEMA_VERSION = '3.7';
+const CURRENT_SCHEMA_VERSION = '3.8';
 const IDB_NAME = 'meu_ponto_files_db';
 const IDB_STORE = 'payslips';
 const DOCS_DB_NAME = 'meu_ponto_docs_db';
@@ -60,6 +60,7 @@ function getDefaultState() {
     docAlertDays: 30,
     payments: [],
     paymentConferences: [],
+    payslipStatements: [],
     expenses: []
   };
 }
@@ -72,6 +73,7 @@ function migrateState(parsed) {
   if (!Array.isArray(parsed.dependents)) parsed.dependents = [];
   if (!Array.isArray(parsed.payments)) parsed.payments = [];
   if (!Array.isArray(parsed.paymentConferences)) parsed.paymentConferences = [];
+  if (!Array.isArray(parsed.payslipStatements)) parsed.payslipStatements = [];
   if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
   if (!Array.isArray(parsed.trash)) parsed.trash = [];
   if (!parsed.finance || typeof parsed.finance !== 'object') {

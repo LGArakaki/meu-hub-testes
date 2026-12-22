@@ -173,6 +173,7 @@
                 ${avatarHtml}
               </div>
               <h3 class="font-bold text-slate-900 text-sm leading-tight line-clamp-1 w-full">${esc(comp.name)}</h3>
+              ${comp.employmentType === 'outsourced' && typeof comp.staffingAgency === 'string' && comp.staffingAgency.trim() !== '' ? `<p class="text-[10px] font-medium text-slate-500 mt-0.5 line-clamp-1 w-full">Terceirizado • ${esc(comp.staffingAgency.trim())}</p>` : ''}
               <p class="text-[11px] text-slate-500 mt-1">${formatCurrency(comp.hourlyRate, comp.currency)}/h</p>
               <p class="text-xs font-bold text-indigo-600 mt-1 tabular-nums">${formatHours(totalMin)} · ${formatCurrency(totalGross, comp.currency)}</p>
             </div>
@@ -860,12 +861,28 @@
       }
 
       // ==================== COMPANY MODAL ====================
+      function syncCompanyEmploymentFields() {
+        const typeEl = document.getElementById('comp-employment-type');
+        const wrapEl = document.getElementById('comp-staffing-agency-wrap');
+        const agencyEl = document.getElementById('comp-staffing-agency');
+        if (!typeEl || !wrapEl || !agencyEl) return;
+        const isOutsourced = typeEl.value === 'outsourced';
+        wrapEl.classList.toggle('hidden', !isOutsourced);
+        agencyEl.required = isOutsourced;
+      }
+
       function openCompanyModal(companyId = null) {
         const isEdit = Boolean(companyId);
         const comp = isEdit ? state.companies.find(c => c.id === companyId) : null;
         document.getElementById('modal-company-title').textContent = isEdit ? `Configurar: ${esc(comp.name)}` : 'Nova Empresa';
         document.getElementById('comp-id').value = comp ? comp.id : '';
         document.getElementById('comp-name').value = comp ? comp.name : '';
+        const employmentType = comp && comp.employmentType === 'outsourced' ? 'outsourced' : 'direct';
+        const compTypeEl = document.getElementById('comp-employment-type');
+        const compAgencyEl = document.getElementById('comp-staffing-agency');
+        if (compTypeEl) compTypeEl.value = employmentType;
+        if (compAgencyEl) compAgencyEl.value = comp && typeof comp.staffingAgency === 'string' ? comp.staffingAgency : '';
+        syncCompanyEmploymentFields();
         document.getElementById('comp-currency').value = comp ? comp.currency : '¥';
         document.getElementById('comp-hourly-rate').value = comp ? comp.hourlyRate : 1200;
         document.getElementById('comp-closing-day').value = comp ? comp.closingDay : 'last';
@@ -1409,12 +1426,32 @@
         updateCompanyImagePreview();
       });
 
+      const compEmploymentTypeEl = document.getElementById('comp-employment-type');
+      if (compEmploymentTypeEl) {
+        compEmploymentTypeEl.addEventListener('change', syncCompanyEmploymentFields);
+      }
+
       document.getElementById('form-company').addEventListener('submit', (e) => {
         e.preventDefault();
         const id = document.getElementById('comp-id').value;
+        const employmentTypeEl = document.getElementById('comp-employment-type');
+        const staffingAgencyEl = document.getElementById('comp-staffing-agency');
+        const employmentType = employmentTypeEl && employmentTypeEl.value === 'outsourced' ? 'outsourced' : 'direct';
+        const staffingAgency = employmentType === 'outsourced'
+          ? String(staffingAgencyEl ? staffingAgencyEl.value : '').trim()
+          : '';
+        if (employmentType === 'outsourced' && !staffingAgency) {
+          showToast('Informe o nome da empreiteira.', 'error');
+          if (staffingAgencyEl && typeof staffingAgencyEl.focus === 'function') staffingAgencyEl.focus();
+          return;
+        }
+        const existingComp = id ? state.companies.find(c => c.id === id) : null;
         const payload = {
+          ...(existingComp || {}),
           id: id || `comp_${Date.now()}`,
           name: document.getElementById('comp-name').value.trim(),
+          employmentType,
+          staffingAgency,
           image: tempCompanyImage,
           currency: document.getElementById('comp-currency').value,
           hourlyRate: Number(document.getElementById('comp-hourly-rate').value) || 0,
@@ -1446,13 +1483,18 @@
           breakNightInsideMin: document.getElementById('comp-break-night-inside').value.trim() === '' ? null : (Number(document.getElementById('comp-break-night-inside').value) || 0)
         };
 
+        const prevCompanies = state.companies.slice();
         if (id) {
           const idx = state.companies.findIndex(c => c.id === id);
           if (idx !== -1) state.companies[idx] = payload;
         } else {
           state.companies.push(payload);
         }
-        saveState();
+        if (!saveState()) {
+          state.companies = prevCompanies;
+          showToast('Erro ao salvar empresa. Os dados foram mantidos para nova tentativa.', 'error');
+          return;
+        }
         closeModal('modal-company');
         renderHome();
         if (activeCompanyId === payload.id) renderCompanyView();
