@@ -63,7 +63,7 @@ async function run() {
   });
 
   test('S2. Conteúdo corrompido preserva backup bruto e bloqueia sobrescrita', () => {
-    const rawStore = { meu_ponto_empresas_v1: '{corrupted_json:::' };
+    const rawStore = { meu_hub_testes_state_v1: '{corrupted_json:::' };
     const mockLs = {
       getItem: (k) => (k in rawStore ? rawStore[k] : null),
       setItem: (k, v) => { rawStore[k] = String(v); }
@@ -71,11 +71,11 @@ async function run() {
     const { sandbox, toasts, evalIn } = createStorageSandbox(mockLs);
     sandbox.loadState();
     assert.strictEqual(evalIn('storageRecoveryState.corrupted'), true);
-    assert.strictEqual(rawStore.meu_ponto_empresas_v1_corrupted_backup, '{corrupted_json:::');
+    assert.strictEqual(rawStore.meu_hub_testes_state_corrupted_backup_v1, '{corrupted_json:::');
     evalIn('state = getDefaultState();');
     const ok = sandbox.saveState();
     assert.strictEqual(ok, false);
-    assert.strictEqual(rawStore.meu_ponto_empresas_v1, '{corrupted_json:::');
+    assert.strictEqual(rawStore.meu_hub_testes_state_v1, '{corrupted_json:::');
     assert.ok(toasts.some(t => t.type === 'error'));
   });
 
@@ -84,7 +84,7 @@ async function run() {
     const mockLs = {
       getItem: (k) => (k in rawStore ? rawStore[k] : null),
       setItem: (k, v) => {
-        if (k === 'meu_ponto_empresas_v1' && rawStore[k]) {
+        if (k === 'meu_hub_testes_state_v1' && rawStore[k]) {
           const err = new Error('Quota exceeded');
           err.name = 'QuotaExceededError';
           throw err;
