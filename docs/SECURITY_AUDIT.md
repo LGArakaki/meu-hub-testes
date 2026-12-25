@@ -12,7 +12,10 @@
 - Política CSP adicionada ao documento HTML, com execução de scripts inline bloqueada; o pequeno fallback de bibliotecas foi movido para `fallbacks.js`.
 - Namespace do cache do Service Worker separado do app oficial: `meu-hub-testes-v54` e `meu-hub-testes-cdn-v3`. A rotina de limpeza agora remove apenas caches com prefixo `meu-hub-testes-`.
 - URLs versionadas dos scripts da aplicação atualizadas para `v49`, evitando reutilização deliberada das URLs antigas.
-- Workflow `.github/workflows/ci.yml` adicionado para validar sintaxe JavaScript e executar testes em push e pull request.
+- Workflow `.github/workflows/ci.yml` executa sintaxe, testes Node e 46 cenários E2E em push e pull request.
+- Workflow CodeQL analisa JavaScript e Python; Dependabot verifica semanalmente versões de GitHub Actions.
+- Ações de CI foram atualizadas para versões compatíveis com Node 24.
+- Central de Holerites manual implementada, com snapshots históricos e teste de preservação após zerar Finanças.
 - Testes de regressão adicionados em `test_security_rendering.js`.
 
 ## 2. Riscos ainda abertos
@@ -39,14 +42,14 @@ A CSP agora restringe scripts inline e permite somente scripts locais e o CDN ne
 **Correção planejada:** validar OCR, câmera, imagens externas, exportação e funcionamento offline com a política ativa. Avaliar cabeçalhos de segurança quando a hospedagem permitir configuração de headers.
 
 ### SEC-04 — Auditoria completa dos sinks HTML
-**Gravidade:** alta.
+**Gravidade:** alta; correção parcial aplicada.
 
-Foram corrigidos sinks específicos identificados nesta rodada. Ainda é necessário revisar sistematicamente todas as atribuições de `innerHTML`, atributos dinâmicos, URLs, SVG/ícones e conteúdo importado em todos os módulos. Os testes adicionados protegem os pontos corrigidos, mas não provam ausência global de XSS.
+Foram corrigidos sinks específicos em documentos, empresas, metas, contas, calendário e holerites, com escapamento contextual dos valores dinâmicos. Ainda é necessário revisar sistematicamente todas as atribuições de `innerHTML`, atributos dinâmicos, URLs, SVG/ícones e conteúdo importado em todos os módulos. Os testes protegem os pontos corrigidos, mas não provam ausência global de XSS.
 
 ### SEC-05 — Validação de backups e importações
-**Gravidade:** alta.
+**Gravidade:** alta; correção parcial aplicada.
 
-A validação JSON verifica estrutura superior e tipos de algumas listas, mas não valida todos os campos e limites de cada entidade. É necessário estabelecer limites de tamanho, tipos, datas, números finitos, identificadores únicos, MIME real dos anexos e limites de páginas/itens antes da restauração.
+A validação agora percorre a árvore JSON, rejeita chaves reservadas (`__proto__`, `constructor`, `prototype`), limita profundidade, quantidade de nós, tamanho de listas e importação JSON legada a 25 MB. Listas de entidades exigem objetos e identificadores com tipos/limites básicos. Holerites manuais têm validação específica de mês, linhas, valores e coerência dos totais, tanto em JSON legado quanto em payload MHBK. Ainda falta validar todos os campos dos demais domínios, datas reais, unicidade de IDs, MIME real dos anexos e limites de páginas/arquivos.
 
 ### SEC-06 — Parâmetros criptográficos do backup
 **Gravidade:** média/alta.
@@ -56,14 +59,14 @@ O formato MHBK2 usa AES-GCM e PBKDF2-SHA-256 com 310.000 iterações. O número 
 **Correção planejada:** criar um formato posterior versionado que registre KDF, iterações, salt, IV e versão, mantendo leitura de MHBK1/MHBK2.
 
 ### SEC-07 — Dependências e cadeia de fornecimento
-**Gravidade:** média/alta.
+**Gravidade:** média/alta; controles automatizados adicionados.
 
-As bibliotecas locais têm versões fixadas, o que ajuda na reprodutibilidade. Ainda é necessária revisão de avisos de segurança, hashes de origem, atualização planejada e testes de compatibilidade. Não atualizar bibliotecas isoladamente sem executar os testes de exportação/importação.
+As bibliotecas locais têm versões fixadas, o que ajuda na reprodutibilidade. Dependabot agora verifica semanalmente as versões de GitHub Actions e o CodeQL analisa JavaScript e Python. Ainda é necessária revisão de avisos de segurança das bibliotecas locais, hashes de origem e testes de compatibilidade. Não atualizar bibliotecas isoladamente sem executar os testes de exportação/importação.
 
 ### SEC-08 — Automação de testes
-**Gravidade:** média.
+**Status:** controles implementados; execução contínua ativa.
 
-Foi criado CI para push e pull request, com permissões mínimas `contents: read`. O resultado do workflow deve ser acompanhado após cada lote. A suíte E2E com navegador ainda precisa de uma execução automatizada própria; testes Node não substituem testes reais de navegador.
+O CI é acionado em push e pull request, usa permissões mínimas `contents: read`, valida sintaxe, executa as suítes Node e a E2E no Chromium. A E2E tem 46 cenários. O CodeQL executa análise estática. Testes automatizados reduzem regressões, mas não substituem teste manual em Android e desktop nem auditoria independente.
 
 ## 3. Critérios para considerar uma migração concluída
 
