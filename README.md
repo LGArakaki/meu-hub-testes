@@ -100,7 +100,7 @@ python3 e2e_browser_test.py
 
 ## Proteção contra conflitos entre abas (limitações conhecidas)
 
-- O aplicativo monitora alterações externas na chave `meu_ponto_empresas_v1` via evento `storage` e compara o conteúdo salvo antes de gravar novamente em `saveState()`.
+- O aplicativo de testes monitora alterações externas na chave `meu_hub_testes_state_v1` via evento `storage` e compara o conteúdo salvo antes de gravar novamente em `saveState()`.
 - Quando outra aba salva dados mais recentes, a aba atual exibe um aviso e **pausa novas gravações** sem fechar formulários nem recarregar a página automaticamente.
 - **Limitações:** o evento `storage` atua apenas entre abas da mesma origem no mesmo navegador. Ele **não substitui um lock distribuído**, não sincroniza alterações offline feitas em dispositivos diferentes e não bloqueia alterações diretas via DevTools ou gravações simultâneas em microssegundos no mesmo tick.
 
