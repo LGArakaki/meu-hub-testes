@@ -1340,7 +1340,16 @@
           const all = await docsTx('readonly', s => s.getAll());
           if (Array.isArray(all)) {
             const expired = all.filter(r => r.del && Date.now() - r.del >= TRASH_DAYS_MS);
-            for (const r of expired) await docsTx('readwrite', s => s.delete(r.id));
+            for (const r of expired) {
+              try {
+                await docsTx('readwrite', s => s.delete(r.id));
+              } catch (error) {
+                // A falha já marca o armazenamento como degradado; interrompe a limpeza
+                // para não repetir operações em uma store que acabou de falhar.
+                console.warn('[Meu Hub] Limpeza automática da lixeira interrompida; os registros restantes serão reavaliados na próxima abertura.', error);
+                break;
+              }
+            }
           }
         } catch (e) {}
       })();
