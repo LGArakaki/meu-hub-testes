@@ -61,7 +61,7 @@ O projeto utiliza uma suíte permanente em Node.js nativo (sem dependências ext
 - `test_storage_history.js`: testes unitários de armazenamento e histórico (`localStorage` indisponível, `QuotaExceededError`, JSON corrompido, falha na verificação de gravação, `IndexedDB` indisponível e integridade do `finHistory`).
 - `test_backup_sw_concurrency.js`: testes isolados de concorrência entre abas, backup/restauração e ciclo do Service Worker.
 - `test_security_rendering.js`: regressões de escapamento HTML, política CSP e namespace de cache.
-- `e2e_browser_test.py`: suíte E2E no Chromium validando fluxos completos na interface, backup/restauração `.mhbk`, falhas de persistência e controle de atualização PWA.
+- `e2e_browser_test.py`: suíte E2E no Chromium com 45 cenários, incluindo fluxos completos na interface, backup/restauração `.mhbk`, falhas de persistência, controle de atualização PWA e migração IndexedDB.
 
 Os módulos principais e testes existentes permanecem na raiz para facilitar a manutenção pelo celular. A documentação técnica adicional fica em `docs/`. Execute os comandos a partir da raiz do projeto:
 
@@ -97,6 +97,7 @@ python3 e2e_browser_test.py
 
 - `docs/ARCHITECTURE.md`: arquitetura, módulos, persistência e fluxos atuais.
 - `docs/SECURITY_AUDIT.md`: achados, correções aplicadas e riscos ainda abertos.
+- `docs/LOCAL_VAULT_DESIGN.md`: plano técnico para criptografia dos dados em repouso e migração segura.
 
 ## Proteção contra conflitos entre abas (limitações conhecidas)
 
