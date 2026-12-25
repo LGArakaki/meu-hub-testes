@@ -92,3 +92,17 @@ Após a análise estática, foi adicionada a primeira implementação isolada:
 **Importante:** esta implementação é somente diagnóstica. Não bloqueia importação, restauração ou gravação, não repara referências e não altera schema, dados persistidos ou formato MHBK2.
 
 **Validação automatizada:** o workflow foi atualizado para executar o teste, mas ainda não havia execução/status disponível no momento do registro. O código deve ser considerado aguardando CI, não aprovado.
+
+
+## Correção após inspeção ampliada do ciclo de contas e transações
+
+A primeira leitura da exclusão de contas estava incompleta. O manipulador completo confirma:
+
+- Se existe transação com `accountId` ou `toAccountId`, a conta é arquivada e permanece disponível para reativação.
+- A exclusão física ocorre somente quando não há transações correspondentes nesses dois campos.
+- Eventos de investimento criam lançamentos em `finance.transactions` com `invEventId`; o fluxo de exclusão do investimento move o evento para a lixeira, mas não remove essas transações.
+- Pagamentos de fatura criam uma transação independente com `cardInvoiceId`; ao mover o cartão para a lixeira, os pagamentos de fatura são capturados no pacote de restauração, mas a transação permanece na coleção de transações.
+
+Esses achados reforçam que transações podem ser registros financeiros independentes e sobreviver ao arquivamento/lixeira de uma entidade de origem. Por isso, o diagnóstico inicial deliberadamente não valida `transaction.accountId`, `toAccountId`, `invEventId` ou `cardInvoiceId` como referências obrigatórias para entidades ativas.
+
+**Correção documental:** o parágrafo anterior sobre contas foi substituído por esta descrição completa. Nenhum comportamento do aplicativo foi alterado.
