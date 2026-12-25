@@ -39,6 +39,18 @@
         return new Date().toLocaleString('sv').replace(/\D/g, '');
       }
 
+      async function runDocWrite(operation) {
+        try {
+          await operation();
+          return true;
+        } catch (error) {
+          // docsTx já marca a store como degradada e exibe o aviso de persistência.
+          // O chamador deve interromper a confirmação visual da ação.
+          return false;
+        }
+      }
+
+
       function docDateBR(s) {
         return `${s.slice(6, 8)}/${s.slice(4, 6)}/${s.slice(0, 4)}`;
       }
@@ -1010,7 +1022,7 @@
       document.getElementById('btn-doc-viewer-fav').addEventListener('click', async () => {
         if (!docViewerRec) return;
         docViewerRec.fav = !docViewerRec.fav;
-        await docsTx('readwrite', s => s.put(docViewerRec));
+        if (!await runDocWrite(() => docsTx('readwrite', s => s.put(docViewerRec)))) return;
         document.getElementById('btn-doc-viewer-fav').classList.toggle('text-amber-400', Boolean(docViewerRec.fav));
       });
       function getSelectedDocRecords() {
@@ -1173,7 +1185,7 @@
         r.indet = document.getElementById('doc-meta-indet').checked;
         r.expired = r.indet ? false : document.getElementById('doc-meta-expired').checked;
         if (r.indet) r.val = '';
-        await docsTx('readwrite', s => s.put(r));
+        if (!await runDocWrite(() => docsTx('readwrite', s => s.put(r)))) return;
         if (docViewerRec && docViewerRec.id === r.id) document.getElementById('doc-viewer-title').textContent = docNameOf(r);
         closeModal('modal-doc-meta');
         loadAndRenderDocs();
@@ -1214,7 +1226,7 @@
         if (!docViewerRec) return;
         openConfirm('Mover para lixeira', 'Você terá 30 dias para restaurar este documento.', async () => {
           docViewerRec.del = Date.now();
-          await docsTx('readwrite', s => s.put(docViewerRec));
+          if (!await runDocWrite(() => docsTx('readwrite', s => s.put(docViewerRec)))) return;
           document.getElementById('modal-doc-viewer').classList.add('hidden');
           loadAndRenderDocs();
           showToast('Movido para a lixeira.');
@@ -1278,20 +1290,20 @@
         const favBtn = e.target.closest('[data-doc-fav]');
         if (favBtn) {
           const rec = docAll.find(x => x.id === favBtn.dataset.docFav);
-          if (rec) { rec.fav = !rec.fav; await docsTx('readwrite', s => s.put(rec)); renderDocsHub(); }
+          if (rec) { rec.fav = !rec.fav; if (!await runDocWrite(() => docsTx('readwrite', s => s.put(rec)))) return; renderDocsHub(); }
           return;
         }
         const restBtn = e.target.closest('[data-doc-restore]');
         if (restBtn) {
           const rec = docAll.find(x => x.id === restBtn.dataset.docRestore);
-          if (rec) { delete rec.del; await docsTx('readwrite', s => s.put(rec)); loadAndRenderDocs(); showToast('Documento restaurado!', 'success'); }
+          if (rec) { delete rec.del; if (!await runDocWrite(() => docsTx('readwrite', s => s.put(rec)))) return; loadAndRenderDocs(); showToast('Documento restaurado!', 'success'); }
           return;
         }
         const purgeBtn = e.target.closest('[data-doc-purge]');
         if (purgeBtn) {
           const id = purgeBtn.dataset.docPurge;
           openConfirm('Apagar permanentemente', 'Não será possível recuperar após apagar. Continuar?', async () => {
-            await docsTx('readwrite', s => s.delete(id));
+            if (!await runDocWrite(() => docsTx('readwrite', s => s.delete(id)))) return;
             memoryDocsFallback = memoryDocsFallback.filter(x => x.id !== id);
             loadAndRenderDocs();
             showToast('Documento apagado.');
@@ -1465,7 +1477,7 @@
           texto: prepState.rec.texto || ''
         };
         memoryDocsFallback.push(newDoc);
-        await docsTx('readwrite', s => s.put(newDoc));
+        if (!await runDocWrite(() => docsTx('readwrite', s => s.put(newDoc)))) return;
         closeDocPrep();
         showToast('Cópia para envio salva!', 'success');
       });
@@ -1634,7 +1646,7 @@
       document.getElementById('btn-ocr-save').addEventListener('click', async () => {
         if (!ocrTargetRec) return;
         ocrTargetRec.texto = document.getElementById('ocr-text').value;
-        await docsTx('readwrite', s => s.put(ocrTargetRec));
+        if (!await runDocWrite(() => docsTx('readwrite', s => s.put(ocrTargetRec)))) return;
         showToast('Texto salvo para busca!', 'success');
         loadAndRenderDocs();
       });
