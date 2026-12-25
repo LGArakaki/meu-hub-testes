@@ -181,11 +181,11 @@ function migrateState(parsed) {
     fin.goals.forEach((g) => { if (g && !g.currency) g.currency = fin.baseCurrency; });
     parsed.expenses.forEach((x) => { if (x && !x.currency) x.currency = fin.baseCurrency; });
 
-    const invById = {};
+    const invById = Object.create(null);
     fin.investments.forEach((i) => { if (i && i.id) invById[i.id] = i; });
     const accById = {};
     fin.accounts.forEach((a) => { if (a && a.id) accById[a.id] = a; });
-    const evById = {};
+    const evById = Object.create(null);
 
     fin.investmentEvents.forEach((ev) => {
       if (!ev) return;
