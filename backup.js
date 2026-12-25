@@ -433,6 +433,58 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
   }
 }
 
+function validateJsonBackupTree(root) {
+  const stack = [{ value: root, depth: 0 }];
+  let visited = 0;
+  const forbiddenKeys = new Set(['__proto__', 'prototype', 'constructor']);
+  while (stack.length) {
+    const current = stack.pop();
+    const value = current.value;
+    if (!value || typeof value !== 'object') continue;
+    visited++;
+    if (visited > 500000 || current.depth > 50) {
+      return { ok: false, reason: 'O backup excede os limites de complexidade permitidos.' };
+    }
+    if (Array.isArray(value)) {
+      if (value.length > 100000) return { ok: false, reason: 'Uma lista do backup excede o limite de 100.000 itens.' };
+      for (const item of value) {
+        if (item && typeof item === 'object') stack.push({ value: item, depth: current.depth + 1 });
+      }
+      continue;
+    }
+    if (Object.getPrototypeOf(value) !== Object.prototype) {
+      return { ok: false, reason: 'O backup contém um objeto com protótipo inesperado.' };
+    }
+    for (const key of Object.keys(value)) {
+      if (forbiddenKeys.has(key)) {
+        return { ok: false, reason: 'O backup contém uma propriedade reservada e potencialmente insegura.' };
+      }
+      if (key.length > 256) return { ok: false, reason: 'O backup contém um nome de campo excessivamente longo.' };
+      const child = value[key];
+      if (child && typeof child === 'object') stack.push({ value: child, depth: current.depth + 1 });
+    }
+  }
+  return { ok: true };
+}
+
+function validateBackupObjectArray(value, fieldName, maxItems = 100000) {
+  if (!Array.isArray(value)) return { ok: false, reason: 'O campo "' + fieldName + '" deve ser uma lista.' };
+  if (value.length > maxItems) return { ok: false, reason: 'O campo "' + fieldName + '" excede o limite de ' + maxItems + ' itens.' };
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i];
+    if (!item || typeof item !== 'object' || Array.isArray(item) || Object.getPrototypeOf(item) !== Object.prototype) {
+      return { ok: false, reason: 'Item inválido em "' + fieldName + '[' + i + ']".' };
+    }
+    if (item.id !== undefined && typeof item.id !== 'string' && typeof item.id !== 'number') {
+      return { ok: false, reason: 'Identificador inválido em "' + fieldName + '[' + i + ']".' };
+    }
+    if (typeof item.id === 'string' && item.id.length > 128) {
+      return { ok: false, reason: 'Identificador excessivamente longo em "' + fieldName + '[' + i + ']".' };
+    }
+  }
+  return { ok: true };
+}
+
 function parseSchemaVersionParts(ver) {
   if (typeof ver !== 'string') return null;
   const trimmed = ver.trim();
@@ -444,6 +496,11 @@ function parseSchemaVersionParts(ver) {
 function validateLegacyJsonBackup(parsed) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return { ok: false, code: 'INVALID_ROOT', reason: 'A raiz do arquivo JSON não é um objeto válido.' };
+  }
+
+  const treeValidation = validateJsonBackupTree(parsed);
+  if (!treeValidation.ok) {
+    return { ok: false, code: 'UNSAFE_JSON_TREE', reason: treeValidation.reason };
   }
 
   const currentParts = parseSchemaVersionParts(typeof CURRENT_SCHEMA_VERSION === 'string' ? CURRENT_SCHEMA_VERSION : '3.7') || [3, 7];
@@ -469,6 +526,11 @@ function validateLegacyJsonBackup(parsed) {
     }
   }
 
+  const companiesValidation = validateBackupObjectArray(parsed.companies, 'companies', 10000);
+  if (!companiesValidation.ok) {
+    return { ok: false, code: 'INVALID_COMPANY_LIST', reason: companiesValidation.reason };
+  }
+
   if (!Array.isArray(parsed.companies)) {
     return { ok: false, code: 'INVALID_COMPANIES', reason: 'O campo obrigatório "companies" está ausente ou não é uma lista.' };
   }
@@ -486,6 +548,11 @@ function validateLegacyJsonBackup(parsed) {
 
   const optionalArrays = ['records', 'history', 'dependents', 'payments', 'paymentConferences', 'payslipStatements', 'expenses', 'trash'];
   for (const key of optionalArrays) {
+    if (parsed[key] === undefined || parsed[key] === null) continue;
+    const check = validateBackupObjectArray(parsed[key], key);
+    if (!check.ok) return { ok: false, code: 'INVALID_ARRAY_ITEM', reason: check.reason };
+  }
+  for (const key of optionalArrays) {
     if (parsed[key] !== undefined && parsed[key] !== null && !Array.isArray(parsed[key])) {
       return { ok: false, code: 'INVALID_ARRAY_FIELD', reason: `O campo "${key}" deve ser uma lista.` };
     }
@@ -501,6 +568,10 @@ function validateLegacyJsonBackup(parsed) {
       'cardPurchases', 'cardInvoicePayments', 'finHistory', 'trash'
     ];
     for (const key of finArrays) {
+      if (parsed.finance[key] === undefined || parsed.finance[key] === null) continue;
+      const check = validateBackupObjectArray(parsed.finance[key], 'finance.' + key);
+      if (!check.ok) return { ok: false, code: 'INVALID_FINANCE_ARRAY_ITEM', reason: check.reason };
+    }
       if (parsed.finance[key] !== undefined && parsed.finance[key] !== null && !Array.isArray(parsed.finance[key])) {
         return { ok: false, code: 'INVALID_FINANCE_ARRAY', reason: `O campo "finance.${key}" deve ser uma lista.` };
       }
@@ -636,6 +707,11 @@ function initBackupListeners() {
   document.getElementById('input-restore-backup').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      e.target.value = '';
+      showToast('Backup JSON excede o limite de 25 MB. Use o Backup Unificado criptografado (.mhbk).', 'error');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       let parsed;
