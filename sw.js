@@ -3,6 +3,7 @@ const CDN_CACHE = 'meu-hub-testes-cdn-v3';
 const ASSETS = [
   './',
   './index.html',
+  './fallbacks.js?v=1',
   './tailwind.local.css?v=1',
   './chart.umd.min.js?v=1',
   './lucide.min.js?v=1',
