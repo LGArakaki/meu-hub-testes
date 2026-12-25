@@ -17,7 +17,8 @@ function makeEnv() {
   let docs = [{ id: 'doc-original', name: 'Documento original', pages: [new Blob(['original'], { type: 'text/plain' })] }];
   let payslips = [{ id: 'pay-original', companyId: 'company-original', name: 'Holerite original' }];
   let failNextDocsWrite = false, failNextPayslipsWrite = false, failNextSignatureWrite = false;
-  let docsWriteCount = 0, payslipsWriteCount = 0;\n  let failDocsWriteOnCall = 0, failPayslipsWriteOnCall = 0;
+  let docsWriteCount = 0, payslipsWriteCount = 0;
+  let failDocsWriteOnCall = 0, failPayslipsWriteOnCall = 0;
   let failDocsReadAt = 0, docsReadCount = 0;
   const events = [];
   const localStorage = {
@@ -54,18 +55,22 @@ function makeEnv() {
   ctx.listAllPayslipRecords = async () => { events.push('read-payslips'); return payslips.slice(); };
   ctx.replaceAllDocsTransactional = async (items) => {
     events.push('write-docs');
-    if (failNextDocsWrite) { failNextDocsWrite = false; throw new Error('injected docs write failure'); }
+    docsWriteCount++;
+    if (failNextDocsWrite || docsWriteCount === failDocsWriteOnCall) { failNextDocsWrite = false; throw new Error('injected docs write failure'); }
     docs = items.slice(); return docs.length;
   };
   ctx.replaceAllPayslipsTransactional = async (items) => {
     events.push('write-payslips');
-    if (failNextPayslipsWrite) { failNextPayslipsWrite = false; throw new Error('injected payslips write failure'); }
+    payslipsWriteCount++;
+    if (failNextPayslipsWrite || payslipsWriteCount === failPayslipsWriteOnCall) { failNextPayslipsWrite = false; throw new Error('injected payslips write failure'); }
     payslips = items.slice(); return payslips.length;
   };
   vm.runInContext(backupCode, ctx);
   return {
     ctx, kv, events, originalSignature, newSignature, getDocs: () => docs, getPayslips: () => payslips,
-    failDocsWrite() { failNextDocsWrite = true; },\n    failDocsWriteOnCall(call) { failDocsWriteOnCall = call; },\n    failPayslipsWriteOnCall(call) { failPayslipsWriteOnCall = call; },
+    failDocsWrite() { failNextDocsWrite = true; },
+    failDocsWriteOnCall(call) { failDocsWriteOnCall = call; },
+    failPayslipsWriteOnCall(call) { failPayslipsWriteOnCall = call; },
     failPayslipsWrite() { failNextPayslipsWrite = true; },
     failSignatureWrite() { failNextSignatureWrite = true; },
     failDocsReadDuringVerification() { failDocsReadAt = docsReadCount + 1; }
