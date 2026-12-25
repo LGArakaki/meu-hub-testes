@@ -1732,7 +1732,7 @@ async def run_tests():
 
 
             # Test 47: Regressão XSS em valores persistidos/importados de Finanças e Documentos
-            res47 = await cdp_eval(ws, 444, """(() => {
+            res47 = await cdp_eval(ws, 444, """(async () => {
               const payloadImg = '<img src=x onerror="window.__xss=1">';
               const payloadSvg = '<svg onload="window.__xss=1"></svg>';
               window.__xss = 0;
@@ -1762,15 +1762,17 @@ async def run_tests():
               renderEmergencyReserve();
 
               const originalDocValText = docValText;
-              docAll = [{
+              const docRecord = {
                 id: 'xss-document', name: 'Documento teste', cat: 'Outros',
-                val: toLocalDateStr(), expired: false, indet: false, fav: false, pages: []
-              }];
+                val: toLocalDateStr(), expired: false, indet: false, fav: false,
+                del: false, created: new Date().toISOString(), pages: []
+              };
+              await docsTx('readwrite', s => s.put(docRecord));
               docActiveCat = 'Todos';
               docSelectMode = false;
               docSelectedIds.clear();
               docValText = () => payloadImg;
-              renderDocsHub();
+              await loadAndRenderDocs();
               docValText = originalDocValText;
 
               const injectedNodes = document.querySelectorAll(
