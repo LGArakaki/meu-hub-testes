@@ -10,8 +10,8 @@
 - Escapamento dos IDs de metas/depósitos e de contas inseridas em opções HTML.
 - Escapamento de iniciais de empresa e da data usada no atributo do calendário.
 - Política CSP adicionada ao documento HTML, com execução de scripts inline bloqueada; o pequeno fallback de bibliotecas foi movido para `fallbacks.js`.
-- Namespace do cache do Service Worker separado do app oficial: `meu-hub-testes-v53` e `meu-hub-testes-cdn-v3`. A rotina de limpeza agora remove apenas caches com prefixo `meu-hub-testes-`.
-- URLs versionadas dos scripts da aplicação atualizadas para `v48`, evitando reutilização deliberada das URLs antigas.
+- Namespace do cache do Service Worker separado do app oficial: `meu-hub-testes-v54` e `meu-hub-testes-cdn-v3`. A rotina de limpeza agora remove apenas caches com prefixo `meu-hub-testes-`.
+- URLs versionadas dos scripts da aplicação atualizadas para `v49`, evitando reutilização deliberada das URLs antigas.
 - Workflow `.github/workflows/ci.yml` adicionado para validar sintaxe JavaScript e executar testes em push e pull request.
 - Testes de regressão adicionados em `test_security_rendering.js`.
 
