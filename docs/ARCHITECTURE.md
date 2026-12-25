@@ -71,9 +71,17 @@ A restauração JSON é um caminho legado separado e requer validação adiciona
 
 O workflow `.github/workflows/ci.yml` executa validações e testes em push e pull request. O status final do E2E deve ser conferido no próprio GitHub Actions.
 
-## 8. Próximas mudanças arquiteturais
+## 8. Preparação para a próxima evolução
 
-1. Projetar e implementar cofre local criptografado com Web Crypto e migração transacional.
-2. Validar profundamente os dados importados e restaurados.
-3. Concluir auditoria dos pontos de inserção HTML e validar CSP no navegador.
-4. Planejar atualização do formato de backup sem perder compatibilidade MHBK1/MHBK2.
+A interface atual concentra aproximadamente 201 KB de HTML em `index.html`, com navegação repetida entre views e módulos de domínio carregados como scripts globais. A próxima evolução deve usar um shell único e módulos com contratos explícitos, mas a extração de código e o redesign visual ficam bloqueados até a conclusão das etapas de segurança e persistência.
+
+Plano detalhado e critérios de saída: `docs/PRE_LAYOUT_READINESS.md`.
+
+Inventário inicial de sinks candidatos para revisão XSS: `docs/SECURITY_SINK_INVENTORY.md`.
+
+Ordem técnica:
+1. Concluir inventário e auditoria de renderização, URLs e importações.
+2. Projetar e implementar cofre local criptografado com Web Crypto, persistência assíncrona e migração reversível.
+3. Preservar compatibilidade MHBK1/MHBK2 e planejar formato futuro versionado sem quebrar backups antigos.
+4. Definir contratos entre shell e módulos, mapear dependências e só então extrair componentes.
+5. Modernizar navegação e layout incrementalmente, validando mobile, tablet, desktop e offline.
