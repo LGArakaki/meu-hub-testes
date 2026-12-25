@@ -38,6 +38,17 @@ Mapear campos temporais antes de aplicar validações semânticas. A aplicação
 - Compras e pagamentos de faturas usam datas de formulário e funções de cálculo de ciclo.
 - O código de conferência de pagamento cria `paymentConferences[].createdAt` com `new Date().toISOString()`.
 
+## Achado confirmado na conciliação CSV/OFX
+
+A leitura do importador identificou dois riscos de integridade corrigidos nesta branch:
+
+- OFX sem data válida usava a data atual como substituta, podendo atribuir uma data falsa a uma movimentação histórica.
+- CSV verificava apenas o formato `YYYY-MM-DD` após conversão, permitindo datas impossíveis como 31/02/2024.
+
+O importador agora usa o validador de calendário real já existente, ignora linhas com data inválida/ausente e contabiliza essas linhas em `invalidDateCount`. A interface informa quantos lançamentos foram ignorados. Nenhuma data ausente é substituída silenciosamente pela data atual.
+
+Foi criado `test_finance_import.js` para cobrir CSV, OFX, ano bissexto, data impossível e data ausente; o teste foi incluído no workflow de CI. A correção deve ser considerada pendente de aprovação automatizada até o workflow do commit mais recente terminar.
+
 ## Regras para a próxima etapa
 
 1. Diferenciar data civil (`YYYY-MM-DD`), competência mensal (`YYYY-MM`) e timestamp ISO.
