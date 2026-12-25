@@ -77,3 +77,15 @@ Foi criado CI para push e pull request, com permissões mínimas `contents: read
 ## 4. Limitações desta auditoria
 
 A análise estática e os testes automatizados não equivalem a uma auditoria de segurança independente, teste de penetração ou garantia de ausência de vulnerabilidades. A branch é de trabalho e ainda não está aprovada para publicação ou uso como versão principal.
+
+## 5. Comparação funcional com o repositório oficial
+
+Foi feita uma comparação adicional entre `main` do repositório oficial e a branch de auditoria:
+
+- Todos os caminhos de arquivo do repositório oficial já existem no repositório de testes.
+- Não foram encontradas funções declaradas no código oficial que estejam ausentes por nome nos módulos correspondentes do repositório de testes.
+- Não foram encontrados IDs HTML usados por `getElementById()` no código oficial que estejam ausentes nos módulos de teste.
+- Os 645 IDs HTML do arquivo oficial também existem no arquivo HTML do repositório de testes.
+- O HTML de testes contém 5 IDs adicionais ligados aos campos de modalidade/empreiteira e à área de holerites.
+
+Isso é uma verificação de presença estrutural, não uma prova de equivalência semântica. As dez diferenças de conteúdo entre os arquivos principais ainda precisam de comparação funcional e testes de regressão antes da consolidação final.
