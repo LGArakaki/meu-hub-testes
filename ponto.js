@@ -1842,17 +1842,25 @@
             showToast('Conteúdo do holerite inválido ou formato não permitido.', 'error');
             return;
           }
-          await savePayslipRecord({
-            id: `ps_${Date.now()}`,
-            companyId: activeCompanyId,
-            name: file.name,
-            type: detectedMime,
-            size: file.size,
-            dataUrl: reader.result,
-            createdAt: new Date().toISOString()
-          });
-          renderPayslipsList();
-          showToast('Holerite anexado!', 'success');
+          try {
+            const saveResult = await savePayslipRecord({
+              id: `ps_${Date.now()}`,
+              companyId: activeCompanyId,
+              name: file.name,
+              type: detectedMime,
+              size: file.size,
+              dataUrl: reader.result,
+              createdAt: new Date().toISOString()
+            });
+            renderPayslipsList();
+            if (!saveResult || saveResult.ok !== true || saveResult.temporary) {
+              showToast('O holerite ficou apenas temporariamente disponível. O navegador não confirmou a gravação permanente; tente novamente antes de sair do app.', 'error');
+              return;
+            }
+            showToast('Holerite anexado!', 'success');
+          } catch (err) {
+            showToast('Não foi possível salvar permanentemente o holerite.', 'error');
+          }
         };
         reader.readAsDataURL(file);
       });
