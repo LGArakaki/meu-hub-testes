@@ -157,7 +157,7 @@ async function run() {
     assert.deepStrictEqual(env.getPayslips(), [
       { id: 'pay-original', companyId: 'company-original', name: 'Holerite original' }
     ], 'falha no rollback de documentos não deve ocultar a recuperação dos holerites');
-    assert.deepStrictEqual(env.getDocs(), [],
+    assert.strictEqual(env.getDocs().length, 0,
       'fixture confirma que documentos permaneceram no estado restaurado vazio após falha do rollback');
     console.log('PASS: falha durante rollback é explicitamente reportada como recuperação incompleta');
   }
