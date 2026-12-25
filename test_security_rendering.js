@@ -20,8 +20,11 @@ for (const snippet of [
   'data-doc-restore="${esc(r.id)}"',
   'data-doc-purge="${esc(r.id)}"',
   'data-doc-fav="${esc(r.id)}"',
+  'data-cal-day="${esc(isoPrefix)}"',
   '<option value="${esc(c.id)}">${esc(c.name)}</option>'
 ]) assert.ok(docsCode.includes(snippet), `Missing escaped document template: ${snippet}`);
+assert.ok(fs.readFileSync(path.join(__dirname, 'ponto.js'), 'utf8').includes('class="text-xl font-extrabold">${esc(compInitials)}</span>'));
+
 for (const snippet of [
   'data-edit-goal="${esc(g.id)}"',
   'data-del-goal="${esc(g.id)}"',
