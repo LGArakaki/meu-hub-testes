@@ -419,6 +419,65 @@ async function run() {
     assert.strictEqual(rawStore.meu_hub_testes_idb_payslips_degraded_v1, undefined);
   });
 
+  test('S17. Falha de gravação mantém documento em fallback e leitura combina dados persistidos e temporários', async () => {
+    const { sandbox, evalIn } = createStorageSandbox({ getItem: () => null, setItem: () => {} });
+    let failWrite = true;
+    let persisted = [{ id: 'existing', name: 'Persistido' }];
+    sandbox.openDocsDB = async () => ({
+      transaction() {
+        const tx = {};
+        const store = {
+          getAll: () => ({ result: persisted.slice() }),
+          put: record => { if (!failWrite) persisted.push(record); return {}; },
+          delete: key => { persisted = persisted.filter(x => x.id !== key); return {}; },
+          clear: () => { persisted = []; return {}; }
+        };
+        return {
+          objectStore: () => store,
+          set oncomplete(fn) { if (!failWrite) queueMicrotask(fn); },
+          set onerror(fn) { if (failWrite) queueMicrotask(() => { tx.error = new Error('quota exceeded'); fn(); }); },
+          set onabort(fn) {},
+          get error() { return tx.error; }
+        };
+      }
+    });
+    await assert.rejects(
+      () => sandbox.docsTx('readwrite', store => store.put({ id: 'temporary', name: 'Temporário' })),
+      /mantida apenas nesta sessão/
+    );
+    assert.strictEqual(evalIn('idbDocsTemporary'), true);
+    assert.strictEqual(evalIn("memoryDocsFallback.some(x => x.id === 'temporary')"), true);
+    failWrite = false;
+    const all = await sandbox.docsTx('readonly', store => store.getAll());
+    assert.deepStrictEqual(all.map(x => x.id).sort(), ['existing', 'temporary']);
+  });
+
+  test('S18. Gravação confirmada remove apenas o fallback do mesmo ID e mantém degradação global', async () => {
+    const { sandbox, evalIn } = createStorageSandbox({ getItem: () => null, setItem: () => {} });
+    let persisted = [];
+    sandbox.openDocsDB = async () => ({
+      transaction() {
+        const tx = {};
+        return {
+          objectStore: () => ({
+            put: record => { persisted = persisted.filter(x => x.id !== record.id).concat(record); return {}; },
+            getAll: () => ({ result: persisted.slice() }),
+            delete: key => { persisted = persisted.filter(x => x.id !== key); return {}; },
+            clear: () => { persisted = []; return {}; }
+          }),
+          set oncomplete(fn) { queueMicrotask(fn); },
+          set onerror(fn) {},
+          set onabort(fn) {}
+        };
+      }
+    });
+    evalIn("memoryDocsFallback = [{ id: 'recovered', name: 'Recuperado' }, { id: 'still_pending', name: 'Pendente' }]; setDocsStorageDegraded(true)");
+    await sandbox.docsTx('readwrite', store => store.put({ id: 'recovered', name: 'Recuperado' }));
+    assert.strictEqual(evalIn("memoryDocsFallback.some(x => x.id === 'recovered')"), false);
+    assert.strictEqual(evalIn("memoryDocsFallback.some(x => x.id === 'still_pending')"), true);
+    assert.strictEqual(evalIn('idbDocsTemporary'), true);
+  });
+
   for (const t of tests) {
     try {
       await t.fn();
