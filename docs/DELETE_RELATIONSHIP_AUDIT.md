@@ -72,3 +72,23 @@ O código mantém registros de auditoria em `history` e `finance.finHistory`, in
 ## Limites desta auditoria
 
 Esta é uma leitura estática dos caminhos identificados, não uma prova de comportamento em execução. Não foram alterados dados, regras de validação, schema persistido ou formato MHBK2. Nenhuma exclusão ou migração foi executada.
+
+
+## Implementação diagnóstica inicial (sem bloqueio)
+
+Após a análise estática, foi adicionada a primeira implementação isolada:
+
+- `relationship_validation.js`: função pura `validateStateRelationships(state)`, sem mutação do estado e sem integração com salvamento/importação.
+- `test_relationship_validation.js`: fixtures de referências históricas/legadas, IDs duplicados, filhos sem pai ativo e verificação de ausência de mutação.
+- `.github/workflows/ci.yml`: inclui verificação de sintaxe do novo módulo e execução do novo teste.
+
+### Regras efetivamente verificadas
+
+- IDs duplicados nas coleções enumeradas geram diagnóstico `DUPLICATE_ID` com severidade `warning`.
+- Compras de cartão, pagamentos de fatura e eventos de investimento sem pai na coleção ativa geram `POSSIBLE_ORPHAN_REFERENCE`, também como `warning`.
+- Campos de referência ambíguos (contas em transações, eventos em transações, vínculos de Ponto/empresa, conferências, holerites e históricos) não são validados nesta etapa.
+- Payloads dentro da lixeira não são tratados como entidades ativas.
+
+**Importante:** esta implementação é somente diagnóstica. Não bloqueia importação, restauração ou gravação, não repara referências e não altera schema, dados persistidos ou formato MHBK2.
+
+**Validação automatizada:** o workflow foi atualizado para executar o teste, mas ainda não havia execução/status disponível no momento do registro. O código deve ser considerado aguardando CI, não aprovado.
