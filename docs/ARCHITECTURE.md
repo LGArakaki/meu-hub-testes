@@ -72,8 +72,7 @@ O workflow `.github/workflows/ci.yml` executa validações e testes em push e pu
 
 ## 8. Próximas mudanças arquiteturais
 
-1. Separar dados locais e IndexedDB entre o app oficial e o app de testes, com migração não destrutiva.
-2. Projetar e implementar cofre local criptografado com Web Crypto e migração transacional.
-3. Validar profundamente os dados importados e restaurados.
-4. Concluir auditoria dos pontos de inserção HTML e validar CSP no navegador.
-5. Planejar atualização do formato de backup sem perder compatibilidade MHBK1/MHBK2.
+1. Projetar e implementar cofre local criptografado com Web Crypto e migração transacional.
+2. Validar profundamente os dados importados e restaurados.
+3. Concluir auditoria dos pontos de inserção HTML e validar CSP no navegador.
+4. Planejar atualização do formato de backup sem perder compatibilidade MHBK1/MHBK2.
