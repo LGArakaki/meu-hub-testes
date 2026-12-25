@@ -76,7 +76,10 @@ def find_chrome_bin():
         found = shutil.which(name)
         if found:
             return found
-    return "/usr/bin/google-chrome"
+    fallback = "/usr/bin/google-chrome"
+    if os.path.isfile(fallback):
+        return fallback
+    raise FileNotFoundError("Chromium/Google Chrome não encontrado no ambiente de testes.")
 
 async def run_tests():
     handler = partial(QuietHandler, directory=ROOT_DIR)
@@ -92,6 +95,10 @@ async def run_tests():
         "--headless=new",
         "--no-sandbox",
         "--disable-gpu",
+        "--disable-dev-shm-usage",
+        "--disable-extensions",
+        "--no-first-run",
+        "--no-default-browser-check",
         "--no-proxy-server",
         "--allow-file-access-from-files",
         f"--remote-debugging-port={chrome_port}",
@@ -101,7 +108,9 @@ async def run_tests():
 
     try:
         ws_url = None
-        for _ in range(40):
+        for _ in range(120):
+            if proc.poll() is not None:
+                raise RuntimeError(f"Chromium encerrou antes de abrir o CDP (código {proc.returncode}).")
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{chrome_port}/json") as resp:
                     targets = json.loads(resp.read().decode())
