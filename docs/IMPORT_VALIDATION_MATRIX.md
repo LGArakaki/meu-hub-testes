@@ -59,7 +59,7 @@ A validação dos registros IndexedDB não pode depender apenas da validação d
 - Validação da árvore JSON: profundidade, quantidade de nós, tamanho máximo de listas e rejeição de chaves reservadas/protótipos inesperados.
 - Verificação superficial de objetos e tipos básicos de identificadores nas listas.
 - Validação de domínio para `payslipStatements`, incluindo linhas, valores e soma de proventos/descontos.
-- Validação estrutural mínima antes de salvar o estado.
+- Validação estrutural antes de salvar o estado, cobrindo todas as coleções raiz e financeiras, mapa de orçamentos e entradas da reserva de emergência.
 - Backup MHBK usa AES-GCM; MHBK2 também verifica SHA-256 do conteúdo.
 - Restauração MHBK faz snapshot anterior e tenta rollback dos componentes em caso de falha.
 
@@ -67,7 +67,7 @@ Esses controles são parciais: estrutura válida não significa que os dados de 
 
 ## 3. Lacunas confirmadas nesta leitura
 
-1. **Datas reais:** a data de pagamento do holerite é verificada por expressão textual `YYYY-MM-DD`, mas ainda não é rejeitado explicitamente um dia impossível no calendário (ex.: 31 de fevereiro).
+1. **Datas reais:** a data de pagamento dos holerites agora usa validação de calendário real, incluindo anos bissextos. Outros campos de data nos demais domínios ainda precisam de inventário e validação específica.
 2. **Identificadores:** listas verificam tipo e tamanho básico de ID, mas não verificam sistematicamente ID vazio, duplicidade na mesma coleção ou referências cruzadas.
 3. **Domínios:** Ponto, empresas, dependentes, pagamentos, despesas e a maioria das coleções financeiras ainda não possuem validação semântica completa por domínio.
 4. **Moedas e números:** falta validar códigos de moeda por allowlist, valores finitos, limites razoáveis e regras específicas de cada tipo de registro.
@@ -80,8 +80,9 @@ Esses controles são parciais: estrutura válida não significa que os dados de 
 
 ### Fase A — validações semânticas sem alterar dados
 
-- Implementar helper único de data ISO real, sem depender de parsing permissivo do navegador.
-- Adicionar testes para datas válidas, inválidas, anos bissextos e limites.
+- [x] Implementar helper de data ISO real para pagamento de holerites.
+- [x] Adicionar testes para datas válidas, inválidas, anos bissextos e limites no domínio de holerites.
+- [ ] Estender a validação de datas aos demais domínios, após inventário dos formatos legados.
 - Inventariar os campos obrigatórios/opcionais de cada domínio a partir dos pontos de criação/edição atuais.
 - Definir allowlists e limites sem rejeitar formatos legítimos usados pelos dados antigos.
 
