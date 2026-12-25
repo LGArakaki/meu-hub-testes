@@ -750,7 +750,7 @@
                       </div>
                       <div class="flex items-center gap-1.5 shrink-0">
                         <span class="font-bold text-emerald-600 tabular-nums">+${formatCurrency(d.amount, gCurr)}</span>
-                        <button type="button" data-del-goal-dep="${g.id}:${d.id}" class="text-slate-400 hover:text-rose-600 p-0.5" title="Remover depósito"><i data-lucide="x" class="w-3 h-3"></i></button>
+                        <button type="button" data-del-goal-dep="${esc(`${g.id}:${d.id}`)}" class="text-slate-400 hover:text-rose-600 p-0.5" title="Remover depósito"><i data-lucide="x" class="w-3 h-3"></i></button>
                       </div>
                     </div>
                   `).join('');
@@ -759,8 +759,8 @@
                 <div class="flex items-center justify-between gap-2">
                   <p class="font-bold text-slate-900 text-sm truncate">${esc(g.name)}</p>
                   <div class="flex items-center gap-1 shrink-0">
-                    <button type="button" data-edit-goal="${g.id}" title="Editar meta" class="text-slate-400 hover:text-indigo-600 p-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                    <button type="button" data-del-goal="${g.id}" title="Excluir meta" class="text-rose-500 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    <button type="button" data-edit-goal="${esc(g.id)}" title="Editar meta" class="text-slate-400 hover:text-indigo-600 p-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                    <button type="button" data-del-goal="${esc(g.id)}" title="Excluir meta" class="text-rose-500 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                   </div>
                 </div>
                 <div class="flex justify-between text-xs text-slate-500">
@@ -772,7 +772,7 @@
                 </div>
                 ${planHtml}
                 <div class="flex items-center justify-between pt-1">
-                  <button type="button" data-open-goal-deposit="${g.id}" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition">+ Guardar valor</button>
+                  <button type="button" data-open-goal-deposit="${esc(g.id)}" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition">+ Guardar valor</button>
                   <span class="text-[11px] text-slate-400">${deps.length} lançamento(s)</span>
                 </div>
                 <div class="pt-2 border-t border-slate-100 space-y-0.5">${depsHtml}</div>
@@ -858,7 +858,7 @@
         document.getElementById('tx-installments').value = '1';
         document.getElementById('tx-new-cat-box').classList.add('hidden');
         document.getElementById('tx-currency').value = normalizeCurrencyCode((state.finance && state.finance.baseCurrency) || (state.companies[0] ? state.companies[0].currency : 'JPY'));
-        const accsHtml = ((state.finance && state.finance.accounts) || []).filter(a => !a.archived).map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+        const accsHtml = ((state.finance && state.finance.accounts) || []).filter(a => !a.archived).map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
         document.getElementById('tx-account').innerHTML = accsHtml;
         document.getElementById('tx-to-account').innerHTML = accsHtml;
         populateTxCategoryOptions();
