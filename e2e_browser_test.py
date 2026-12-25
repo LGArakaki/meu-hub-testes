@@ -1697,6 +1697,10 @@ async def run_tests():
               form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
               const updated = state.payslipStatements[0];
               const listText = document.getElementById('fin-payslips-list').textContent;
+              document.getElementById('btn-reset-finance-data').click();
+              document.getElementById('btn-confirm-ok').click();
+              const preservedAfterFinanceReset = state.payslipStatements.length === 1;
+              const persistedAfterFinanceReset = JSON.parse(localStorage.getItem(STORAGE_KEY)).payslipStatements.length === 1;
               return {
                 firstSaved,
                 snapshotOk,
@@ -1705,13 +1709,16 @@ async def run_tests():
                 updatedGross: updated && updated.grossTotal,
                 updatedNet: updated && updated.netTotal,
                 updatedSnapshot: updated && updated.staffingAgencySnapshot,
-                rendered: listText.includes('Empresa Teste Holerite')
+                rendered: listText.includes('Empresa Teste Holerite'),
+                preservedAfterFinanceReset,
+                persistedAfterFinanceReset
               };
             })()""")
             assert res46["firstSaved"] is True and res46["snapshotOk"] is True, f"res46={res46}"
             assert res46["modalClosed"] is True and res46["persistedGross"] == 250000, f"res46={res46}"
             assert res46["updatedGross"] == 260000 and res46["updatedNet"] == 245000, f"res46={res46}"
             assert res46["updatedSnapshot"] == "Agência Alfa" and res46["rendered"] is True, f"res46={res46}"
+            assert res46["preservedAfterFinanceReset"] is True and res46["persistedAfterFinanceReset"] is True, f"res46={res46}"
             print("PASS E2E 46: Cadastro/edição manual de holerite, snapshots de contratação e cálculo bruto/descontos/líquido verificados")
 
 
