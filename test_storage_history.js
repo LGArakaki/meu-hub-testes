@@ -226,6 +226,55 @@ async function run() {
     assert.deepStrictEqual(persisted.finance.emergencyReserve.entries, []);
   });
 
+  test('S9. Gravação transacional de holerites não confunde fallback em memória com persistência IndexedDB', async () => {
+    const rawStore = {};
+    const mockLs = {
+      getItem: (k) => (k in rawStore ? rawStore[k] : null),
+      setItem: (k, v) => { rawStore[k] = String(v); }
+    };
+    const { sandbox, evalIn } = createStorageSandbox(mockLs);
+    let persisted = [];
+    let failRead = true;
+    sandbox.openPayslipDB = async () => ({
+      transaction(_store, mode) {
+        const tx = {};
+        const store = {
+          clear() { persisted = []; },
+          put(item) { persisted.push(item); },
+          getAll() {
+            const req = {};
+            queueMicrotask(() => {
+              if (failRead) {
+                req.error = new Error('IndexedDB read failed');
+                if (req.onerror) req.onerror();
+                tx.error = req.error;
+                if (tx.onerror) tx.onerror();
+              } else {
+                req.result = persisted.slice();
+                if (req.onsuccess) req.onsuccess();
+                if (tx.oncomplete) tx.oncomplete();
+              }
+            });
+            return req;
+          }
+        };
+        if (mode === 'readwrite') queueMicrotask(() => { if (tx.oncomplete) tx.oncomplete(); });
+        return { objectStore: () => store, get error() { return tx.error; }, set oncomplete(fn) { tx.oncomplete = fn; }, set onerror(fn) { tx.onerror = fn; }, set onabort(fn) { tx.onabort = fn; } };
+      }
+    });
+    evalIn("memoryPayslipsFallback = [{ id: 'stale-memory-record' }];");
+    await assert.rejects(
+      () => sandbox.replaceAllPayslipsTransactional([{ id: 'persisted-record' }]),
+      /IndexedDB read failed/
+    );
+    assert.strictEqual(persisted.length, 1, 'a gravação pode ter ocorrido, mas a confirmação estrita falhou');
+    assert.strictEqual(evalIn('idbPayslipsTemporary'), false, 'a falha de verificação não deve declarar persistência confirmada');
+    failRead = false;
+    const count = await sandbox.replaceAllPayslipsTransactional([{ id: 'persisted-record' }]);
+    assert.strictEqual(count, 1);
+    assert.strictEqual(evalIn('idbPayslipsTemporary'), false);
+  });
+
   for (const t of tests) {
     try {
       await t.fn();
