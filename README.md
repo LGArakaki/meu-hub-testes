@@ -87,7 +87,7 @@ python3 e2e_browser_test.py
 
 ## Atualização do PWA e Fluxo de Publicação
 
-- **Controle de atualização no dispositivo**: quando uma nova versão do Service Worker (`sw.js`) é detectada, o aplicativo exibe o banner **Nova versão disponível**. Os scripts da aplicação usam parâmetro de cache `?v=48`; bibliotecas e CSS mantêm seus próprios parâmetros. O cache desta branch usa namespace separado (`meu-hub-testes-v53`) para não apagar caches do app oficial. O usuário pode clicar em **Atualizar agora** ou **Depois**; se uma operação crítica (como backup ou restauração) estiver em andamento, o recarregamento é bloqueado até a conclusão.
+- **Controle de atualização no dispositivo**: quando uma nova versão do Service Worker (`sw.js`) é detectada, o aplicativo exibe o banner **Nova versão disponível**. Os scripts da aplicação usam parâmetro de cache `?v=49`; bibliotecas e CSS mantêm seus próprios parâmetros. O cache desta branch usa namespace separado (`meu-hub-testes-v54`) para não apagar caches do app oficial. O usuário pode clicar em **Atualizar agora** ou **Depois**; se uma operação crítica (como backup ou restauração) estiver em andamento, o recarregamento é bloqueado até a conclusão.
 - **Fluxo recomendado de branches e revisão**:
   1. Crie uma branch dedicada a partir da `main` (ex.: `git checkout -b fix/v3.7-estabilizacao`).
   2. Aplique as alterações, atualize a versão do cache em `sw.js` e `index.html` de forma idêntica quando houver mudança de arquivos estáticos, e execute toda a suíte de testes (`node --check`, `test_calculations.js`, `test_storage_history.js` e `e2e_browser_test.py`).
