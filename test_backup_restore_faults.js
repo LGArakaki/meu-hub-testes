@@ -67,7 +67,7 @@ function makeEnv() {
     failDocsWrite() { failNextDocsWrite = true; },
     failPayslipsWrite() { failNextPayslipsWrite = true; },
     failSignatureWrite() { failNextSignatureWrite = true; },
-    failDocsReadDuringVerification() { failDocsReadAt = docsReadCount + 2; }
+    failDocsReadDuringVerification() { failDocsReadAt = docsReadCount + 1; }
   };
 }
 
@@ -120,9 +120,10 @@ async function run() {
   {
     const env = makeEnv(), backup = await makeBackup(env);
     env.failDocsReadDuringVerification();
-    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /Restauração revertida/);
-    assertOriginalDataRestored(env, 'falha na verificação pós-gravação');
-    console.log('PASS: falha na verificação pós-gravação aciona rollback completo');
+    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /IndexedDB indisponível/);
+    assertOriginalDataRestored(env, 'falha ao capturar snapshot');
+    assert.ok(!env.events.some(event => event.startsWith('write-')), 'nenhuma store deve ser alterada se o snapshot falhar');
+    console.log('PASS: falha ao capturar snapshot cancela restauração antes de qualquer gravação');
   }
   console.log('TOTAL: testes de falhas por etapa e recuperação concluídos.');
 }
