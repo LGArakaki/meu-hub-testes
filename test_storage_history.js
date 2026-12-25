@@ -165,6 +165,28 @@ async function run() {
     assert.strictEqual(new Set(ids).size, 2);
   });
 
+
+  test('S7. Estrutura completa do estado é exigida antes de persistir', () => {
+    const rawStore = {};
+    const mockLs = {
+      getItem: (k) => (k in rawStore ? rawStore[k] : null),
+      setItem: (k, v) => { rawStore[k] = String(v); }
+    };
+    const { sandbox, evalIn, toasts } = createStorageSandbox(mockLs);
+    evalIn('state = getDefaultState();');
+    assert.strictEqual(sandbox.saveState(), true, 'Estado padrão completo deve ser aceito.');
+
+    evalIn('delete state.finance.cardInvoicePayments;');
+    assert.strictEqual(sandbox.saveState(), false, 'Estado sem coleção financeira obrigatória deve ser rejeitado.');
+    assert.ok(toasts.some(t => t.type === 'error' && t.msg.includes('estrutura de dados incompleta')));
+
+    evalIn('state = getDefaultState(); state.finance.emergencyReserve.entries = {};');
+    assert.strictEqual(sandbox.saveState(), false, 'Entradas da reserva devem permanecer uma lista.');
+
+    evalIn('state = getDefaultState(); state.finance.budgets = [];');
+    assert.strictEqual(sandbox.saveState(), false, 'Orçamentos devem ser um objeto de mapa, não uma lista.');
+  });
+
   for (const t of tests) {
     try {
       await t.fn();
