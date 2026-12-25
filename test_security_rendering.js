@@ -27,7 +27,7 @@ assert.ok(!indexCode.includes('<script>'), 'Inline script block detected in inde
 assert.ok(indexCode.includes('fallbacks.js?v=1'));
 assert.ok(fallbackCode.includes('window.lucide'));
 
-assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v53';"));
+assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v54';"));
 assert.ok(swCode.includes("const CDN_CACHE = 'meu-hub-testes-cdn-v3';"));
 assert.ok(swCode.includes("k.startsWith('meu-hub-testes-')"));
 assert.ok(!swCode.includes("k.startsWith('meu-hub-')"));
