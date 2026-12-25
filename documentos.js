@@ -1316,9 +1316,18 @@
         if (delPgBtn) {
           const idx = Number(delPgBtn.dataset.delScanPage);
           const L = scanDocsSession[scanMode];
-          if (L[idx]) URL.revokeObjectURL(L[idx].url);
+          const removed = L[idx];
           if (scanMode === 'card') L[idx] = undefined; else L.splice(idx, 1);
-          await persistScanSession();
+          try {
+            await persistScanSession();
+          } catch (error) {
+            // A remoção não foi confirmada: restaura a página e mantém sua URL utilizável.
+            if (scanMode === 'card') L[idx] = removed;
+            else L.splice(idx, 0, removed);
+            showToast('Não foi possível salvar a remoção da página. Ela foi mantida na sessão; tente novamente antes de sair do app.', 'error');
+            return;
+          }
+          if (removed && removed.url) URL.revokeObjectURL(removed.url);
           renderDocManageModal();
         }
       });
