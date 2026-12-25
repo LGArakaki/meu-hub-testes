@@ -133,3 +133,12 @@ A revisão é parcial. Permanecem pendentes o rastreamento integral de dados de 
 5. Fazer testes manuais em Android e desktop, incluindo offline, restauração e atualização do Service Worker.
 
 **Conclusão desta rodada:** CI e CodeQL passaram; não foi declarada a aplicação livre de vulnerabilidades. A auditoria XSS, a validação integral de importações e a proteção criptográfica dos dados em repouso continuam abertas.
+
+## 7. Verificação das execuções do commit f0b15a5 — 2026-12-26
+
+Foram consultadas diretamente as execuções de workflow associadas ao commit `f0b15a581da635b4b46671d9debb7c20dac235fd`, acionadas por push:
+
+- Meu Hub CI, execução 74 (`51780528868`): `completed / success`.
+- CodeQL Security Analysis, execução 24 (`51780528881`): `completed / success`.
+
+As duas execuções terminaram com sucesso para o commit documentado nesta branch. Isso confirma o resultado dos workflows, mas não permite concluir que não existam vulnerabilidades, alertas não consultados ou problemas fora da cobertura automatizada. Permanecem válidas as limitações e pendências registradas nas seções anteriores.
