@@ -42,10 +42,13 @@ A CSP agora restringe scripts inline e permite somente scripts locais e o CDN ne
 **Correção planejada:** validar OCR, câmera, imagens externas, exportação e funcionamento offline com a política ativa. Avaliar cabeçalhos de segurança quando a hospedagem permitir configuração de headers.
 
 ### SEC-04 — Auditoria completa dos sinks HTML
-**Gravidade:** alta; correção parcial aplicada.
+**Gravidade:** alta; revisão estática contextual concluída nesta rodada, com validação final ainda aberta.
 
-Foram corrigidos sinks específicos em documentos, empresas, metas, contas, calendário e holerites, com escapamento contextual dos valores dinâmicos. Ainda é necessário revisar sistematicamente todas as atribuições de `innerHTML`, atributos dinâmicos, URLs, SVG/ícones e conteúdo importado em todos os módulos. Os testes protegem os pontos corrigidos, mas não provam ausência global de XSS.
+A revisão atual classificou as ocorrências candidatas de `innerHTML` nos cinco módulos que as contêm (dashboard, documentos, finanças, Ponto e backup), além de revisar usos relacionados de URLs, atributos DOM e carregamento de scripts. A contagem inicial de 97 linhas é uma lista de inspeção, não uma contagem de vulnerabilidades.
 
+Foram reforçados os pontos identificados em que valores persistidos/importados chegavam a templates HTML sem escape explícito: campos de investimento, datas e dias de cartões/faturas, valores da conciliação, parâmetros da reserva e texto de validade de documentos. Os fluxos de miniaturas e páginas de digitalização usam URLs Blob criadas localmente; fotos e PDFs do Ponto passam por validadores de tipo/assinatura; links de compartilhamento usam destinos fixos e parâmetros codificados.
+
+A revisão estática não confirmou um caminho explorável de XSS nesta rodada. Isso não equivale a provar ausência de vulnerabilidades. O inventário `docs/SECURITY_SINK_INVENTORY.md` registra a classificação por módulo. Foram adicionadas asserções de regressão em `test_security_rendering.js`; ainda são necessários testes de navegador com payloads adversariais nos fluxos relevantes, importação/restauração e validação manual em Android e desktop. SEC-04 só será fechado após essas verificações e CI/CodeQL aprovados para o commit final.
 ### SEC-05 — Validação de backups e importações
 **Gravidade:** alta; correção parcial aplicada.
 
@@ -156,3 +159,17 @@ Foi feita leitura contextual das rotinas de validação em `backup.js` e da vali
 - `validateStateStructure` impede gravação com ausência de arrays/objetos centrais, mas é uma validação de forma mínima, não uma validação semântica de cada domínio.
 
 **Classificação:** lacunas de validação e robustez, não vulnerabilidades exploráveis confirmadas por esta leitura. Não foram alterados dados, fluxos de restauração ou código de produção nesta triagem. Próximo passo recomendado: definir limites compatíveis, implementar validadores por domínio e testes negativos, mantendo compatibilidade com backups legados.
+
+
+## 9. Revisão contextual de XSS — 2026-12-26
+
+Nesta rodada, a inspeção foi ampliada dos sinks HTML para atributos DOM e destinos de URL. Foram revisados os usos encontrados de `setAttribute`, `src`, `href`, carregamento do OCR e renderização de conteúdo persistido/importado.
+
+Correções adicionais:
+- `financas.js`: escape contextual em valores de investimento, rentabilidade, datas, dias de cartões/faturas, parâmetros da reserva e valores importados da conciliação.
+- `documentos.js`: escape contextual da mensagem de validade derivada do registro do documento.
+- `test_security_rendering.js`: novas asserções para impedir regressão nesses pontos e confirmar a origem local Blob das pré-visualizações.
+
+A revisão não encontrou `outerHTML`, `insertAdjacentHTML`, `document.write`, `srcdoc`, `eval()` ou `new Function()` nos módulos examinados. Os pontos restantes classificados como dinâmicos dependem de enums, mapas, cálculos, formatadores, URLs Blob locais ou validadores específicos de imagem/PDF. A classificação detalhada está em `docs/SECURITY_SINK_INVENTORY.md`.
+
+**Status:** revisão estática contextual concluída; SEC-04 continua aberto até que CI e CodeQL terminem com sucesso no commit final e sejam executados testes de navegador específicos com payloads adversariais, inclusive nos fluxos de importação/restauração. Não houve alteração da `main`, do repositório oficial ou publicação.
