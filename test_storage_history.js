@@ -107,10 +107,17 @@ async function run() {
   });
 
   test('S4. Falha na verificação integral (getItem divergente) reverte gravação', () => {
-    let savedOnce = false;
+    let stateWriteAttempted = false;
+    const mockStore = {};
     const mockLs = {
-      getItem: () => (savedOnce ? '{"stale":true}' : null),
-      setItem: () => { savedOnce = true; }
+      getItem: (key) => {
+        if (key === 'meu_hub_testes_state_v1' && stateWriteAttempted) return '{"stale":true}';
+        return key in mockStore ? mockStore[key] : null;
+      },
+      setItem: (key, value) => {
+        if (key === 'meu_hub_testes_state_v1') stateWriteAttempted = true;
+        mockStore[key] = String(value);
+      }
     };
     const { sandbox, toasts, evalIn } = createStorageSandbox(mockLs);
     evalIn('state = getDefaultState();');
