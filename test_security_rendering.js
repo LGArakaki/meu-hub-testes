@@ -8,6 +8,12 @@ const vm = require('vm');
 const storageCode = fs.readFileSync(path.join(__dirname, 'storage.js'), 'utf8');
 const docsCode = fs.readFileSync(path.join(__dirname, 'documentos.js'), 'utf8');
 const financeCode = fs.readFileSync(path.join(__dirname, 'financas.js'), 'utf8');
+const swCode = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
+assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v53';"));
+assert.ok(swCode.includes("const CDN_CACHE = 'meu-hub-testes-cdn-v3';"));
+assert.ok(swCode.includes("k.startsWith('meu-hub-testes-')"));
+assert.ok(!swCode.includes("k.startsWith('meu-hub-')"));
+
 
 const sandbox = vm.createContext({ String, console, module: { exports: {} } });
 vm.runInContext(storageCode, sandbox);
