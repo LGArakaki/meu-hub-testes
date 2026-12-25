@@ -345,6 +345,48 @@ async function run() {
     assert.ok(toasts.some(t => t.msg.includes('documentos')));
   });
 
+  test('S13. Leitura bem-sucedida não limpa alerta de degradação anterior dos documentos', async () => {
+    const { sandbox, evalIn } = createStorageSandbox({ getItem: () => null, setItem: () => {} });
+    sandbox.openDocsDB = async () => ({
+      transaction() {
+        const tx = {};
+        const request = { result: [{ id: 'doc_persistido' }] };
+        const store = { getAll: () => request };
+        return {
+          objectStore: () => store,
+          set oncomplete(fn) { queueMicrotask(fn); },
+          set onerror(fn) { tx.onerror = fn; },
+          set onabort(fn) { tx.onabort = fn; }
+        };
+      }
+    });
+    evalIn('idbDocsTemporary = true');
+    const result = await sandbox.docsTx('readonly', store => store.getAll());
+    assert.strictEqual(result.length, 1);
+    assert.strictEqual(evalIn('idbDocsTemporary'), true);
+  });
+
+  test('S14. Nova gravação de holerite não apaga degradação causada por registros anteriores', async () => {
+    const { sandbox, evalIn } = createStorageSandbox({ getItem: () => null, setItem: () => {} });
+    sandbox.openPayslipDB = async () => ({
+      transaction() {
+        return {
+          objectStore: () => ({ put: () => {} }),
+          set oncomplete(fn) { queueMicrotask(fn); },
+          set onerror(fn) {},
+          set onabort(fn) {}
+        };
+      }
+    });
+    evalIn("idbPayslipsTemporary = true; memoryPayslipsFallback = [{ id: 'old_unsaved' }]");
+    const result = await sandbox.savePayslipRecord({ id: 'new_saved', name: 'Novo' });
+    assert.strictEqual(result.ok, true);
+    assert.strictEqual(result.temporary, false);
+    assert.strictEqual(evalIn('idbPayslipsTemporary'), true);
+    assert.strictEqual(evalIn('memoryPayslipsFallback.length'), 1);
+    assert.strictEqual(evalIn('memoryPayslipsFallback[0].id'), 'old_unsaved');
+  });
+
   for (const t of tests) {
     try {
       await t.fn();
