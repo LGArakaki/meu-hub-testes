@@ -2960,6 +2960,10 @@
       function addPayslipLine(kind, item = {}) {
         const container = document.getElementById(kind === 'earning' ? 'payslip-earnings-list' : 'payslip-deductions-list');
         if (!container) return;
+        if (container.querySelectorAll('[data-payslip-line]').length >= 100) {
+          showToast('Limite de 100 linhas por seção atingido.', 'warning');
+          return;
+        }
         const row = document.createElement('div');
         row.className = 'grid grid-cols-[minmax(0,1fr)_112px_32px] gap-1.5 items-center';
         row.dataset.payslipLine = kind;
@@ -3037,9 +3041,11 @@
         }
         select.innerHTML = options.join('');
         select.value = record ? record.companyId : companies[0].id;
+        const localNow = new Date();
+        const localMonth = localNow.getFullYear() + '-' + String(localNow.getMonth() + 1).padStart(2, '0');
         document.getElementById('payslip-month').value = record && /^\d{4}-\d{2}$/.test(record.referenceMonth || '')
           ? record.referenceMonth
-          : new Date().toISOString().slice(0, 7);
+          : localMonth;
         document.getElementById('payslip-payment-date').value = record && record.paymentDate ? record.paymentDate : '';
         document.getElementById('payslip-currency').value = normalizeCurrencyCode(record ? record.currency : companies[0].currency);
         document.getElementById('payslip-notes').value = record ? (record.notes || '') : '';
@@ -3152,7 +3158,7 @@
           grossTotal,
           deductionsTotal,
           netTotal,
-          notes: String(document.getElementById('payslip-notes').value || '').trim(),
+          notes: String(document.getElementById('payslip-notes').value || '').trim().slice(0, 2000),
           createdAt: previous ? previous.createdAt : now,
           updatedAt: now
         };
