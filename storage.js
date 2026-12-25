@@ -890,25 +890,67 @@ async function replaceAllDocsTransactional(docs) {
 }
 
 async function docsTx(modeStr, fn) {
+  const pendingPuts = [];
+  const pendingDeletes = [];
   try {
     const db = await openDocsDB();
-    const res = await new Promise((res, rej) => {
-      const t = db.transaction(DOCS_STORE, modeStr);
-      const r = fn(t.objectStore(DOCS_STORE));
-      t.oncomplete = () => res(r.result);
-      t.onerror = t.onabort = () => rej(t.error || new Error('Docs IDB error'));
+    const res = await new Promise((resolve, reject) => {
+      const tx = db.transaction(DOCS_STORE, modeStr);
+      const rawStore = tx.objectStore(DOCS_STORE);
+      const store = {
+        getAll: (...args) => rawStore.getAll(...args),
+        get: (...args) => rawStore.get(...args),
+        put: (record, ...args) => {
+          pendingPuts.push(record);
+          return rawStore.put(record, ...args);
+        },
+        delete: (key, ...args) => {
+          pendingDeletes.push(key);
+          return rawStore.delete(key, ...args);
+        },
+        clear: (...args) => rawStore.clear(...args)
+      };
+      let requestResult;
+      try {
+        const request = fn(store);
+        requestResult = request && Object.prototype.hasOwnProperty.call(request, 'result')
+          ? request.result
+          : request;
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      tx.oncomplete = () => resolve(requestResult);
+      tx.onerror = tx.onabort = () => reject(tx.error || new Error('Docs IDB error'));
     });
-    // Uma operação isolada não comprova que gravações temporárias anteriores foram recuperadas.
-    // O estado degradado só é limpo após substituição e verificação integral da store.
+
+    if (modeStr !== 'readonly') {
+      const completedIds = new Set(pendingPuts.filter(x => x && x.id != null).map(x => String(x.id)));
+      for (const key of pendingDeletes) completedIds.add(String(key));
+      if (completedIds.size) {
+        memoryDocsFallback = memoryDocsFallback.filter(x => !x || !completedIds.has(String(x.id)));
+      }
+    }
+    if (modeStr === 'readonly' && Array.isArray(res) && memoryDocsFallback.length) {
+      const merged = new Map(res.filter(x => x && x.id != null).map(x => [String(x.id), x]));
+      for (const record of memoryDocsFallback) {
+        if (record && record.id != null) merged.set(String(record.id), record);
+      }
+      return Array.from(merged.values());
+    }
     return res;
   } catch (e) {
     setDocsStorageDegraded(true);
-    if (modeStr === 'readonly') {
-      warnTemporaryStorage('documentos');
-      return memoryDocsFallback;
+    if (modeStr !== 'readonly' && pendingPuts.length) {
+      const byId = new Map(memoryDocsFallback.filter(x => x && x.id != null).map(x => [String(x.id), x]));
+      for (const record of pendingPuts) {
+        if (record && record.id != null) byId.set(String(record.id), record);
+      }
+      memoryDocsFallback = Array.from(byId.values());
     }
     warnTemporaryStorage('documentos');
-    throw new Error('Não foi possível confirmar a gravação permanente dos documentos no IndexedDB. Os dados podem estar apenas temporariamente disponíveis nesta sessão.', { cause: e });
+    if (modeStr === 'readonly') return memoryDocsFallback;
+    throw new Error('Não foi possível confirmar a gravação permanente dos documentos no IndexedDB. A alteração foi mantida apenas nesta sessão quando possível; não feche o aplicativo antes de exportar ou recuperar seus dados.', { cause: e });
   }
 }
 
