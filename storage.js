@@ -675,16 +675,22 @@ async function listPayslipsByCompany(companyId) {
   }
 }
 
+async function listAllPayslipRecordsStrict() {
+  const db = await openPayslipDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readonly');
+    const req = tx.objectStore(IDB_STORE).getAll();
+    let records = [];
+    req.onsuccess = () => { records = req.result || []; };
+    req.onerror = () => reject(req.error || new Error('Falha ao ler holerites persistidos'));
+    tx.oncomplete = () => resolve(records);
+    tx.onerror = tx.onabort = () => reject(tx.error || new Error('Falha na transação de leitura dos holerites'));
+  });
+}
+
 async function listAllPayslipRecords() {
   try {
-    const db = await openPayslipDB();
-    const res = await new Promise((resolve, rej) => {
-      const tx = db.transaction(IDB_STORE, 'readonly');
-      const req = tx.objectStore(IDB_STORE).getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => rej(req.error);
-    });
-    return res;
+    return await listAllPayslipRecordsStrict();
   } catch (e) {
     idbPayslipsTemporary = true;
     return memoryPayslipsFallback || [];
@@ -702,7 +708,7 @@ async function replaceAllPayslipsTransactional(items) {
     tx.onerror = tx.onabort = () => rej(tx.error || new Error('Falha na transação de holerites'));
   });
   // Verify persisted count
-  const verify = await listAllPayslipRecords();
+  const verify = await listAllPayslipRecordsStrict();
   if (verify.length !== items.length) {
     throw new Error(`Confirmação de holerites falhou (${verify.length}/${items.length})`);
   }
