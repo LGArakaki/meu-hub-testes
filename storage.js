@@ -707,9 +707,17 @@ async function replaceAllPayslipsTransactional(items) {
     tx.oncomplete = res;
     tx.onerror = tx.onabort = () => rej(tx.error || new Error('Falha na transação de holerites'));
   });
-  // Verify persisted count
-  const verify = await listAllPayslipRecordsStrict();
+  // A confirmação deve vir de uma nova leitura estrita do IndexedDB.
+  // O fallback em memória nunca pode ser usado para declarar persistência.
+  let verify;
+  try {
+    verify = await listAllPayslipRecordsStrict();
+  } catch (e) {
+    idbPayslipsTemporary = true;
+    throw new Error(`Não foi possível confirmar holerites persistidos no IndexedDB: ${e && e.message ? e.message : 'falha de leitura'}`);
+  }
   if (verify.length !== items.length) {
+    idbPayslipsTemporary = true;
     throw new Error(`Confirmação de holerites falhou (${verify.length}/${items.length})`);
   }
   idbPayslipsTemporary = false;
@@ -766,8 +774,15 @@ async function replaceAllDocsTransactional(docs) {
     t.oncomplete = res;
     t.onerror = t.onabort = () => rej(t.error || new Error('Falha na transação de documentos'));
   });
-  const verify = await listAllDocRecordsStrict();
+  let verify;
+  try {
+    verify = await listAllDocRecordsStrict();
+  } catch (e) {
+    idbDocsTemporary = true;
+    throw new Error(`Não foi possível confirmar documentos persistidos no IndexedDB: ${e && e.message ? e.message : 'falha de leitura'}`);
+  }
   if (verify.length !== docs.length) {
+    idbDocsTemporary = true;
     throw new Error(`Confirmação de documentos falhou (${verify.length}/${docs.length})`);
   }
   idbDocsTemporary = false;
