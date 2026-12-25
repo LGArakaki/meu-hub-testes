@@ -1,5 +1,5 @@
-const CACHE_NAME = 'meu-hub-v52';
-const CDN_CACHE = 'meu-hub-cdn-v2';
+const CACHE_NAME = 'meu-hub-testes-v53';
+const CDN_CACHE = 'meu-hub-testes-cdn-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -65,7 +65,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('meu-hub-') && k !== CACHE_NAME && k !== CDN_CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('meu-hub-testes-') && k !== CACHE_NAME && k !== CDN_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
