@@ -910,17 +910,24 @@ async function docsTx(modeStr, fn) {
         },
         clear: (...args) => rawStore.clear(...args)
       };
-      let requestResult;
+      let request;
       try {
-        const request = fn(store);
-        requestResult = request && typeof request === 'object' && 'result' in request
-          ? request.result
-          : request;
+        request = fn(store);
       } catch (error) {
         reject(error);
         return;
       }
-      tx.oncomplete = () => resolve(requestResult);
+      // IDBRequest.result só pode ser lido após a conclusão da requisição/transação.
+      tx.oncomplete = () => {
+        try {
+          const result = request && typeof request === 'object' && 'result' in request
+            ? request.result
+            : request;
+          resolve(result);
+        } catch (error) {
+          reject(error);
+        }
+      };
       tx.onerror = tx.onabort = () => reject(tx.error || new Error('Docs IDB error'));
     });
 
