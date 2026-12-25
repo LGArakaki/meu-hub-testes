@@ -12,6 +12,14 @@ const pontoCode = fs.readFileSync(path.join(__dirname, 'ponto.js'), 'utf8');
 const swCode = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 const indexCode = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const fallbackCode = fs.readFileSync(path.join(__dirname, 'fallbacks.js'), 'utf8');
+assert.ok(storageCode.includes("const STORAGE_KEY = 'meu_hub_testes_state_v1';"));
+assert.ok(storageCode.includes("const IDB_NAME = 'meu_hub_testes_files_db_v1';"));
+assert.ok(storageCode.includes("const DOCS_DB_NAME = 'meu_hub_testes_docs_db_v1';"));
+assert.ok(storageCode.includes('async function migrateLegacyIndexedDBStore('));
+assert.ok(storageCode.includes('targetStore.put(record)'));
+assert.ok(storageCode.includes('legacy-documents-v1'));
+assert.ok(storageCode.includes('legacy-payslips-v1'));
+
 assert.ok(indexCode.includes('Content-Security-Policy'));
 assert.ok(indexCode.includes("script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'"));
 assert.ok(!indexCode.includes("script-src 'self' 'unsafe-inline'"), 'Inline script execution must remain blocked by CSP.');
