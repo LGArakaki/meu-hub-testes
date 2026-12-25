@@ -275,11 +275,11 @@ async def run_tests():
             # Test 5: PIN PBKDF2 + Privacy Mode
             res5 = await cdp_eval(ws, 203, """(async () => {
               const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
-              localStorage.setItem('meu_ponto_pin', JSON.stringify({ salt, hash: await hashPin('123456', salt) }));
+              localStorage.setItem('meu_hub_testes_pin_v1', JSON.stringify({ salt, hash: await hashPin('123456', salt) }));
               await verifyPin('123456');
               let wrongPinFailed = false;
               try { await verifyPin('000000'); } catch (e) { wrongPinFailed = true; }
-              localStorage.removeItem('meu_ponto_pin');
+              localStorage.removeItem('meu_hub_testes_pin_v1');
 
               togglePrivacyMode();
               const masked = document.body.classList.contains('privacy-masked');
@@ -1416,7 +1416,7 @@ async def run_tests():
             print("PASS E2E 39: Controle de atualização PWA (bloqueio em operação crítica e adiamento) verificado")
 
 
-            # Test 40: Fase 1 - Backup/Restauração com assinatura digital meu_ponto_sig (válida, legado sem assinatura e malformada)
+            # Test 40: Fase 1 - Backup/Restauração com assinatura digital meu_hub_testes_sig_v1 (válida, legado sem assinatura e malformada)
             res40 = await cdp_eval(ws, 437, """(async () => {
               const mkValidSig = () => JSON.stringify([
                 Array.from({ length: 16 }, (_, i) => i + 1),
@@ -1429,7 +1429,7 @@ async def run_tests():
                 Array.from({ length: 12 }, (_, i) => 100 + i),
                 [99, 88, 77, 66]
               ]);
-              localStorage.setItem('meu_ponto_sig', sigA);
+              localStorage.setItem('meu_hub_testes_sig_v1', sigA);
               state.companies = [{ id: 'c40', name: 'Empresa 40', currency: 'JPY', hourlyRate: 1200 }];
               saveState(true);
 
@@ -1443,12 +1443,12 @@ async def run_tests():
               }
 
               // Restaura em ambiente sem assinatura -> deve restaurar sigA
-              localStorage.removeItem('meu_ponto_sig');
+              localStorage.removeItem('meu_hub_testes_sig_v1');
               await restoreUnifiedEncryptedBackup(blobWithSig, 'Senha40Forte');
-              const sigRestored = localStorage.getItem('meu_ponto_sig') === sigA;
+              const sigRestored = localStorage.getItem('meu_hub_testes_sig_v1') === sigA;
 
               // Backup legado sem extras.encryptedSignature -> deve preservar sigB existente no dispositivo
-              localStorage.removeItem('meu_ponto_sig');
+              localStorage.removeItem('meu_hub_testes_sig_v1');
               let blobNoSig = null;
               URL.createObjectURL = (b) => { blobNoSig = b; return origCreate(b); };
               try {
@@ -1456,9 +1456,9 @@ async def run_tests():
               } finally {
                 URL.createObjectURL = origCreate;
               }
-              localStorage.setItem('meu_ponto_sig', sigB);
+              localStorage.setItem('meu_hub_testes_sig_v1', sigB);
               await restoreUnifiedEncryptedBackup(blobNoSig, 'Senha40Forte');
-              const sigPreservedOnLegacy = localStorage.getItem('meu_ponto_sig') === sigB;
+              const sigPreservedOnLegacy = localStorage.getItem('meu_hub_testes_sig_v1') === sigB;
 
               // Assinatura malformada deve ser rejeitada
               const badRejected = !isValidEncryptedSigPayload('{"bad":true}')
@@ -1478,7 +1478,7 @@ async def run_tests():
               let badSigErr = '';
               try { await restoreUnifiedEncryptedBackup(badSigBlob, 'Senha40Forte'); } catch (e) { badSigErr = e.message || String(e); }
 
-              return { sigRestored, sigPreservedOnLegacy, badRejected, badSigErr, sigStillB: localStorage.getItem('meu_ponto_sig') === sigB };
+              return { sigRestored, sigPreservedOnLegacy, badRejected, badSigErr, sigStillB: localStorage.getItem('meu_hub_testes_sig_v1') === sigB };
             })()""")
             assert res40["sigRestored"] is True and res40["sigPreservedOnLegacy"] is True
             assert res40["badRejected"] is True and "inválida" in res40["badSigErr"].lower() and res40["sigStillB"] is True
