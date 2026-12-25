@@ -2922,8 +2922,15 @@
       let editingPayslipStatementId = null;
       let editingPayslipSnapshot = null;
 
-      function createPayslipLineId() {
-        return 'psl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+      function createPayslipLineId(prefix = 'psl') {
+        const cryptoApi = typeof window !== 'undefined' ? window.crypto : null;
+        if (cryptoApi && typeof cryptoApi.randomUUID === 'function') return prefix + '_' + cryptoApi.randomUUID();
+        if (!cryptoApi || typeof cryptoApi.getRandomValues !== 'function') {
+          throw new Error('Gerador criptográfico de identificadores indisponível neste navegador.');
+        }
+        const bytes = new Uint8Array(16);
+        cryptoApi.getRandomValues(bytes);
+        return prefix + '_' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
       }
 
       function getPayslipCompanySnapshot(company) {
@@ -3145,7 +3152,7 @@
         const previous = (state.payslipStatements || []).find(item => item.id === editingPayslipStatementId);
         const now = new Date().toISOString();
         const record = {
-          id: editingPayslipStatementId || ('ps_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8)),
+          id: editingPayslipStatementId || createPayslipLineId('ps'),
           companyId,
           companyNameSnapshot: snapshot.companyNameSnapshot,
           employmentTypeSnapshot: snapshot.employmentTypeSnapshot,
