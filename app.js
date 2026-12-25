@@ -212,20 +212,20 @@ let confirmCallback = null;
 
 
       // Unified 6-Digit PIN Lock (PBKDF2)
-      function getPinData() { try { return JSON.parse(localStorage.getItem('meu_ponto_pin')); } catch (e) { return null; } }
+      function getPinData() { try { return JSON.parse(localStorage.getItem(PIN_STORAGE_KEY)); } catch (e) { return null; } }
       async function hashPin(pin, salt) {
         const k = await crypto.subtle.importKey('raw', te.encode(pin), 'PBKDF2', false, ['deriveBits']);
         return Array.from(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new Uint8Array(salt), iterations: 310000, hash: 'SHA-256' }, k, 256))).join();
       }
       async function verifyPin(pin) {
-        let waitUntil = 0; try { waitUntil = Number(localStorage.getItem('meu_ponto_pin_wait')) || 0; } catch (e) {}
+        let waitUntil = 0; try { waitUntil = Number(localStorage.getItem(PIN_WAIT_KEY)) || 0; } catch (e) {}
         if (waitUntil > Date.now()) throw new Error(`Aguarde ${Math.ceil((waitUntil - Date.now()) / 1000)}s.`);
         const p = getPinData();
         if (p && await hashPin(pin, p.salt) === p.hash) {
-          try { localStorage.setItem('meu_ponto_pin_err', '0'); } catch (e) {}
+          try { localStorage.setItem(PIN_ERROR_KEY, '0'); } catch (e) {}
           return;
         }
-        let errs = 0; try { errs = (Number(localStorage.getItem('meu_ponto_pin_err')) || 0) + 1; localStorage.setItem('meu_ponto_pin_err', String(errs >= 5 ? 0 : errs)); if (errs >= 5) localStorage.setItem('meu_ponto_pin_wait', String(Date.now() + 30000)); } catch (e) {}
+        let errs = 0; try { errs = (Number(localStorage.getItem(PIN_ERROR_KEY)) || 0) + 1; localStorage.setItem(PIN_ERROR_KEY, String(errs >= 5 ? 0 : errs)); if (errs >= 5) localStorage.setItem(PIN_WAIT_KEY, String(Date.now() + 30000)); } catch (e) {}
         throw new Error('PIN incorreto.');
       }
 
@@ -256,10 +256,10 @@ let confirmCallback = null;
         if (!pinDisableMode && novo !== document.getElementById('pin-rep-input').value) { document.getElementById('pin-cfg-msg').textContent = 'Os PINs não são iguais.'; return; }
         try {
           if (getPinData()) await verifyPin(document.getElementById('pin-old-input').value);
-          if (pinDisableMode) localStorage.removeItem('meu_ponto_pin');
+          if (pinDisableMode) localStorage.removeItem(PIN_STORAGE_KEY);
           else {
             const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
-            localStorage.setItem('meu_ponto_pin', JSON.stringify({ salt, hash: await hashPin(novo, salt) }));
+            localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ salt, hash: await hashPin(novo, salt) }));
           }
           closeModal('modal-pin-config');
           updatePinUI();
