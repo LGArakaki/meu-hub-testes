@@ -1610,6 +1610,51 @@ async def run_tests():
             assert res44["conflictDetected"] is True and res44["saveBlocked"] is True and res44["preservedNewer"] is True, f"res44={res44}"
             print("PASS E2E 44: Detecção multi-aba via evento storage e bloqueio de sobrescrita de dados mais recentes verificados")
 
+            # Test 45: Migração IndexedDB isolada, idempotente e sem apagar banco legado
+            res45 = await cdp_eval(ws, 442, """(async () => {
+              const legacyName = 'mh_legacy_docs_migration_test';
+              const targetName = 'mh_target_docs_migration_test';
+              const legacyRecord = {
+                id: 'legacy-doc-45',
+                name: 'Documento legado',
+                pages: [new Blob(['conteudo-de-teste'], { type: 'text/plain' })]
+              };
+              await new Promise((resolve, reject) => {
+                const req = indexedDB.open(legacyName, 1);
+                req.onupgradeneeded = () => req.result.createObjectStore('docs', { keyPath: 'id' });
+                req.onsuccess = () => {
+                  const db = req.result;
+                  const tx = db.transaction('docs', 'readwrite');
+                  tx.objectStore('docs').put(legacyRecord);
+                  tx.oncomplete = () => { db.close(); resolve(); };
+                  tx.onerror = tx.onabort = () => { db.close(); reject(tx.error || new Error('legacy write failed')); };
+                };
+                req.onerror = () => reject(req.error || new Error('legacy db open failed'));
+              });
+              const first = await migrateLegacyIndexedDBStore(legacyName, targetName, 'docs', 'e2e-legacy-docs-v1');
+              const targetDb = await openNamedIndexedDB(targetName, 'docs');
+              const copied = await getIndexedDBStoreAll(targetDb, 'docs');
+              targetDb.close();
+              const source = await readExistingIndexedDBStore(legacyName, 'docs');
+              const second = await migrateLegacyIndexedDBStore(legacyName, targetName, 'docs', 'e2e-legacy-docs-v1');
+              const targetDb2 = await openNamedIndexedDB(targetName, 'docs');
+              const afterSecond = await getIndexedDBStoreAll(targetDb2, 'docs');
+              targetDb2.close();
+              return {
+                copiedCount: copied.length,
+                sourceCount: source.length,
+                blobType: copied[0] && copied[0].pages[0] ? copied[0].pages[0].type : null,
+                firstCopied: first.copied,
+                secondAlreadyMigrated: second.alreadyMigrated,
+                afterSecondCount: afterSecond.length
+              };
+            })()""")
+            assert res45["copiedCount"] == 1 and res45["sourceCount"] == 1, f"res45={res45}"
+            assert res45["blobType"] == "text/plain" and res45["firstCopied"] == 1, f"res45={res45}"
+            assert res45["secondAlreadyMigrated"] is True and res45["afterSecondCount"] == 1, f"res45={res45}"
+            print("PASS E2E 45: Migração IndexedDB idempotente, com Blob preservado e origem legada intacta")
+
+
     finally:
         proc.terminate()
         server.shutdown()
