@@ -164,7 +164,7 @@
           const compInitials = esc(String(comp.name || '').slice(0, 2).toUpperCase());
           const avatarHtml = safeCompImg
             ? `<img src="${esc(safeCompImg)}" alt="${esc(comp.name)}" class="w-full h-full object-cover" />`
-            : `<span class="text-xl font-extrabold">${compInitials}</span>`;
+            : `<span class="text-xl font-extrabold">${esc(compInitials)}</span>`;
 
           card.innerHTML = `
             ${activeRec ? '<span class="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Ativo</span>' : ''}
@@ -344,7 +344,7 @@
               else if (hasNight) cls = 'bg-slate-800 text-white font-bold border border-slate-900';
               else cls = hasOt ? 'bg-amber-100 text-amber-800 font-bold border border-amber-300' : 'bg-indigo-100 text-indigo-800 font-bold border border-indigo-200';
             }
-            cells.push(`<button type="button" data-cal-day="${isoPrefix}" class="py-1.5 rounded-lg transition ${cls}">${d}</button>`);
+            cells.push(`<button type="button" data-cal-day="${esc(isoPrefix)}" class="py-1.5 rounded-lg transition ${cls}">${d}</button>`);
           }
           calGrid.innerHTML = cells.join('');
         }
