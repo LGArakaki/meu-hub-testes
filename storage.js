@@ -286,10 +286,22 @@ function esc(v) {
 }
 
 function validateStateStructure(obj) {
-  if (!obj || typeof obj !== 'object') return false;
-  if (!Array.isArray(obj.companies) || !Array.isArray(obj.records) || !Array.isArray(obj.payslipStatements)) return false;
-  if (!obj.finance || typeof obj.finance !== 'object') return false;
-  if (!Array.isArray(obj.finance.accounts) || !Array.isArray(obj.finance.transactions) || !Array.isArray(obj.finance.investments)) return false;
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+  const rootArrays = [
+    'companies', 'records', 'history', 'dependents', 'payments',
+    'paymentConferences', 'payslipStatements', 'expenses', 'trash'
+  ];
+  if (!rootArrays.every(key => Array.isArray(obj[key]))) return false;
+  if (!obj.finance || typeof obj.finance !== 'object' || Array.isArray(obj.finance)) return false;
+  const financeArrays = [
+    'fxRates', 'accounts', 'transactions', 'investments', 'otherAssets',
+    'debts', 'goals', 'netWorthSnapshots', 'investmentEvents', 'cards',
+    'cardPurchases', 'cardInvoicePayments', 'finHistory', 'trash'
+  ];
+  if (!financeArrays.every(key => Array.isArray(obj.finance[key]))) return false;
+  if (!obj.finance.budgets || typeof obj.finance.budgets !== 'object' || Array.isArray(obj.finance.budgets)) return false;
+  const reserve = obj.finance.emergencyReserve;
+  if (!reserve || typeof reserve !== 'object' || Array.isArray(reserve) || !Array.isArray(reserve.entries)) return false;
   return true;
 }
 
