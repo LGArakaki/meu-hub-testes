@@ -8,6 +8,7 @@ const vm = require('vm');
 const storageCode = fs.readFileSync(path.join(__dirname, 'storage.js'), 'utf8');
 const docsCode = fs.readFileSync(path.join(__dirname, 'documentos.js'), 'utf8');
 const financeCode = fs.readFileSync(path.join(__dirname, 'financas.js'), 'utf8');
+const pontoCode = fs.readFileSync(path.join(__dirname, 'ponto.js'), 'utf8');
 const swCode = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v53';"));
 assert.ok(swCode.includes("const CDN_CACHE = 'meu-hub-testes-cdn-v3';"));
@@ -26,10 +27,10 @@ for (const snippet of [
   'data-doc-restore="${esc(r.id)}"',
   'data-doc-purge="${esc(r.id)}"',
   'data-doc-fav="${esc(r.id)}"',
-  'data-cal-day="${esc(isoPrefix)}"',
   '<option value="${esc(c.id)}">${esc(c.name)}</option>'
 ]) assert.ok(docsCode.includes(snippet), `Missing escaped document template: ${snippet}`);
-assert.ok(fs.readFileSync(path.join(__dirname, 'ponto.js'), 'utf8').includes('class="text-xl font-extrabold">${esc(compInitials)}</span>'));
+assert.ok(pontoCode.includes('class="text-xl font-extrabold">${esc(compInitials)}</span>'));
+assert.ok(pontoCode.includes('data-cal-day="${esc(isoPrefix)}"'));
 
 for (const snippet of [
   'data-edit-goal="${esc(g.id)}"',
