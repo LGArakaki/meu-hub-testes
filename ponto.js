@@ -161,7 +161,7 @@
           card.className = 'bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-xs hover:shadow-md transition flex flex-col justify-between gap-3 relative';
 
           const safeCompImg = isSafeCompanyImage(comp.image) ? comp.image.trim() : '';
-          const compInitials = esc(String(comp.name || '').slice(0, 2).toUpperCase());
+          const compInitials = String(comp.name || '').slice(0, 2).toUpperCase();
           const avatarHtml = safeCompImg
             ? `<img src="${esc(safeCompImg)}" alt="${esc(comp.name)}" class="w-full h-full object-cover" />`
             : `<span class="text-xl font-extrabold">${esc(compInitials)}</span>`;
