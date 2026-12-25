@@ -15,7 +15,7 @@ Não existe, na arquitetura atual, uma API própria ou sincronização remota de
 | `storage.js` | Estado principal, migrações de schema, localStorage, IndexedDB e histórico |
 | `calculations.js` | Cálculos de jornada, remuneração e consolidação financeira |
 | `ponto.js` | Empresas, registros de ponto, relatórios, holerites e conferências |
-| `financas.js` | Contas, transações, investimentos, patrimônio, cartões, metas e conciliação |
+| `financas.js` | Contas, transações, investimentos, patrimônio, cartões, metas, conciliação e cadastro manual de holerites |
 | `documentos.js` | Scanner, imagens/PDF, OCR, categorias, validade e vínculo com holerites |
 | `dashboard.js` | Indicadores, alertas e atividade recente |
 | `backup.js` | Exportação/restauração criptografada MHBK1/MHBK2, JSON legado e recuperação |
@@ -24,7 +24,7 @@ Não existe, na arquitetura atual, uma API própria ou sincronização remota de
 
 ## 3. Persistência atual
 
-- Estado estruturado: `localStorage`, chave `meu_hub_testes_state_v1`.
+- Estado estruturado: `localStorage`, chave `meu_hub_testes_state_v1`, incluindo `payslipStatements` na raiz do estado.
 - Holerites e fotos: IndexedDB, banco `meu_hub_testes_files_db_v1`, store `payslips`.
 - Documentos digitalizados: IndexedDB, banco `meu_hub_testes_docs_db_v1`, store `docs`.
 - Metadados de backup: `localStorage`, chave `meu_hub_testes_backup_meta_v1`.
