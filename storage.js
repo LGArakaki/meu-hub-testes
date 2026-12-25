@@ -913,7 +913,7 @@ async function docsTx(modeStr, fn) {
       let requestResult;
       try {
         const request = fn(store);
-        requestResult = request && Object.prototype.hasOwnProperty.call(request, 'result')
+        requestResult = request && typeof request === 'object' && 'result' in request
           ? request.result
           : request;
       } catch (error) {
