@@ -1794,6 +1794,57 @@ async def run_tests():
             print("PASS E2E 47: Payloads adversariais em Finanças e Documentos renderizados apenas como texto, sem nós executáveis")
 
 
+            # Test 48: Regressão XSS em nome/agência de empresa e observação de jornada do Ponto
+            res48 = await cdp_eval(ws, 445, """(() => {
+              const payloadImg = '<img src=x onerror="window.__xss=1">';
+              const payloadSvg = '<svg onload="window.__xss=1"></svg>';
+              window.__xss = 0;
+              const today = toLocalDateStr();
+              const companyId = 'xss-ponto-company';
+              state = getDefaultState();
+              state.companies = [{
+                id: companyId, name: payloadImg, currency: 'JPY', hourlyRate: 1200,
+                employmentType: 'outsourced', staffingAgency: payloadSvg, image: '',
+                overtimePct: 25, nightPct: 25, satPct: 20, sunPct: 35,
+                normalHours: 8, normalMins: 0, nightStart: '22:00', nightEnd: '05:00',
+                stackRule: 'highest', breakDayMin: 60, breakExtraMin: 0,
+                breakNightMin: 60, breakNightInsideMin: 60,
+                bonusPerHour: 0, bonusRent: 0, bonusFuel: 0, bonusFuelDaily: 0,
+                bonusAttendance: 0, bonusOther: 0
+              }];
+              state.records = [{
+                id: 'xss-ponto-record', companyId, start: today + 'T08:00',
+                end: today + 'T17:00', dayType: 'worked', shift: 'day',
+                breakNormalMin: 60, breakExtraMin: 0, note: payloadImg,
+                hasReportPhoto: false
+              }];
+              saveState(true);
+              renderHome();
+              activeCompanyId = companyId;
+              activeCompanyTab = 'relatorio';
+              viewDate = new Date();
+              renderCompanyView();
+              const injectedNodes = document.querySelectorAll(
+                '#company-cards-list img[onerror], #company-cards-list svg[onload], ' +
+                '#company-records-list img[onerror], #indiv-report-notes img[onerror], ' +
+                '#indiv-report-notes svg[onload]'
+              ).length;
+              const renderedText = document.getElementById('company-cards-list').textContent
+                + document.getElementById('company-records-list').textContent
+                + document.getElementById('indiv-report-notes').textContent;
+              return {
+                injectedNodes,
+                xssFired: window.__xss,
+                companyPayloadRenderedAsText: renderedText.includes(payloadImg),
+                agencyPayloadRenderedAsText: renderedText.includes(payloadSvg)
+              };
+            })()""")
+            assert res48["injectedNodes"] == 0 and res48["xssFired"] == 0, f"res48={res48}"
+            assert res48["companyPayloadRenderedAsText"] is True, f"res48={res48}"
+            assert res48["agencyPayloadRenderedAsText"] is True, f"res48={res48}"
+            print("PASS E2E 48: Payloads adversariais no Ponto renderizados apenas como texto, sem nós executáveis")
+
+
 
     finally:
         proc.terminate()
