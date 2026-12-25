@@ -8,10 +8,12 @@ const PIN_ERROR_KEY = 'meu_hub_testes_pin_err_v1';
 const PIN_WAIT_KEY = 'meu_hub_testes_pin_wait_v1';
 const STORAGE_MIGRATION_KEY = 'meu_hub_testes_legacy_storage_migrated_v1';
 const CURRENT_SCHEMA_VERSION = '3.8';
-const IDB_NAME = 'meu_ponto_files_db';
+const IDB_NAME = 'meu_hub_testes_files_db_v1';
 const IDB_STORE = 'payslips';
-const DOCS_DB_NAME = 'meu_ponto_docs_db';
+const DOCS_DB_NAME = 'meu_hub_testes_docs_db_v1';
 const DOCS_STORE = 'docs';
+const IDB_META_STORE = '__meta';
+const IDB_SCHEMA_VERSION = 2;
 
 function migrateLegacyLocalStorageKeys() {
   try {
@@ -492,19 +494,139 @@ function warnTemporaryStorage(area) {
   }
 }
 
-function openPayslipDB() {
+function openNamedIndexedDB(dbName, storeName) {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('No IndexedDB'));
-    const req = indexedDB.open(IDB_NAME, 1);
-    req.onupgradeneeded = (e) => {
-      const db = e.target.result;
-      if (!db.objectStoreNames.contains(IDB_STORE)) {
-        db.createObjectStore(IDB_STORE, { keyPath: 'id' });
-      }
+    const req = indexedDB.open(dbName, IDB_SCHEMA_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(storeName)) db.createObjectStore(storeName, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(IDB_META_STORE)) db.createObjectStore(IDB_META_STORE, { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error('Erro ao abrir IndexedDB de holerites'));
+    req.onerror = () => reject(req.error || new Error('Erro ao abrir IndexedDB'));
+    req.onblocked = () => reject(new Error('Abertura do IndexedDB bloqueada por outra aba.'));
   });
+}
+
+function readExistingIndexedDBStore(dbName, storeName) {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('No IndexedDB'));
+    let databaseDidNotExist = false;
+    const req = indexedDB.open(dbName);
+    req.onupgradeneeded = (event) => {
+      if (event.oldVersion === 0) {
+        databaseDidNotExist = true;
+        event.target.transaction.abort();
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      if (databaseDidNotExist || !db.objectStoreNames.contains(storeName)) {
+        db.close();
+        resolve([]);
+        return;
+      }
+      let tx;
+      try {
+        tx = db.transaction(storeName, 'readonly');
+        const get = tx.objectStore(storeName).getAll();
+        get.onsuccess = () => resolve(get.result || []);
+        get.onerror = () => reject(get.error || new Error('Falha ao ler banco IndexedDB legado.'));
+        tx.oncomplete = () => db.close();
+        tx.onerror = tx.onabort = () => {
+          db.close();
+          reject(tx.error || new Error('Falha na leitura do banco IndexedDB legado.'));
+        };
+      } catch (err) {
+        db.close();
+        reject(err);
+      }
+    };
+    req.onerror = () => {
+      if (databaseDidNotExist || (req.error && req.error.name === 'AbortError')) {
+        resolve([]);
+      } else {
+        reject(req.error || new Error('Falha ao abrir banco IndexedDB legado.'));
+      }
+    };
+    req.onblocked = () => reject(new Error('Leitura do IndexedDB legado bloqueada por outra aba.'));
+  });
+}
+
+function getIndexedDBStoreAll(db, storeName) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error || new Error('Falha ao conferir registros IndexedDB.'));
+    tx.onabort = tx.onerror = () => reject(tx.error || new Error('Falha na conferência IndexedDB.'));
+  });
+}
+
+async function migrateLegacyIndexedDBStore(legacyDbName, targetDbName, storeName, markerId) {
+  const db = await openNamedIndexedDB(targetDbName, storeName);
+  try {
+    const marker = await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_META_STORE, 'readonly');
+      const req = tx.objectStore(IDB_META_STORE).get(markerId);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error || new Error('Falha ao consultar marcador de migração IndexedDB.'));
+      tx.onabort = tx.onerror = () => reject(tx.error || new Error('Falha ao consultar marcador de migração IndexedDB.'));
+    });
+    if (marker && marker.done === true) return { copied: 0, alreadyMigrated: true };
+
+    const legacyRecords = await readExistingIndexedDBStore(legacyDbName, storeName);
+    for (const record of legacyRecords) {
+      if (!record || (typeof record.id !== 'string' && typeof record.id !== 'number')) {
+        throw new Error('Registro legado sem identificador válido; migração IndexedDB cancelada sem apagar a origem.');
+      }
+    }
+
+    let copied = 0;
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction([storeName, IDB_META_STORE], 'readwrite');
+      const targetStore = tx.objectStore(storeName);
+      const get = targetStore.getAll();
+      get.onsuccess = () => {
+        const existingIds = new Set((get.result || []).map(item => item.id));
+        for (const record of legacyRecords) {
+          if (existingIds.has(record.id)) continue;
+          targetStore.put(record);
+          existingIds.add(record.id);
+          copied++;
+        }
+        tx.objectStore(IDB_META_STORE).put({
+          id: markerId,
+          done: true,
+          sourceDatabase: legacyDbName,
+          copiedCount: copied,
+          completedAt: new Date().toISOString()
+        });
+      };
+      get.onerror = () => {
+        try { tx.abort(); } catch (e) {}
+        reject(get.error || new Error('Falha ao preparar cópia do IndexedDB legado.'));
+      };
+      tx.oncomplete = resolve;
+      tx.onerror = tx.onabort = () => reject(tx.error || new Error('Migração IndexedDB não foi concluída.'));
+    });
+
+    const migratedRecords = await getIndexedDBStoreAll(db, storeName);
+    const migratedIds = new Set(migratedRecords.map(item => item.id));
+    if (!legacyRecords.every(record => migratedIds.has(record.id))) {
+      throw new Error('Verificação pós-migração IndexedDB falhou; os dados de origem foram preservados.');
+    }
+    return { copied, alreadyMigrated: false };
+  } finally {
+    db.close();
+  }
+}
+
+async function openPayslipDB() {
+  if (typeof indexedDB === 'undefined') throw new Error('No IndexedDB');
+  await migrateLegacyIndexedDBStore('meu_ponto_files_db', IDB_NAME, IDB_STORE, 'legacy-payslips-v1');
+  return openNamedIndexedDB(IDB_NAME, IDB_STORE);
 }
 
 async function savePayslipRecord(item) {
@@ -600,18 +722,10 @@ async function deletePayslipById(id) {
   }
 }
 
-function openDocsDB() {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') return reject(new Error('No IDB'));
-    const req = indexedDB.open(DOCS_DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains(DOCS_STORE)) {
-        req.result.createObjectStore(DOCS_STORE, { keyPath: 'id' });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error('Erro ao abrir IndexedDB de documentos'));
-  });
+async function openDocsDB() {
+  if (typeof indexedDB === 'undefined') throw new Error('No IDB');
+  await migrateLegacyIndexedDBStore('meu_ponto_docs_db', DOCS_DB_NAME, DOCS_STORE, 'legacy-documents-v1');
+  return openNamedIndexedDB(DOCS_DB_NAME, DOCS_STORE);
 }
 
 async function listAllDocRecordsStrict() {
