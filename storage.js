@@ -701,7 +701,7 @@ async function listPayslipsByCompany(companyId) {
     });
     return all.filter(x => x.companyId === companyId && x.kind !== 'daily_report').sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   } catch (e) {
-    idbPayslipsTemporary = true;
+    setPayslipsStorageDegraded(true);
     warnTemporaryStorage('holerites/fotos');
     return memoryPayslipsFallback.filter(x => x.companyId === companyId && x.kind !== 'daily_report');
   }
@@ -724,7 +724,7 @@ async function listAllPayslipRecords() {
   try {
     return await listAllPayslipRecordsStrict();
   } catch (e) {
-    idbPayslipsTemporary = true;
+    setPayslipsStorageDegraded(true);
     return memoryPayslipsFallback || [];
   }
 }
@@ -813,11 +813,11 @@ async function replaceAllPayslipsTransactional(items) {
   try {
     verify = await listAllPayslipRecordsStrict();
   } catch (e) {
-    idbPayslipsTemporary = true;
+    setPayslipsStorageDegraded(true);
     throw new Error(`Não foi possível confirmar holerites persistidos no IndexedDB: ${e && e.message ? e.message : 'falha de leitura'}`);
   }
   if (!await persistedRecordSetsEqual(items, verify)) {
-    idbPayslipsTemporary = true;
+    setPayslipsStorageDegraded(true);
     throw new Error('Confirmação integral de holerites falhou: conteúdo persistido diverge do conteúdo solicitado.');
   }
   setPayslipsStorageDegraded(false);
@@ -838,7 +838,7 @@ async function deletePayslipById(id) {
     const removedFromFallback = memoryPayslipsFallback.length < prevFallbackLen;
     return { ok: true, persistent: true, removedFromFallback };
   } catch (e) {
-    idbPayslipsTemporary = true;
+    setPayslipsStorageDegraded(true);
     return {
       ok: false,
       persistent: false,
@@ -882,7 +882,7 @@ async function replaceAllDocsTransactional(docs) {
     throw new Error(`Não foi possível confirmar documentos persistidos no IndexedDB: ${e && e.message ? e.message : 'falha de leitura'}`);
   }
   if (!await persistedRecordSetsEqual(docs, verify)) {
-    idbDocsTemporary = true;
+    setDocsStorageDegraded(true);
     throw new Error('Confirmação integral de documentos falhou: conteúdo persistido diverge do conteúdo solicitado.');
   }
   setDocsStorageDegraded(false);
@@ -902,7 +902,7 @@ async function docsTx(modeStr, fn) {
     // O estado degradado só é limpo após substituição e verificação integral da store.
     return res;
   } catch (e) {
-    idbDocsTemporary = true;
+    setDocsStorageDegraded(true);
     if (modeStr === 'readonly') {
       warnTemporaryStorage('documentos');
       return memoryDocsFallback;
