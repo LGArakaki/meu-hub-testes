@@ -760,7 +760,7 @@ async def run_tests():
               };
             })()""")
             assert res24["rolledBack"] is True and res24["invalidBlocked"] is True
-            assert res24["schemaVersion"] == "3.7" and res24["hasDiag"] is True, f"res24={res24}"
+            assert res24["schemaVersion"] == "3.8" and res24["hasDiag"] is True, f"res24={res24}"
             print("PASS E2E 24: Rollback atômico, validação estrutural, schema 3.4 e Diagnóstico de Backup verificados")
 
             # Test 25: v3.5 - Arquivamento/Reativação de investimento preservando eventos e logFinHistory
@@ -1034,7 +1034,7 @@ async def run_tests():
                 nwAfter
               };
             })()""")
-            assert res31["migratedVer"] == "3.7" and res31["migratedInvCur"] == 120000
+            assert res31["migratedVer"] == "3.8" and res31["migratedInvCur"] == 120000
             assert res31["nwBefore"] == 200000 and res31["restOk"] is True and res31["nwAfter"] == 200000
             print("PASS E2E 31: Migração de estado antigo v3.2 e backup/restauração preservando patrimônio verificados")
 
@@ -1227,7 +1227,7 @@ async def run_tests():
                 evDestType: mig.finance.investmentEvents[0].destinationType
               };
             })()""")
-            assert res35["ver"] == "3.7" and res35["txType"] == "investment_contribution"
+            assert res35["ver"] == "3.8" and res35["txType"] == "investment_contribution"
             assert res35["evCurr"] == "JPY" and res35["evSrcCurr"] == "JPY" and res35["evTgtCurr"] == "JPY"
             assert res35["evGross"] == 10000 and res35["evNet"] == 10000 and res35["evDestType"] == "account"
             print("PASS E2E 35: Migração não destrutiva de eventos/transações legadas verificada")
