@@ -88,10 +88,21 @@ async function makeBackup(env) {
   return new Blob(['MHBK2', salt, iv, cipher], { type: 'application/octet-stream' });
 }
 
-function assertOriginalDataRestored(env, label) {
-  assert.strictEqual(vm.runInContext('state.companies[0].id', env.ctx), 'company-original', label + ': state principal');
-  assert.deepStrictEqual(env.getDocs().map(x => x.id), ['doc-original'], label + ': documentos');
-  assert.deepStrictEqual(env.getPayslips().map(x => x.id), ['pay-original'], label + ': holerites');
+async function assertOriginalDataRestored(env, label) {
+  const restoredState = JSON.parse(vm.runInContext('JSON.stringify(state)', env.ctx));
+  assert.deepStrictEqual(restoredState, {
+    companies: [{ id: 'company-original', name: 'Estado original' }],
+    records: [{ id: 'record-original' }]
+  }, label + ': conteúdo integral do state principal');
+  const docs = env.getDocs();
+  assert.deepStrictEqual(docs.map(({ id, name, pages }) => ({ id, name, pageCount: pages.length })), [
+    { id: 'doc-original', name: 'Documento original', pageCount: 1 }
+  ], label + ': metadados completos dos documentos');
+  assert.strictEqual(await docs[0].pages[0].text(), 'original', label + ': bytes do anexo original');
+  assert.strictEqual(docs[0].pages[0].type, 'text/plain', label + ': MIME do anexo original');
+  assert.deepStrictEqual(env.getPayslips(), [
+    { id: 'pay-original', companyId: 'company-original', name: 'Holerite original' }
+  ], label + ': conteúdo integral dos holerites');
   assert.strictEqual(env.kv.get('meu_hub_testes_sig_v1'), env.originalSignature, label + ': assinatura');
 }
 
@@ -100,28 +111,28 @@ async function run() {
     const env = makeEnv(), backup = await makeBackup(env);
     env.failPayslipsWrite();
     await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /Restauração revertida/);
-    assertOriginalDataRestored(env, 'falha na gravação de holerites');
+    await assertOriginalDataRestored(env, 'falha na gravação de holerites');
     console.log('PASS: falha após gravar estado principal restaura state e preserva anexos/assinatura');
   }
   {
     const env = makeEnv(), backup = await makeBackup(env);
     env.failDocsWrite();
     await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /Restauração revertida/);
-    assertOriginalDataRestored(env, 'falha na gravação de documentos');
+    await assertOriginalDataRestored(env, 'falha na gravação de documentos');
     console.log('PASS: falha após gravar holerites reverte state, holerites e documentos');
   }
   {
     const env = makeEnv(), backup = await makeBackup(env);
     env.failSignatureWrite();
     await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /Restauração revertida/);
-    assertOriginalDataRestored(env, 'falha na gravação da assinatura');
+    await assertOriginalDataRestored(env, 'falha na gravação da assinatura');
     console.log('PASS: falha ao gravar assinatura reverte todos os componentes anteriores');
   }
   {
     const env = makeEnv(), backup = await makeBackup(env);
     env.failDocsReadDuringVerification();
     await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /IndexedDB indisponível/);
-    assertOriginalDataRestored(env, 'falha ao capturar snapshot');
+    await assertOriginalDataRestored(env, 'falha ao capturar snapshot');
     assert.ok(!env.events.some(event => event.startsWith('write-')), 'nenhuma store deve ser alterada se o snapshot falhar');
     console.log('PASS: falha ao capturar snapshot cancela restauração antes de qualquer gravação');
   }
