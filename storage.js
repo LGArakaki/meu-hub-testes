@@ -642,6 +642,7 @@ async function openPayslipDB() {
 }
 
 async function savePayslipRecord(item) {
+  const wasDegraded = idbPayslipsTemporary;
   try {
     const db = await openPayslipDB();
     await new Promise((res, rej) => {
@@ -650,7 +651,9 @@ async function savePayslipRecord(item) {
       tx.oncomplete = res;
       tx.onerror = tx.onabort = () => rej(tx.error || new Error('IDB write error'));
     });
-    idbPayslipsTemporary = false;
+    // A gravação atual não comprova que outros registros temporários anteriores foram recuperados.
+    memoryPayslipsFallback = memoryPayslipsFallback.filter(x => x.id !== item.id);
+    idbPayslipsTemporary = wasDegraded;
     return { ok: true, temporary: false };
   } catch (e) {
     idbPayslipsTemporary = true;
@@ -868,7 +871,8 @@ async function docsTx(modeStr, fn) {
       t.oncomplete = () => res(r.result);
       t.onerror = t.onabort = () => rej(t.error || new Error('Docs IDB error'));
     });
-    idbDocsTemporary = false;
+    // Uma operação isolada não comprova que gravações temporárias anteriores foram recuperadas.
+    // O estado degradado só é limpo após substituição e verificação integral da store.
     return res;
   } catch (e) {
     idbDocsTemporary = true;
