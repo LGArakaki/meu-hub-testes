@@ -1831,11 +1831,13 @@ async def run_tests():
               const injectedNodes = document.querySelectorAll(
                 '#company-cards-list img[onerror], #company-cards-list svg[onload], ' +
                 '#company-records-list img[onerror], #indiv-report-notes img[onerror], ' +
-                '#indiv-report-notes svg[onload]'
+                '#indiv-report-notes svg[onload], #company-header-avatar img[onerror], ' +
+                '#dash-recent-list img[onerror], #dash-recent-list svg[onload]'
               ).length;
               const renderedText = document.getElementById('company-cards-list').textContent
                 + document.getElementById('company-records-list').textContent
-                + document.getElementById('indiv-report-notes').textContent;
+                + document.getElementById('indiv-report-notes').textContent
+                + document.getElementById('dash-recent-list').textContent;
               return {
                 injectedNodes,
                 xssFired: window.__xss,
