@@ -58,10 +58,11 @@ for (const path of duplicatePaths) {
   const duplicate = JSON.parse(JSON.stringify(clean));
   const parts = path.split('.');
   const rows = parts.reduce((value, key) => value[key], duplicate);
+  const duplicateIndex = rows.length;
   rows.push({ id: rows[0].id });
   const duplicateFindings = validateStateRelationships(duplicate);
   assert.ok(
-    duplicateFindings.some(x => x.code === 'DUPLICATE_ID' && x.path === path + '[1].id' && x.severity === 'warning'),
+    duplicateFindings.some(x => x.code === 'DUPLICATE_ID' && x.path === path + '[' + duplicateIndex + '].id' && x.severity === 'warning'),
     'A coleção ' + path + ' deve detectar ID duplicado como warning.'
   );
 }
