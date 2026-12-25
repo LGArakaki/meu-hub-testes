@@ -1,8 +1,8 @@
 # Meu Hub — Gestão Pessoal Integrada (PWA)
 
-Aplicativo web progressivo (PWA) de gestão pessoal que reúne **Início**, **Meu Ponto**, **Minhas Finanças** e **Meus Documentos** em um único lugar, funcionando offline diretamente no navegador com armazenamento local no dispositivo (`localStorage` e `IndexedDB`), sem servidores externos ou assinaturas.
+Aplicativo web progressivo (PWA) de gestão pessoal que reúne **Início**, **Meu Ponto**, **Minhas Finanças** e **Meus Documentos**. Os dados principais ficam no armazenamento local do navegador (`localStorage` e `IndexedDB`). O núcleo funciona offline após o carregamento dos recursos; algumas funções opcionais, como OCR sob demanda e busca de imagens de empresas, dependem de conexão externa.
 
-Aplicativo publicado: **https://lgarakaki.github.io/meu-hub/**
+App oficial de referência: **https://lgarakaki.github.io/meu-hub/** (a branch de auditoria deste repositório não é publicada automaticamente).
 
 ## Módulos e Funcionalidades
 
@@ -39,9 +39,9 @@ Aplicativo publicado: **https://lgarakaki.github.io/meu-hub/**
 
 ## Segurança, Privacidade e Backup
 
-- **PIN de 6 dígitos (`PBKDF2`)** com bloqueio automático após inatividade em segundo plano.
+- **PIN de 6 dígitos (`PBKDF2`)** com bloqueio automático após inatividade em segundo plano. O PIN bloqueia a interface, mas não criptografa o `localStorage` ou o `IndexedDB`; a criptografia dos dados em repouso permanece como trabalho de segurança pendente.
 - **Persistência atômica (`atomicStateUpdate`)**: gravação validada com leitura pós-gravação e rollback automático em caso de erro (`QuotaExceededError`, indisponibilidade de `localStorage` ou divergência).
-- **Backup unificado criptografado (`.mhbk`)**: protege todos os dados do aplicativo, holerites e documentos com senha (`AES-GCM` + `SHA-256`), pré-validação estrutural, conferência pós-restauração de conteúdo (documentos, holerites e contagens) e rollback completo em caso de falha.
+- **Backup unificado criptografado (`.mhbk`)**: reúne estado, holerites e documentos e os protege com senha (`AES-GCM` + `PBKDF2-SHA-256`); MHBK2 também verifica integridade com `SHA-256`. A restauração possui validações e rollback, mas a validação profunda de todos os campos ainda está em evolução.
 - **Recuperação contra corrupção**: caso o armazenamento do navegador falhe na leitura, o conteúdo bruto é preservado em chave de segurança antes de qualquer sobrescrita.
 
 ## Procedimento de Backup e Restauração (`.mhbk`)
@@ -59,9 +59,11 @@ O projeto utiliza uma suíte permanente em Node.js nativo (sem dependências ext
 
 - `test_calculations.js`: testes unitários de investimentos (aportes, resgates para conta, retiradas externas, rendimentos recebidos e reinvestidos, tarifas, câmbio JPY/BRL), relatórios financeiros (`computeFinancialResultSummary`, `computeNetWorthSummary`), compatibilidade com eventos legados e fuso horário `Asia/Tokyo`.
 - `test_storage_history.js`: testes unitários de armazenamento e histórico (`localStorage` indisponível, `QuotaExceededError`, JSON corrompido, falha na verificação de gravação, `IndexedDB` indisponível e integridade do `finHistory`).
+- `test_backup_sw_concurrency.js`: testes isolados de concorrência entre abas, backup/restauração e ciclo do Service Worker.
+- `test_security_rendering.js`: regressões de escapamento HTML, política CSP e namespace de cache.
 - `e2e_browser_test.py`: suíte E2E no Chromium validando fluxos completos na interface, backup/restauração `.mhbk`, falhas de persistência e controle de atualização PWA.
 
-Todos os arquivos (incluindo os testes) ficam diretamente na raiz do repositório, facilitando o upload pelo celular. Execute os comandos a partir da raiz do projeto:
+Os módulos principais e testes existentes permanecem na raiz para facilitar a manutenção pelo celular. A documentação técnica adicional fica em `docs/`. Execute os comandos a partir da raiz do projeto:
 
 ### Comandos de execução
 
@@ -84,12 +86,17 @@ python3 e2e_browser_test.py
 
 ## Atualização do PWA e Fluxo de Publicação
 
-- **Controle de atualização no dispositivo**: quando uma nova versão do Service Worker (`sw.js`) é detectada, o aplicativo exibe o banner **Nova versão disponível** sem misturar arquivos antigos e novos em cache (todos os assets locais usam o mesmo parâmetro de versão `?v=47` em `index.html` e `sw.js`). O usuário pode clicar em **Atualizar agora** ou **Depois**; se uma operação crítica (como backup ou restauração) estiver em andamento, o recarregamento é bloqueado até a conclusão.
+- **Controle de atualização no dispositivo**: quando uma nova versão do Service Worker (`sw.js`) é detectada, o aplicativo exibe o banner **Nova versão disponível**. Os scripts da aplicação usam parâmetro de cache `?v=48`; bibliotecas e CSS mantêm seus próprios parâmetros. O cache desta branch usa namespace separado (`meu-hub-testes-v53`) para não apagar caches do app oficial. O usuário pode clicar em **Atualizar agora** ou **Depois**; se uma operação crítica (como backup ou restauração) estiver em andamento, o recarregamento é bloqueado até a conclusão.
 - **Fluxo recomendado de branches e revisão**:
   1. Crie uma branch dedicada a partir da `main` (ex.: `git checkout -b fix/v3.7-estabilizacao`).
   2. Aplique as alterações, atualize a versão do cache em `sw.js` e `index.html` de forma idêntica quando houver mudança de arquivos estáticos, e execute toda a suíte de testes (`node --check`, `test_calculations.js`, `test_storage_history.js` e `e2e_browser_test.py`).
   3. Abra um Pull Request para revisão das alterações e conferência dos resultados antes da publicação.
   4. **Não faça push nem publique diretamente na branch `main` sem revisão prévia**, pois o GitHub Pages publica imediatamente o conteúdo da `main` para os usuários finais.
+
+## Documentação técnica
+
+- `docs/ARCHITECTURE.md`: arquitetura, módulos, persistência e fluxos atuais.
+- `docs/SECURITY_AUDIT.md`: achados, correções aplicadas e riscos ainda abertos.
 
 ## Proteção contra conflitos entre abas (limitações conhecidas)
 
