@@ -501,6 +501,18 @@ function validateBackupObjectArray(value, fieldName, maxItems = 100000) {
   return { ok: true };
 }
 
+function isRealISODate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parts = value.split('-').map(Number);
+  const year = parts[0];
+  const month = parts[1];
+  const day = parts[2];
+  if (!Number.isInteger(year) || year < 1 || month < 1 || month > 12 || day < 1) return false;
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day <= daysInMonth[month - 1];
+}
+
 function validatePayslipStatementRecords(value, fieldName = 'payslipStatements') {
   const listCheck = validateBackupObjectArray(value, fieldName);
   if (!listCheck.ok) return listCheck;
@@ -536,7 +548,7 @@ function validatePayslipStatementRecords(value, fieldName = 'payslipStatements')
       || Math.abs((gross - deductions) - statement.netTotal) > 0.01) {
       return { ok: false, reason: 'Totais divergentes em "' + prefix + '".' };
     }
-    if (statement.paymentDate !== null && statement.paymentDate !== undefined && statement.paymentDate !== '' && (typeof statement.paymentDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(statement.paymentDate))) {
+    if (statement.paymentDate !== null && statement.paymentDate !== undefined && statement.paymentDate !== '' && (typeof statement.paymentDate !== 'string' || !isRealISODate(statement.paymentDate))) {
       return { ok: false, reason: 'Data de pagamento inválida em "' + prefix + '".' };
     }
     if (statement.notes !== undefined && (typeof statement.notes !== 'string' || statement.notes.length > 2000)) {
