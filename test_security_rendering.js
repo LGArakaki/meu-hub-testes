@@ -10,6 +10,15 @@ const docsCode = fs.readFileSync(path.join(__dirname, 'documentos.js'), 'utf8');
 const financeCode = fs.readFileSync(path.join(__dirname, 'financas.js'), 'utf8');
 const pontoCode = fs.readFileSync(path.join(__dirname, 'ponto.js'), 'utf8');
 const swCode = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
+const indexCode = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const fallbackCode = fs.readFileSync(path.join(__dirname, 'fallbacks.js'), 'utf8');
+assert.ok(indexCode.includes('Content-Security-Policy'));
+assert.ok(indexCode.includes("script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'"));
+assert.ok(!indexCode.includes("script-src 'self' 'unsafe-inline'"), 'Inline script execution must remain blocked by CSP.');
+assert.ok(!/<script(?:\\s[^>]*)?>(?!\\s*<\\/script>)[\\s\\S]*?<\\/script>/i.test(indexCode), 'Inline script block detected in index.html.');
+assert.ok(indexCode.includes('fallbacks.js?v=1'));
+assert.ok(fallbackCode.includes('window.lucide'));
+
 assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v53';"));
 assert.ok(swCode.includes("const CDN_CACHE = 'meu-hub-testes-cdn-v3';"));
 assert.ok(swCode.includes("k.startsWith('meu-hub-testes-')"));
