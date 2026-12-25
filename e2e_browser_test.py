@@ -1731,6 +1731,69 @@ async def run_tests():
             print("PASS E2E 46: Cadastro/edição manual de holerite, snapshots de contratação e cálculo bruto/descontos/líquido verificados")
 
 
+            # Test 47: Regressão XSS em valores persistidos/importados de Finanças e Documentos
+            res47 = await cdp_eval(ws, 444, """(() => {
+              const payloadImg = '<img src=x onerror="window.__xss=1">';
+              const payloadSvg = '<svg onload="window.__xss=1"></svg>';
+              window.__xss = 0;
+              state = getDefaultState();
+              state.finance.investments = [{
+                id: 'xss-investment', name: 'Investimento teste', type: 'CDB', currency: 'JPY',
+                currentValue: 1000, investedCapital: 1000, yieldsReceived: 0,
+                rate: payloadImg, lastValuationDate: payloadSvg, archived: false
+              }];
+              state.finance.cards = [{
+                id: 'xss-card', name: 'Cartão teste', currency: 'JPY', limitTotal: 10000,
+                closingDay: payloadImg, dueDay: payloadSvg
+              }];
+              state.finance.cardPurchases = [{
+                id: 'xss-purchase', cardId: 'xss-card', date: '2026-12-10',
+                invoiceYM: '2026-12' + payloadImg, desc: 'Compra teste',
+                category: 'Compras', amount: 500, currency: 'JPY'
+              }];
+              state.finance.cardInvoicePayments = [];
+              state.finance.emergencyReserve = {
+                monthlyEssential: 1000, targetMonths: 6, monthlyContribution: 100, entries: []
+              };
+              saveState(true);
+              renderFinInvestments();
+              renderFinCards();
+              renderEmergencyReserve();
+
+              const originalDocValText = docValText;
+              docAll = [{
+                id: 'xss-document', name: 'Documento teste', cat: 'Outros',
+                val: toLocalDateStr(), expired: false, indet: false, fav: false, pages: []
+              }];
+              docActiveCat = 'Todos';
+              docSelectMode = false;
+              docSelectedIds.clear();
+              docValText = () => payloadImg;
+              renderDocsHub();
+              docValText = originalDocValText;
+
+              const injectedNodes = document.querySelectorAll(
+                '#fin-investments-list img[onerror], #fin-investments-list svg[onload], ' +
+                '#fin-cards-list img[onerror], #fin-cards-list svg[onload], ' +
+                '#doc-cards-grid img[onerror], #doc-venc-list img[onerror]'
+              ).length;
+              const financeText = document.getElementById('fin-investments-list').textContent
+                + document.getElementById('fin-cards-list').textContent;
+              const docsText = document.getElementById('doc-cards-grid').textContent
+                + document.getElementById('doc-venc-list').textContent;
+              return {
+                injectedNodes,
+                xssFired: window.__xss,
+                financePayloadRenderedAsText: financeText.includes(payloadImg) && financeText.includes(payloadSvg),
+                documentPayloadRenderedAsText: docsText.includes(payloadImg)
+              };
+            })()""")
+            assert res47["injectedNodes"] == 0 and res47["xssFired"] == 0, f"res47={res47}"
+            assert res47["financePayloadRenderedAsText"] is True, f"res47={res47}"
+            assert res47["documentPayloadRenderedAsText"] is True, f"res47={res47}"
+            print("PASS E2E 47: Payloads adversariais em Finanças e Documentos renderizados apenas como texto, sem nós executáveis")
+
+
 
     finally:
         proc.terminate()
