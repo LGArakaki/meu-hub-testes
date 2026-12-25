@@ -319,6 +319,32 @@ async function run() {
     assert.strictEqual(evalIn('idbDocsTemporary'), true);
   });
 
+  test('S12. docsTx rejeita falha de escrita em vez de sinalizar sucesso silencioso', async () => {
+    const { sandbox, toasts, evalIn } = createStorageSandbox({
+      getItem: () => null,
+      setItem: () => {}
+    });
+    sandbox.openDocsDB = async () => ({
+      transaction() {
+        const tx = {};
+        const store = { put: () => {} };
+        queueMicrotask(() => { if (tx.onerror) tx.onerror(); });
+        return {
+          objectStore: () => store,
+          set oncomplete(fn) {},
+          set onerror(fn) { tx.onerror = fn; },
+          set onabort(fn) { tx.onabort = fn; }
+        };
+      }
+    });
+    await assert.rejects(
+      () => sandbox.docsTx('readwrite', store => store.put({ id: 'doc_fail' })),
+      /não foi possível confirmar a gravação permanente/i
+    );
+    assert.strictEqual(evalIn('idbDocsTemporary'), true);
+    assert.ok(toasts.some(t => t.msg.includes('documentos')));
+  });
+
   for (const t of tests) {
     try {
       await t.fn();
