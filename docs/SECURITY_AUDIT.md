@@ -92,3 +92,44 @@ Foi feita uma comparação adicional entre `main` do repositório oficial e a br
 - O HTML de testes contém 5 IDs adicionais ligados aos campos de modalidade/empreiteira e à área de holerites.
 
 Isso é uma verificação de presença estrutural, não uma prova de equivalência semântica. As dez diferenças de conteúdo entre os arquivos principais ainda precisam de comparação funcional e testes de regressão antes da consolidação final.
+
+
+## 6. Verificação complementar — 2026-12-25
+
+### Execuções automatizadas confirmadas
+
+Na revisão do commit `cfce3abf22df0592be066e77cad0390b9236968d`, foram confirmadas:
+
+- CI `51779098944`: conclusão `success`. As etapas de sintaxe, cálculos, persistência/histórico, backup/Service Worker, regressões de segurança e E2E offline terminaram com sucesso.
+- CodeQL `51779098982`: conclusão `success`. A etapa de análise JavaScript/Python terminou com sucesso.
+
+Esses resultados comprovam apenas que os workflows terminaram sem falha. Não comprovam ausência de alertas, nem substituem análise manual ou teste de penetração. A disponibilidade de uma lista completa de alertas CodeQL não foi confirmada nesta revisão.
+
+### Revisão complementar de sinks e origens
+
+Foi repetida a busca estática por `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, atribuições de URL e `setAttribute` nos módulos atuais. Os sinks permanecem como candidatos à classificação contextual; não se deve interpretar a contagem como número de vulnerabilidades.
+
+Alguns fluxos revisados apresentam mitigação contextual já aplicada:
+- Dashboard: nomes de empresa e descrições exibidos no feed passam por `esc()`; os cards de indicadores usam valores numéricos/formatadores.
+- Ponto: nomes, observações e IDs interpolados nos trechos revisados passam por `esc()`; imagens de empresa passam por validação de protocolo e tipo.
+- Documentos: categorias, nomes, IDs e opções de empresa passam por `esc()`. A URL usada no cartão temporário de digitalização é criada localmente por `URL.createObjectURL(blob)`; isso reduz o risco naquele fluxo específico, mas não substitui revisão dos demais atributos e origens.
+- Holerites manuais: descrições e IDs são escapados nos templates revisados; valores numéricos são normalizados antes da interpolação.
+
+A revisão é parcial. Permanecem pendentes o rastreamento integral de dados de entrada até cada sink, validação de URLs em todos os fluxos, revisão de SVG/ícones, handlers e conteúdo importado, além de testes negativos dedicados para os casos restantes.
+
+### Workflows e cadeia de fornecimento
+
+- Os workflows de obtenção/compilação de bibliotecas são disparados manualmente (`workflow_dispatch`) e declaram `contents: read`; não foi identificada escrita automática no repositório nesses arquivos revisados.
+- Dependabot está configurado para verificar semanalmente GitHub Actions.
+- As referências de Actions usam tags de versão (`@v7`, `@v4`) em vez de SHA imutável. O Dependabot ajuda a acompanhar atualizações, mas não elimina o risco de uma tag ser movida. Avaliar pinagem por SHA completo como hardening adicional.
+- O repositório de testes foi identificado como público durante a consulta de metadados. A árvore versionada examinada não mostrou arquivos típicos de segredo como `.env`, mas isso não equivale a varredura de segredos no histórico Git. Não inserir dados pessoais, backups, tokens ou credenciais no repositório; revisar histórico e alertas de secret scanning quando disponíveis.
+
+### Próximos itens prioritários
+
+1. Concluir a classificação dos sinks restantes e acrescentar payloads de regressão para cada contexto.
+2. Completar a validação de importação por domínio: datas reais, IDs únicos/referências, MIME real, tamanho total e limites por página/arquivo.
+3. Projetar e testar o cofre local criptografado conforme `docs/LOCAL_VAULT_DESIGN.md`; não ativar migração até haver backup restaurável, rollback e aprovação explícita.
+4. Rever pinagem de Actions por SHA e cadeia de origem das bibliotecas locais.
+5. Fazer testes manuais em Android e desktop, incluindo offline, restauração e atualização do Service Worker.
+
+**Conclusão desta rodada:** CI e CodeQL passaram; não foi declarada a aplicação livre de vulnerabilidades. A auditoria XSS, a validação integral de importações e a proteção criptográfica dos dados em repouso continuam abertas.
