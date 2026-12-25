@@ -69,7 +69,7 @@ As bibliotecas locais têm versões fixadas, o que ajuda na reprodutibilidade. D
 ### SEC-08 — Automação de testes
 **Status:** controles implementados; execução contínua ativa.
 
-O CI é acionado em push e pull request, usa permissões mínimas `contents: read`, valida sintaxe, executa as suítes Node e a E2E no Chromium. A E2E tem 46 cenários. O CodeQL executa análise estática. Testes automatizados reduzem regressões, mas não substituem teste manual em Android e desktop nem auditoria independente.
+O CI é acionado em push e pull request, usa permissões mínimas `contents: read`, valida sintaxe, executa as suítes Node e a E2E no Chromium. A E2E tem 48 cenários. O CodeQL executa análise estática. Testes automatizados reduzem regressões, mas não substituem teste manual em Android e desktop nem auditoria independente.
 
 ## 3. Critérios para considerar uma migração concluída
 
@@ -172,4 +172,17 @@ Correções adicionais:
 
 A revisão não encontrou `outerHTML`, `insertAdjacentHTML`, `document.write`, `srcdoc`, `eval()` ou `new Function()` nos módulos examinados. Os pontos restantes classificados como dinâmicos dependem de enums, mapas, cálculos, formatadores, URLs Blob locais ou validadores específicos de imagem/PDF. A classificação detalhada está em `docs/SECURITY_SINK_INVENTORY.md`.
 
-**Status:** revisão estática contextual concluída; SEC-04 continua aberto até que CI e CodeQL terminem com sucesso no commit final e sejam executados testes de navegador específicos com payloads adversariais, inclusive nos fluxos de importação/restauração. Não houve alteração da `main`, do repositório oficial ou publicação.
+**Status:** revisão estática contextual e regressões automatizadas de navegador concluídas nesta branch. Os testes E2E 47 e 48 exercitam payloads adversariais através da restauração JSON, renderização financeira, leitura de documentos persistidos no IndexedDB, Dashboard e Ponto; ambos passaram. CI e CodeQL passaram para o commit final desta rodada. A validação manual em dispositivos Android e desktop continua recomendada antes de publicação. Não houve alteração da `main`, do repositório oficial ou publicação.
+
+
+## 10. Resultado final da etapa automatizada de XSS — 2026-12-26
+
+Commit verificado: `f8b6dab835fdff73cff98c1abaad391a3ac8fc6d`.
+
+- Meu Hub CI, execução 88 (`51848096515`): `completed / success`.
+- CodeQL Security Analysis, execução 38 (`51848096509`): `completed / success`.
+- E2E 47: passou. Payloads adversariais em campos financeiros foram encaminhados pelo fluxo de restauração JSON; um registro de documento com valor de validade hostil foi persistido no IndexedDB e renderizado. Não foram encontrados elementos HTML executáveis nem execução do marcador de teste.
+- E2E 48: passou. Payloads adversariais em nome de empresa, agência e observação de jornada foram encaminhados pelo fluxo de restauração JSON e verificados no Dashboard, cartões de empresa, lista de jornada e relatório individual. Não foram encontrados elementos HTML executáveis nem execução do marcador de teste.
+- As demais suítes de sintaxe, cálculos, persistência/histórico, backup/Service Worker e regressões de segurança também passaram.
+
+**Conclusão:** a etapa de auditoria estática contextual e regressão automatizada de XSS está concluída na branch de auditoria. Isso não equivale a uma certificação de segurança nem prova ausência absoluta de vulnerabilidades. Permanecem como validação pré-publicação os testes manuais em Android/desktop e eventual avaliação independente. A proteção criptográfica integral dos dados locais e a validação semântica completa das importações continuam sendo itens separados e ainda não implementados/concluídos.
