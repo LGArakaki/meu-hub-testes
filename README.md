@@ -20,6 +20,7 @@ App oficial de referência: **https://lgarakaki.github.io/meu-hub/** (a branch d
 - **Fechamento e pagamento**: dia de fechamento configurável e dia de pagamento (no mesmo mês ou no mês seguinte) com ajuste automático para **sexta-feira anterior**, **segunda-feira seguinte** ou **data exata** quando cair no fim de semana.
 - **Preservação histórica (`rateSnapshot`)**: alterações futuras nas taxas da empresa não distorcem cálculos de períodos anteriores já registrados.
 - **Conferência de Pagamento**: compare o salário estimado pelo Meu Ponto com o bruto informado no holerite, descontos e valor líquido recebido, anexando o holerite e marcando a situação (`Conferido`, `Divergente` ou `Pendente`).
+- **Central de Holerites**: cadastro manual por empresa e mês, com linhas de proventos/descontos, cálculo automático de bruto e líquido, edição e snapshots históricos de modalidade de contratação e empreiteira.
 - **Relatórios e exportação**: relatórios individuais por empresa e consolidado geral, gráficos diários e exportação para **Excel (`.xlsx`)**, **CSV** e **PDF**.
 
 ### 3. Minhas Finanças
@@ -60,8 +61,8 @@ O projeto utiliza uma suíte permanente em Node.js nativo (sem dependências ext
 - `test_calculations.js`: testes unitários de investimentos (aportes, resgates para conta, retiradas externas, rendimentos recebidos e reinvestidos, tarifas, câmbio JPY/BRL), relatórios financeiros (`computeFinancialResultSummary`, `computeNetWorthSummary`), compatibilidade com eventos legados e fuso horário `Asia/Tokyo`.
 - `test_storage_history.js`: testes unitários de armazenamento e histórico (`localStorage` indisponível, `QuotaExceededError`, JSON corrompido, falha na verificação de gravação, `IndexedDB` indisponível e integridade do `finHistory`).
 - `test_backup_sw_concurrency.js`: testes isolados de concorrência entre abas, backup/restauração e ciclo do Service Worker.
-- `test_security_rendering.js`: regressões de escapamento HTML, política CSP e namespace de cache.
-- `e2e_browser_test.py`: suíte E2E no Chromium com 45 cenários, incluindo fluxos completos na interface, backup/restauração `.mhbk`, falhas de persistência, controle de atualização PWA e migração IndexedDB.
+- `test_security_rendering.js`: regressões de escapamento HTML, política CSP, isolamento de armazenamento e validação de backups.
+- `e2e_browser_test.py`: suíte E2E no Chromium com 46 cenários, incluindo fluxos completos na interface, backup/restauração `.mhbk`, falhas de persistência, controle de atualização PWA e migração IndexedDB.
 
 Os módulos principais e testes existentes permanecem na raiz para facilitar a manutenção pelo celular. A documentação técnica adicional fica em `docs/`. Execute os comandos a partir da raiz do projeto:
 
@@ -96,6 +97,7 @@ python3 e2e_browser_test.py
 ## Documentação técnica
 
 - `docs/ARCHITECTURE.md`: arquitetura, módulos, persistência e fluxos atuais.
+- `docs/DATA_MODEL.md`: modelo de dados e estrutura dos holerites manuais.
 - `docs/SECURITY_AUDIT.md`: achados, correções aplicadas e riscos ainda abertos.
 - `docs/LOCAL_VAULT_DESIGN.md`: plano técnico para criptografia dos dados em repouso e migração segura.
 
