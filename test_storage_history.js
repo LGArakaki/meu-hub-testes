@@ -275,6 +275,47 @@ async function run() {
     assert.strictEqual(evalIn('idbPayslipsTemporary'), false);
   });
 
+  test('S10. Verificação integral compara conteúdo, IDs, estruturas e bytes de anexos', async () => {
+    const { sandbox } = createStorageSandbox({
+      getItem: () => null,
+      setItem: () => {}
+    });
+    const expected = [{ id: 'doc_1', name: 'Documento', pages: [new Blob(['conteudo original'], { type: 'image/jpeg' })] }];
+    const same = [{ id: 'doc_1', name: 'Documento', pages: [new Blob(['conteudo original'], { type: 'image/jpeg' })] }];
+    const changed = [{ id: 'doc_1', name: 'Documento', pages: [new Blob(['conteudo alterado'], { type: 'image/jpeg' })] }];
+    assert.strictEqual(await sandbox.persistedRecordSetsEqual(expected, same), true);
+    assert.strictEqual(await sandbox.persistedRecordSetsEqual(expected, changed), false);
+    assert.strictEqual(await sandbox.persistedRecordSetsEqual(expected, [{ id: 'other_id', name: 'Documento', pages: expected[0].pages }]), false);
+    assert.strictEqual(await sandbox.persistedRecordSetsEqual([{ id: 'dup' }, { id: 'dup' }], [{ id: 'dup' }, { id: 'dup' }]), false);
+  });
+
+  test('S11. Restauração de documentos rejeita divergência de conteúdo mesmo com contagem idêntica', async () => {
+    const { sandbox, evalIn } = createStorageSandbox({ getItem: () => null, setItem: () => {} });
+    let stored = [];
+    sandbox.openDocsDB = async () => ({
+      transaction() {
+        const tx = {};
+        const store = {
+          clear() { stored = []; },
+          put(item) { stored.push(item); }
+        };
+        queueMicrotask(() => { if (tx.oncomplete) tx.oncomplete(); });
+        return {
+          objectStore: () => store,
+          set oncomplete(fn) { tx.oncomplete = fn; },
+          set onerror(fn) { tx.onerror = fn; },
+          set onabort(fn) { tx.onabort = fn; }
+        };
+      }
+    });
+    sandbox.listAllDocRecordsStrict = async () => [{ id: 'doc_1', name: 'conteudo diferente', pages: [] }];
+    await assert.rejects(
+      () => sandbox.replaceAllDocsTransactional([{ id: 'doc_1', name: 'conteudo esperado', pages: [] }]),
+      /conteúdo persistido diverge/
+    );
+    assert.strictEqual(evalIn('idbDocsTemporary'), true);
+  });
+
   for (const t of tests) {
     try {
       await t.fn();
