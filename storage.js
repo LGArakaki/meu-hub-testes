@@ -697,6 +697,74 @@ async function listAllPayslipRecords() {
   }
 }
 
+async function persistedValuesEqual(expected, actual, seen = new WeakMap()) {
+  if (Object.is(expected, actual)) return true;
+  if (expected === null || actual === null || expected === undefined || actual === undefined) return false;
+  if (typeof expected !== typeof actual) return false;
+
+  if (typeof Blob !== 'undefined' && expected instanceof Blob && actual instanceof Blob) {
+    if (expected.size !== actual.size || expected.type !== actual.type) return false;
+    const [a, b] = await Promise.all([expected.arrayBuffer(), actual.arrayBuffer()]);
+    const av = new Uint8Array(a), bv = new Uint8Array(b);
+    return av.length === bv.length && av.every((value, index) => value === bv[index]);
+  }
+  if (expected instanceof Date || actual instanceof Date) {
+    return expected instanceof Date && actual instanceof Date && expected.getTime() === actual.getTime();
+  }
+  if (expected instanceof ArrayBuffer || actual instanceof ArrayBuffer) {
+    if (!(expected instanceof ArrayBuffer) || !(actual instanceof ArrayBuffer)) return false;
+    const a = new Uint8Array(expected), b = new Uint8Array(actual);
+    return a.length === b.length && a.every((value, index) => value === b[index]);
+  }
+  if (ArrayBuffer.isView(expected) || ArrayBuffer.isView(actual)) {
+    if (!ArrayBuffer.isView(expected) || !ArrayBuffer.isView(actual) ||
+        expected.constructor !== actual.constructor || expected.byteLength !== actual.byteLength) return false;
+    const a = new Uint8Array(expected.buffer, expected.byteOffset, expected.byteLength);
+    const b = new Uint8Array(actual.buffer, actual.byteOffset, actual.byteLength);
+    return a.every((value, index) => value === b[index]);
+  }
+  if (typeof expected !== 'object') return false;
+
+  let paired = seen.get(expected);
+  if (paired && paired.has(actual)) return true;
+  if (!paired) { paired = new WeakSet(); seen.set(expected, paired); }
+  paired.add(actual);
+
+  if (Array.isArray(expected) || Array.isArray(actual)) {
+    if (!Array.isArray(expected) || !Array.isArray(actual) || expected.length !== actual.length) return false;
+    for (let i = 0; i < expected.length; i++) {
+      if (!await persistedValuesEqual(expected[i], actual[i], seen)) return false;
+    }
+    return true;
+  }
+  const expectedKeys = Object.keys(expected).sort();
+  const actualKeys = Object.keys(actual).sort();
+  if (expectedKeys.length !== actualKeys.length ||
+      expectedKeys.some((key, index) => key !== actualKeys[index])) return false;
+  for (const key of expectedKeys) {
+    if (!await persistedValuesEqual(expected[key], actual[key], seen)) return false;
+  }
+  return true;
+}
+
+async function persistedRecordSetsEqual(expected, actual) {
+  if (!Array.isArray(expected) || !Array.isArray(actual) || expected.length !== actual.length) return false;
+  const byId = new Map();
+  for (const record of actual) {
+    if (!record || record.id === undefined || record.id === null || byId.has(String(record.id))) return false;
+    byId.set(String(record.id), record);
+  }
+  const expectedIds = new Set();
+  for (const record of expected) {
+    if (!record || record.id === undefined || record.id === null) return false;
+    const id = String(record.id);
+    if (expectedIds.has(id)) return false;
+    expectedIds.add(id);
+    if (!byId.has(id) || !await persistedValuesEqual(record, byId.get(id))) return false;
+  }
+  return true;
+}
+
 async function replaceAllPayslipsTransactional(items) {
   const db = await openPayslipDB();
   await new Promise((res, rej) => {
@@ -716,9 +784,9 @@ async function replaceAllPayslipsTransactional(items) {
     idbPayslipsTemporary = true;
     throw new Error(`Não foi possível confirmar holerites persistidos no IndexedDB: ${e && e.message ? e.message : 'falha de leitura'}`);
   }
-  if (verify.length !== items.length) {
+  if (!await persistedRecordSetsEqual(items, verify)) {
     idbPayslipsTemporary = true;
-    throw new Error(`Confirmação de holerites falhou (${verify.length}/${items.length})`);
+    throw new Error('Confirmação integral de holerites falhou: conteúdo persistido diverge do conteúdo solicitado.');
   }
   idbPayslipsTemporary = false;
   return verify.length;
@@ -781,9 +849,9 @@ async function replaceAllDocsTransactional(docs) {
     idbDocsTemporary = true;
     throw new Error(`Não foi possível confirmar documentos persistidos no IndexedDB: ${e && e.message ? e.message : 'falha de leitura'}`);
   }
-  if (verify.length !== docs.length) {
+  if (!await persistedRecordSetsEqual(docs, verify)) {
     idbDocsTemporary = true;
-    throw new Error(`Confirmação de documentos falhou (${verify.length}/${docs.length})`);
+    throw new Error('Confirmação integral de documentos falhou: conteúdo persistido diverge do conteúdo solicitado.');
   }
   idbDocsTemporary = false;
   return verify.length;
