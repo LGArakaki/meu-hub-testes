@@ -16,7 +16,7 @@ function makeEnv() {
   kv.set('meu_hub_testes_sig_v1', originalSignature);
   let docs = [{ id: 'doc-original', name: 'Documento original', pages: [new Blob(['original'], { type: 'text/plain' })] }];
   let payslips = [{ id: 'pay-original', companyId: 'company-original', name: 'Holerite original' }];
-  let failNextDocsWrite = false, failNextPayslipsWrite = false, failNextSignatureWrite = false;
+  let failNextDocsWrite = false, failNextPayslipsWrite = false, failNextSignatureWrite = false;\n  let docsWriteCount = 0, payslipsWriteCount = 0;\n  let failDocsWriteOnCall = 0, failPayslipsWriteOnCall = 0;
   let failDocsReadAt = 0, docsReadCount = 0;
   const events = [];
   const localStorage = {
@@ -64,7 +64,7 @@ function makeEnv() {
   vm.runInContext(backupCode, ctx);
   return {
     ctx, kv, events, originalSignature, newSignature, getDocs: () => docs, getPayslips: () => payslips,
-    failDocsWrite() { failNextDocsWrite = true; },
+    failDocsWrite() { failNextDocsWrite = true; },\n    failDocsWriteOnCall(call) { failDocsWriteOnCall = call; },\n    failPayslipsWriteOnCall(call) { failPayslipsWriteOnCall = call; },
     failPayslipsWrite() { failNextPayslipsWrite = true; },
     failSignatureWrite() { failNextSignatureWrite = true; },
     failDocsReadDuringVerification() { failDocsReadAt = docsReadCount + 1; }
@@ -135,6 +135,25 @@ async function run() {
     await assertOriginalDataRestored(env, 'falha ao capturar snapshot');
     assert.ok(!env.events.some(event => event.startsWith('write-')), 'nenhuma store deve ser alterada se o snapshot falhar');
     console.log('PASS: falha ao capturar snapshot cancela restauração antes de qualquer gravação');
+  }
+  {
+    const env = makeEnv(), backup = await makeBackup(env);
+    // A gravação dos documentos da restauração funciona; a segunda chamada
+    // corresponde ao rollback e falha deliberadamente.
+    env.failDocsWriteOnCall(2);
+    env.failSignatureWrite();
+    await assert.rejects(
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      /rollback automático NÃO pôde ser concluído integralmente para: documentos/
+    );
+    assert.strictEqual(vm.runInContext('state.companies[0].id', env.ctx), 'company-original',
+      'falha no rollback deve ao menos restaurar state principal');
+    assert.deepStrictEqual(env.getPayslips(), [
+      { id: 'pay-original', companyId: 'company-original', name: 'Holerite original' }
+    ], 'falha no rollback de documentos não deve ocultar a recuperação dos holerites');
+    assert.deepStrictEqual(env.getDocs().map(x => x.id), ['doc-restored'],
+      'fixture confirma que documentos permaneceram no estado parcialmente restaurado');
+    console.log('PASS: falha durante rollback é explicitamente reportada como recuperação incompleta');
   }
   console.log('TOTAL: testes de falhas por etapa e recuperação concluídos.');
 }
