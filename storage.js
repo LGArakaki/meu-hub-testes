@@ -1,13 +1,40 @@
 // Meu Hub - State Persistence, Migrations, Recovery & IndexedDB
 
-const STORAGE_KEY = 'meu_ponto_empresas_v1';
-const CORRUPTED_BACKUP_KEY = 'meu_ponto_empresas_v1_corrupted_backup';
-const BACKUP_META_KEY = 'meu_hub_backup_meta';
+const STORAGE_KEY = 'meu_hub_testes_state_v1';
+const CORRUPTED_BACKUP_KEY = 'meu_hub_testes_state_corrupted_backup_v1';
+const BACKUP_META_KEY = 'meu_hub_testes_backup_meta_v1';
+const PIN_STORAGE_KEY = 'meu_hub_testes_pin_v1';
+const PIN_ERROR_KEY = 'meu_hub_testes_pin_err_v1';
+const PIN_WAIT_KEY = 'meu_hub_testes_pin_wait_v1';
+const STORAGE_MIGRATION_KEY = 'meu_hub_testes_legacy_storage_migrated_v1';
 const CURRENT_SCHEMA_VERSION = '3.8';
 const IDB_NAME = 'meu_ponto_files_db';
 const IDB_STORE = 'payslips';
 const DOCS_DB_NAME = 'meu_ponto_docs_db';
 const DOCS_STORE = 'docs';
+
+function migrateLegacyLocalStorageKeys() {
+  try {
+    if (localStorage.getItem(STORAGE_MIGRATION_KEY) === '1') return;
+    const keyPairs = [
+      [STORAGE_KEY, 'meu_ponto_empresas_v1'],
+      [CORRUPTED_BACKUP_KEY, 'meu_ponto_empresas_v1_corrupted_backup'],
+      [BACKUP_META_KEY, 'meu_hub_backup_meta'],
+      [PIN_STORAGE_KEY, 'meu_ponto_pin'],
+      [PIN_ERROR_KEY, 'meu_ponto_pin_err'],
+      [PIN_WAIT_KEY, 'meu_ponto_pin_wait'],
+      ['meu_hub_testes_sig_v1', 'meu_ponto_sig']
+    ];
+    for (const [targetKey, legacyKey] of keyPairs) {
+      if (localStorage.getItem(targetKey) !== null) continue;
+      const legacyValue = localStorage.getItem(legacyKey);
+      if (legacyValue !== null) localStorage.setItem(targetKey, legacyValue);
+    }
+    localStorage.setItem(STORAGE_MIGRATION_KEY, '1');
+  } catch (err) {
+    console.warn('[Meu Hub] Migração não destrutiva de chaves locais adiada:', err);
+  }
+}
 
 let memoryPayslipsFallback = [];
 let memoryDocsFallback = [];
@@ -633,6 +660,8 @@ async function docsTx(modeStr, fn) {
     return null;
   }
 }
+
+migrateLegacyLocalStorageKeys();
 
 let state = loadState();
 
