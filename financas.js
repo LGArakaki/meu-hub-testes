@@ -2721,6 +2721,9 @@
           if (!file) return;
           const text = await file.text();
           const parsed = parseStatementText(text, file.name);
+          if (parsed.invalidDateCount > 0) {
+            showToast(parsed.invalidDateCount + ' lançamento(s) ignorado(s) por conter data inválida ou ausente.', 'warning');
+          }
           const accId = document.getElementById('rec-account-id').value;
           reconciledRows = reconcileStatementEntries(parsed, (state.finance && state.finance.transactions) || [], accId);
 
