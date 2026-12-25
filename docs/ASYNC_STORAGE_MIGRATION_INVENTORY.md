@@ -1,8 +1,8 @@
 # Inventário de impacto: migração para persistência assíncrona
 
 **Branch auditada:** `audit/consolidacao-documentacao-2026-12-25`  
-**Base do inventário:** snapshot dos arquivos consultados em 2026-12-26.  
-**Status:** inspeção estática; nenhum código de persistência foi alterado.
+**Base do inventário:** branch de auditoria consultada em 2026-12-26, com atualizações após as correções de persistência e fallback.  
+**Status:** inventário técnico em evolução; a camada principal `localStorage` continua síncrona e a migração assíncrona ainda não foi iniciada.
 
 ## Objetivo
 
@@ -80,6 +80,22 @@ Chamadas observadas nas linhas 337, 404, 702 e 714.
 A restauração unificada grava o estado principal e depois substitui conjuntos de holerites/documentos no IndexedDB; em caso de falha, tenta restaurar o estado anterior. A restauração JSON também depende do booleano síncrono de `saveState(true)`.
 
 **Requisito:** redesenhar a sequência de restauração como operação transacional assíncrona, com etapas explícitas, snapshots, verificação pós-gravação e rollback. Não ativar criptografia enquanto a recuperação parcial entre estado principal e anexos não estiver coberta por testes.
+
+## Controles de persistência acrescentados após o inventário inicial
+
+A branch agora inclui controles adicionais para stores de documentos e holerites:
+
+- Verificação pós-gravação estrita no IndexedDB, sem aceitar fallback em memória como prova de persistência.
+- Comparação integral dos registros por ID, campos, estruturas e bytes dos anexos Blob, incluindo MIME.
+- Indicadores de armazenamento degradado persistidos em chaves próprias do localStorage e recarregados na inicialização.
+- Uma gravação isolada bem-sucedida não limpa o indicador de degradação global; a recuperação exige substituição integral e verificação da store.
+- Falhas de gravação de documentos mantêm os registros enviados por `put` em um fallback em memória durante a sessão. Leituras da store mesclam esse fallback com os registros persistidos, dando precedência ao registro temporário de mesmo ID.
+- Uma gravação posterior confirmada remove do fallback apenas os IDs efetivamente gravados; o alerta global permanece até a recuperação integral.
+- Backups completos continuam bloqueados quando os indicadores de degradação estão ativos.
+
+**Limite importante:** o fallback em memória não sobrevive ao fechamento/reinício do navegador. O indicador persistente sinaliza que houve degradação e impede tratar o armazenamento como saudável, mas não recupera os bytes temporários perdidos após o encerramento da sessão. A recuperação confiável desses dados depende de manter o app aberto até a persistência ser restabelecida ou restaurar um backup válido. Não se deve limpar o indicador apenas porque o IndexedDB voltou a responder.
+
+Esses controles são mitigação de falhas, não substituem a futura camada assíncrona nem a criptografia em repouso.
 
 ## Riscos arquiteturais identificados
 
