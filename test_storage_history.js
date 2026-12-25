@@ -387,6 +387,38 @@ async function run() {
     assert.strictEqual(evalIn('memoryPayslipsFallback[0].id'), 'old_unsaved');
   });
 
+  test('S15. Estado degradado de documentos sobrevive à reinicialização do app', () => {
+    const rawStore = {};
+    const mockLs = {
+      getItem: key => (key in rawStore ? rawStore[key] : null),
+      setItem: (key, value) => { rawStore[key] = String(value); },
+      removeItem: key => { delete rawStore[key]; }
+    };
+    const first = createStorageSandbox(mockLs);
+    first.sandbox.setDocsStorageDegraded(true);
+    assert.strictEqual(rawStore.meu_hub_testes_idb_docs_degraded_v1, '1');
+    const second = createStorageSandbox(mockLs);
+    assert.strictEqual(second.evalIn('idbDocsTemporary'), true);
+    second.sandbox.setDocsStorageDegraded(false);
+    assert.strictEqual(rawStore.meu_hub_testes_idb_docs_degraded_v1, undefined);
+  });
+
+  test('S16. Estado degradado de holerites sobrevive à reinicialização do app', () => {
+    const rawStore = {};
+    const mockLs = {
+      getItem: key => (key in rawStore ? rawStore[key] : null),
+      setItem: (key, value) => { rawStore[key] = String(value); },
+      removeItem: key => { delete rawStore[key]; }
+    };
+    const first = createStorageSandbox(mockLs);
+    first.sandbox.setPayslipsStorageDegraded(true);
+    assert.strictEqual(rawStore.meu_hub_testes_idb_payslips_degraded_v1, '1');
+    const second = createStorageSandbox(mockLs);
+    assert.strictEqual(second.evalIn('idbPayslipsTemporary'), true);
+    second.sandbox.setPayslipsStorageDegraded(false);
+    assert.strictEqual(rawStore.meu_hub_testes_idb_payslips_degraded_v1, undefined);
+  });
+
   for (const t of tests) {
     try {
       await t.fn();
