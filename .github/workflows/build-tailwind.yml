@@ -13,10 +13,10 @@ jobs:
 
     steps:
       - name: Clonar repositório
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Configurar Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '20'
 
@@ -86,7 +86,7 @@ jobs:
           echo "- **SHA-256:** \`${SHA256}\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Disponibilizar artefato para download
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: meu-hub-tailwind-css
           path: tailwind.local.css
