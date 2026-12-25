@@ -92,6 +92,13 @@ sandbox.inputJson = JSON.stringify({ schemaVersion: '3.8', companies: [{ id: 'c1
 assert.strictEqual(vm.runInContext('validateLegacyJsonBackup(JSON.parse(inputJson)).ok', sandbox), true);
 sandbox.inputJson = JSON.stringify({ schemaVersion: '3.8', companies: [{ id: 'c1', name: 'Empresa' }], records: [], finance: { accounts: [], transactions: [], investments: [] }, payslipStatements: [{ id: 'ps1', companyId: 'c1', currency: 'JPY', referenceMonth: '2026-11', earnings: [{ description: 'Salário base', amount: 250000 }], deductions: [{ description: 'Seguro', amount: 15000 }], grossTotal: 250000, deductionsTotal: 15000, netTotal: 200000 }] });
 assert.strictEqual(vm.runInContext('validateLegacyJsonBackup(JSON.parse(inputJson)).code', sandbox), 'INVALID_PAYSLIP_STATEMENT');
+assert.strictEqual(vm.runInContext('isRealISODate("2024-02-29")', sandbox), true, 'Leap day in a leap year must be accepted.');
+assert.strictEqual(vm.runInContext('isRealISODate("2025-02-29")', sandbox), false, 'Leap day in a non-leap year must be rejected.');
+assert.strictEqual(vm.runInContext('isRealISODate("2026-02-31")', sandbox), false, 'Impossible calendar dates must be rejected.');
+assert.strictEqual(vm.runInContext('isRealISODate("2026-13-01")', sandbox), false, 'Invalid months must be rejected.');
+assert.strictEqual(vm.runInContext('isRealISODate("2026-04-30")', sandbox), true, 'Valid month-end date must be accepted.');
+sandbox.inputJson = JSON.stringify({ schemaVersion: '3.8', companies: [{ id: 'c1', name: 'Empresa' }], records: [], finance: { accounts: [], transactions: [], investments: [] }, payslipStatements: [{ id: 'ps2', companyId: 'c1', currency: 'JPY', referenceMonth: '2026-02', paymentDate: '2026-02-31', earnings: [{ description: 'Salário base', amount: 100 }], deductions: [], grossTotal: 100, deductionsTotal: 0, netTotal: 100 }] });
+assert.strictEqual(vm.runInContext('validateLegacyJsonBackup(JSON.parse(inputJson)).code', sandbox), 'INVALID_PAYSLIP_STATEMENT', 'Legacy JSON must reject impossible payment dates.');
 // Regression guards for remaining persisted/imported finance values rendered into HTML text or attributes.
 for (const snippet of [
   '${esc(inv.rate)}% a.a.',
