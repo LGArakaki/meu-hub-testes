@@ -1229,17 +1229,25 @@
         if (!firstBlob) return;
         const reader = new FileReader();
         reader.onload = async () => {
-          await savePayslipRecord({
-            id: `ps_${Date.now()}`,
-            companyId: compId,
-            name: `${docNameOf(docViewerRec)}.jpg`,
-            type: 'image/jpeg',
-            size: firstBlob.size,
-            dataUrl: reader.result,
-            createdAt: new Date().toISOString()
-          });
-          closeModal('modal-doc-link-ponto');
-          showToast('Holerite vinculado à empresa no Ponto!', 'success');
+          try {
+            const saveResult = await savePayslipRecord({
+              id: `ps_${Date.now()}`,
+              companyId: compId,
+              name: `${docNameOf(docViewerRec)}.jpg`,
+              type: 'image/jpeg',
+              size: firstBlob.size,
+              dataUrl: reader.result,
+              createdAt: new Date().toISOString()
+            });
+            if (!saveResult || saveResult.ok !== true || saveResult.temporary) {
+              showToast('O anexo ficou apenas temporariamente disponível e não foi confirmado no armazenamento permanente. Tente novamente antes de sair do app.', 'error');
+              return;
+            }
+            closeModal('modal-doc-link-ponto');
+            showToast('Holerite vinculado à empresa no Ponto!', 'success');
+          } catch (err) {
+            showToast('Não foi possível salvar permanentemente o holerite no Ponto.', 'error');
+          }
         };
         reader.readAsDataURL(firstBlob);
       });
@@ -1277,8 +1285,8 @@
         if (purgeBtn) {
           const id = purgeBtn.dataset.docPurge;
           openConfirm('Apagar permanentemente', 'Não será possível recuperar após apagar. Continuar?', async () => {
-            memoryDocsFallback = memoryDocsFallback.filter(x => x.id !== id);
             await docsTx('readwrite', s => s.delete(id));
+            memoryDocsFallback = memoryDocsFallback.filter(x => x.id !== id);
             loadAndRenderDocs();
             showToast('Documento apagado.');
           });
