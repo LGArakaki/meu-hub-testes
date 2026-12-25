@@ -287,7 +287,7 @@ function esc(v) {
 
 function validateStateStructure(obj) {
   if (!obj || typeof obj !== 'object') return false;
-  if (!Array.isArray(obj.companies) || !Array.isArray(obj.records)) return false;
+  if (!Array.isArray(obj.companies) || !Array.isArray(obj.records) || !Array.isArray(obj.payslipStatements)) return false;
   if (!obj.finance || typeof obj.finance !== 'object') return false;
   if (!Array.isArray(obj.finance.accounts) || !Array.isArray(obj.finance.transactions) || !Array.isArray(obj.finance.investments)) return false;
   return true;
