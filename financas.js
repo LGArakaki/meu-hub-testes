@@ -68,6 +68,7 @@
         if (tab === 'investimentos') renderFinInvestments();
         if (tab === 'metas') renderFinGoals();
         if (tab === 'calendario') renderFinCalendar();
+        if (tab === 'holerites') renderFinPayslips();
       }
 
       function renderFinanceHub() {
@@ -242,6 +243,7 @@
         if (activeFinTab === 'investimentos') renderFinInvestments();
         if (activeFinTab === 'metas') renderFinGoals();
         if (activeFinTab === 'calendario') renderFinCalendar();
+        if (activeFinTab === 'holerites') renderFinPayslips();
         lucide.createIcons();
       }
 
@@ -2914,3 +2916,305 @@
           });
         }
       });
+
+
+      // ==================== CENTRAL DE HOLERITES (CADASTRO MANUAL) ====================
+      let editingPayslipStatementId = null;
+      let editingPayslipSnapshot = null;
+
+      function createPayslipLineId() {
+        return 'psl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+      }
+
+      function getPayslipCompanySnapshot(company) {
+        return {
+          companyId: company.id,
+          companyNameSnapshot: String(company.name || ''),
+          employmentTypeSnapshot: company.employmentType === 'outsourced' ? 'outsourced' : 'direct',
+          staffingAgencySnapshot: company.employmentType === 'outsourced' ? String(company.staffingAgency || '') : ''
+        };
+      }
+
+      function updatePayslipCompanySnapshot() {
+        const select = document.getElementById('payslip-company');
+        const currencySelect = document.getElementById('payslip-currency');
+        const label = document.getElementById('payslip-company-snapshot');
+        if (!select || !label) return;
+        const company = (state.companies || []).find(item => item.id === select.value);
+        const snapshot = editingPayslipSnapshot && editingPayslipSnapshot.companyId === select.value
+          ? editingPayslipSnapshot
+          : (company ? getPayslipCompanySnapshot(company) : null);
+        if (!snapshot) {
+          label.textContent = 'Selecione uma empresa para registrar o holerite.';
+          return;
+        }
+        const employmentLabel = snapshot.employmentTypeSnapshot === 'outsourced'
+          ? 'Terceirizado' + (snapshot.staffingAgencySnapshot ? ' · ' + snapshot.staffingAgencySnapshot : '')
+          : 'Contratação direta';
+        label.textContent = (snapshot.companyNameSnapshot || 'Empresa') + ' · ' + employmentLabel;
+        if (currencySelect && (!editingPayslipStatementId || !editingPayslipSnapshot || editingPayslipSnapshot.companyId !== select.value)) {
+          currencySelect.value = normalizeCurrencyCode(company ? company.currency : 'JPY');
+        }
+      }
+
+      function addPayslipLine(kind, item = {}) {
+        const container = document.getElementById(kind === 'earning' ? 'payslip-earnings-list' : 'payslip-deductions-list');
+        if (!container) return;
+        const row = document.createElement('div');
+        row.className = 'grid grid-cols-[minmax(0,1fr)_112px_32px] gap-1.5 items-center';
+        row.dataset.payslipLine = kind;
+        row.dataset.lineId = item.id || createPayslipLineId();
+        const amount = Number(item.amount);
+        row.innerHTML = `
+          <input type="text" data-payslip-line-desc maxlength="120" value="${esc(item.description || '')}" placeholder="${kind === 'earning' ? 'Ex.: Salário base' : 'Ex.: Imposto / seguro'}" class="min-w-0 w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs" />
+          <input type="number" data-payslip-line-amount min="0" max="1000000000000" step="0.01" value="${Number.isFinite(amount) && amount > 0 ? amount : ''}" placeholder="0.00" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-2 text-xs text-right tabular-nums" />
+          <button type="button" data-remove-payslip-line title="Remover linha" aria-label="Remover linha" class="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+        `;
+        container.appendChild(row);
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+        updatePayslipPreview();
+      }
+
+      function collectPayslipLines(kind) {
+        const container = document.getElementById(kind === 'earning' ? 'payslip-earnings-list' : 'payslip-deductions-list');
+        const rows = [];
+        for (const row of Array.from(container ? container.querySelectorAll('[data-payslip-line]') : [])) {
+          const description = String(row.querySelector('[data-payslip-line-desc]')?.value || '').trim();
+          const rawAmount = String(row.querySelector('[data-payslip-line-amount]')?.value || '').trim();
+          if (!description && !rawAmount) continue;
+          if (!description) return { ok: false, error: 'Preencha a descrição de todas as linhas com valor.' };
+          if (!rawAmount) return { ok: false, error: 'Preencha o valor de todas as linhas.' };
+          const amount = Number(rawAmount);
+          if (!Number.isFinite(amount) || amount < 0 || amount > 1000000000000) {
+            return { ok: false, error: 'Há um valor inválido em uma das linhas.' };
+          }
+          rows.push({
+            id: row.dataset.lineId || createPayslipLineId(),
+            description,
+            amount: Math.round(amount * 100) / 100
+          });
+        }
+        return { ok: true, rows };
+      }
+
+      function updatePayslipPreview() {
+        const currency = normalizeCurrencyCode(document.getElementById('payslip-currency')?.value || 'JPY');
+        const earnings = collectPayslipLines('earning');
+        const deductions = collectPayslipLines('deduction');
+        const gross = earnings.ok ? earnings.rows.reduce((sum, item) => sum + item.amount, 0) : 0;
+        const deductionTotal = deductions.ok ? deductions.rows.reduce((sum, item) => sum + item.amount, 0) : 0;
+        const net = gross - deductionTotal;
+        const grossEl = document.getElementById('payslip-preview-gross');
+        const deductionsEl = document.getElementById('payslip-preview-deductions');
+        const netEl = document.getElementById('payslip-preview-net');
+        if (grossEl) grossEl.textContent = formatCurrency(gross, currency);
+        if (deductionsEl) deductionsEl.textContent = formatCurrency(deductionTotal, currency);
+        if (netEl) {
+          netEl.textContent = formatCurrency(net, currency);
+          netEl.classList.toggle('text-rose-600', net < 0);
+          netEl.classList.toggle('text-emerald-700', net >= 0);
+        }
+      }
+
+      function openPayslipStatementModal(record = null) {
+        const companies = Array.isArray(state.companies) ? state.companies : [];
+        if (!companies.length) {
+          showToast('Cadastre uma empresa no Meu Ponto antes de registrar um holerite.', 'info');
+          return;
+        }
+        editingPayslipStatementId = record ? record.id : null;
+        editingPayslipSnapshot = record ? {
+          companyId: record.companyId,
+          companyNameSnapshot: record.companyNameSnapshot || record.companyName || '',
+          employmentTypeSnapshot: record.employmentTypeSnapshot === 'outsourced' ? 'outsourced' : 'direct',
+          staffingAgencySnapshot: record.staffingAgencySnapshot || ''
+        } : null;
+
+        const select = document.getElementById('payslip-company');
+        const options = companies.map(company => `<option value="${esc(company.id)}">${esc(company.name || 'Empresa')}</option>`);
+        if (record && !companies.some(company => company.id === record.companyId)) {
+          options.unshift(`<option value="${esc(record.companyId)}">${esc(record.companyNameSnapshot || 'Empresa arquivada')}</option>`);
+        }
+        select.innerHTML = options.join('');
+        select.value = record ? record.companyId : companies[0].id;
+        document.getElementById('payslip-month').value = record && /^\d{4}-\d{2}$/.test(record.referenceMonth || '')
+          ? record.referenceMonth
+          : new Date().toISOString().slice(0, 7);
+        document.getElementById('payslip-payment-date').value = record && record.paymentDate ? record.paymentDate : '';
+        document.getElementById('payslip-currency').value = normalizeCurrencyCode(record ? record.currency : companies[0].currency);
+        document.getElementById('payslip-notes').value = record ? (record.notes || '') : '';
+        document.getElementById('payslip-modal-title').textContent = record ? 'Editar holerite' : 'Novo holerite';
+        document.getElementById('payslip-earnings-list').innerHTML = '';
+        document.getElementById('payslip-deductions-list').innerHTML = '';
+
+        const earnings = record && Array.isArray(record.earnings) ? record.earnings : [{ description: '', amount: '' }];
+        const deductions = record && Array.isArray(record.deductions) ? record.deductions : [{ description: '', amount: '' }];
+        earnings.forEach(item => addPayslipLine('earning', item));
+        deductions.forEach(item => addPayslipLine('deduction', item));
+        updatePayslipCompanySnapshot();
+        if (record) document.getElementById('payslip-currency').value = normalizeCurrencyCode(record.currency);
+        document.getElementById('modal-payslip-statement').classList.remove('hidden');
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+        updatePayslipPreview();
+      }
+
+      function renderFinPayslips() {
+        const list = document.getElementById('fin-payslips-list');
+        if (!list) return;
+        const items = Array.isArray(state.payslipStatements) ? [...state.payslipStatements] : [];
+        items.sort((a, b) => (b.referenceMonth || '').localeCompare(a.referenceMonth || '') || (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+        if (!items.length) {
+          list.innerHTML = `
+            <div class="bg-white border border-dashed border-slate-300 rounded-2xl p-6 text-center space-y-2">
+              <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto"><i data-lucide="file-text" class="w-5 h-5"></i></div>
+              <p class="text-sm font-semibold text-slate-700">Nenhum holerite cadastrado ainda.</p>
+              <p class="text-[11px] text-slate-500">Cadastre manualmente o demonstrativo para acompanhar proventos, descontos e líquido recebido.</p>
+            </div>`;
+          if (typeof lucide !== 'undefined') lucide.createIcons();
+          return;
+        }
+        list.innerHTML = items.map(item => {
+          const currency = normalizeCurrencyCode(item.currency || 'JPY');
+          const month = /^\d{4}-\d{2}$/.test(item.referenceMonth || '')
+            ? new Date(Number(item.referenceMonth.slice(0, 4)), Number(item.referenceMonth.slice(5, 7)) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+            : esc(item.referenceMonth || 'Sem referência');
+          const employment = item.employmentTypeSnapshot === 'outsourced'
+            ? 'Terceirizado' + (item.staffingAgencySnapshot ? ' · ' + esc(item.staffingAgencySnapshot) : '')
+            : 'Contratação direta';
+          return `
+            <article class="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <h4 class="font-bold text-slate-900 text-sm truncate">${esc(item.companyNameSnapshot || 'Empresa')}</h4>
+                  <p class="text-[11px] text-slate-500 capitalize">${month} · ${employment}</p>
+                  ${item.paymentDate ? `<p class="text-[10px] text-slate-400">Pagamento: ${esc(item.paymentDate)}</p>` : ''}
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" data-edit-payslip="${esc(item.id)}" title="Editar holerite" aria-label="Editar holerite" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                  <button type="button" data-delete-payslip="${esc(item.id)}" title="Excluir holerite" aria-label="Excluir holerite" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                </div>
+              </div>
+              <div class="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
+                <div><p class="text-[10px] text-slate-500">Bruto</p><strong class="block text-xs text-slate-800 tabular-nums">${formatCurrency(item.grossTotal, currency)}</strong></div>
+                <div><p class="text-[10px] text-slate-500">Descontos</p><strong class="block text-xs text-rose-600 tabular-nums">${formatCurrency(item.deductionsTotal, currency)}</strong></div>
+                <div><p class="text-[10px] text-slate-500">Líquido</p><strong class="block text-xs text-emerald-700 tabular-nums">${formatCurrency(item.netTotal, currency)}</strong></div>
+              </div>
+              ${item.notes ? `<p class="text-[11px] text-slate-500 border-t border-slate-100 pt-2">${esc(item.notes)}</p>` : ''}
+            </article>`;
+        }).join('');
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+
+      function savePayslipStatementFromForm(event) {
+        event.preventDefault();
+        const companyId = document.getElementById('payslip-company').value;
+        const company = (state.companies || []).find(item => item.id === companyId);
+        const month = document.getElementById('payslip-month').value;
+        const paymentDate = document.getElementById('payslip-payment-date').value || null;
+        const currency = normalizeCurrencyCode(document.getElementById('payslip-currency').value || 'JPY');
+        const earningsResult = collectPayslipLines('earning');
+        const deductionsResult = collectPayslipLines('deduction');
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+          showToast('Informe um mês de referência válido.', 'error');
+          return;
+        }
+        if (!company && !(editingPayslipSnapshot && editingPayslipSnapshot.companyId === companyId)) {
+          showToast('Selecione uma empresa válida.', 'error');
+          return;
+        }
+        if (!earningsResult.ok) { showToast(earningsResult.error, 'error'); return; }
+        if (!deductionsResult.ok) { showToast(deductionsResult.error, 'error'); return; }
+        if (!earningsResult.rows.length) {
+          showToast('Adicione ao menos um provento.', 'error');
+          return;
+        }
+        const earnings = earningsResult.rows;
+        const deductions = deductionsResult.rows;
+        const grossTotal = Math.round(earnings.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
+        const deductionsTotal = Math.round(deductions.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
+        const netTotal = Math.round((grossTotal - deductionsTotal) * 100) / 100;
+        const snapshot = editingPayslipSnapshot && editingPayslipSnapshot.companyId === companyId
+          ? editingPayslipSnapshot
+          : getPayslipCompanySnapshot(company);
+        const previous = (state.payslipStatements || []).find(item => item.id === editingPayslipStatementId);
+        const now = new Date().toISOString();
+        const record = {
+          id: editingPayslipStatementId || ('ps_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8)),
+          companyId,
+          companyNameSnapshot: snapshot.companyNameSnapshot,
+          employmentTypeSnapshot: snapshot.employmentTypeSnapshot,
+          staffingAgencySnapshot: snapshot.staffingAgencySnapshot,
+          currency,
+          referenceMonth: month,
+          paymentDate,
+          earnings,
+          deductions,
+          grossTotal,
+          deductionsTotal,
+          netTotal,
+          notes: String(document.getElementById('payslip-notes').value || '').trim(),
+          createdAt: previous ? previous.createdAt : now,
+          updatedAt: now
+        };
+        const ok = atomicStateUpdate((st) => {
+          if (!Array.isArray(st.payslipStatements)) st.payslipStatements = [];
+          const index = st.payslipStatements.findIndex(item => item.id === record.id);
+          if (index >= 0) st.payslipStatements[index] = record;
+          else st.payslipStatements.push(record);
+        });
+        if (!ok) return;
+        document.getElementById('modal-payslip-statement').classList.add('hidden');
+        editingPayslipStatementId = null;
+        editingPayslipSnapshot = null;
+        renderFinPayslips();
+        showToast(previous ? 'Holerite atualizado com sucesso!' : 'Holerite cadastrado com sucesso!', 'success');
+      }
+
+      const btnAddPayslipStatement = document.getElementById('btn-add-payslip-statement');
+      if (btnAddPayslipStatement) btnAddPayslipStatement.addEventListener('click', () => openPayslipStatementModal());
+      const btnAddPayslipEarning = document.getElementById('btn-add-payslip-earning');
+      if (btnAddPayslipEarning) btnAddPayslipEarning.addEventListener('click', () => addPayslipLine('earning'));
+      const btnAddPayslipDeduction = document.getElementById('btn-add-payslip-deduction');
+      if (btnAddPayslipDeduction) btnAddPayslipDeduction.addEventListener('click', () => addPayslipLine('deduction'));
+      const payslipForm = document.getElementById('form-payslip-statement');
+      if (payslipForm) payslipForm.addEventListener('submit', savePayslipStatementFromForm);
+      const payslipCompanySelect = document.getElementById('payslip-company');
+      if (payslipCompanySelect) payslipCompanySelect.addEventListener('change', () => {
+        if (editingPayslipSnapshot && editingPayslipSnapshot.companyId !== payslipCompanySelect.value) editingPayslipSnapshot = null;
+        updatePayslipCompanySnapshot();
+        updatePayslipPreview();
+      });
+      const payslipCurrencySelect = document.getElementById('payslip-currency');
+      if (payslipCurrencySelect) payslipCurrencySelect.addEventListener('change', updatePayslipPreview);
+      document.addEventListener('input', (event) => {
+        if (event.target.closest('[data-payslip-line]')) updatePayslipPreview();
+      });
+      document.addEventListener('click', (event) => {
+        const removeLine = event.target.closest('[data-remove-payslip-line]');
+        if (removeLine) {
+          const row = removeLine.closest('[data-payslip-line]');
+          if (row) row.remove();
+          updatePayslipPreview();
+          return;
+        }
+        const editButton = event.target.closest('[data-edit-payslip]');
+        if (editButton) {
+          const record = (state.payslipStatements || []).find(item => item.id === editButton.dataset.editPayslip);
+          if (record) openPayslipStatementModal(record);
+          return;
+        }
+        const deleteButton = event.target.closest('[data-delete-payslip]');
+        if (deleteButton) {
+          const id = deleteButton.dataset.deletePayslip;
+          openConfirm('Excluir holerite', 'Este registro será removido permanentemente. Deseja continuar?', () => {
+            const ok = atomicStateUpdate((st) => {
+              st.payslipStatements = (st.payslipStatements || []).filter(item => item.id !== id);
+            });
+            if (ok) {
+              renderFinPayslips();
+              showToast('Holerite excluído.', 'info');
+            }
+          });
+        }
+      });
+
