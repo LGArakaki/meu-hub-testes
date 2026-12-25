@@ -243,6 +243,10 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
   }
   const payloadTreeValidation = validateJsonBackupTree(info);
   if (!payloadTreeValidation.ok) throw new Error(payloadTreeValidation.reason);
+  if (info.state.payslipStatements !== undefined && info.state.payslipStatements !== null) {
+    const payslipCheck = validatePayslipStatementRecords(info.state.payslipStatements, 'state.payslipStatements');
+    if (!payslipCheck.ok) throw new Error(payslipCheck.reason);
+  }
   const companiesValidation = validateBackupObjectArray(info.state.companies, 'state.companies', 10000);
   if (!companiesValidation.ok) throw new Error(companiesValidation.reason);
   if (info.docs !== undefined && info.docs !== null) {
@@ -497,6 +501,51 @@ function validateBackupObjectArray(value, fieldName, maxItems = 100000) {
   return { ok: true };
 }
 
+function validatePayslipStatementRecords(value, fieldName = 'payslipStatements') {
+  const listCheck = validateBackupObjectArray(value, fieldName);
+  if (!listCheck.ok) return listCheck;
+  for (let i = 0; i < value.length; i++) {
+    const statement = value[i];
+    const prefix = fieldName + '[' + i + ']';
+    if (typeof statement.companyId !== 'string' || !statement.companyId.trim()) {
+      return { ok: false, reason: 'Empresa inválida em "' + prefix + '".' };
+    }
+    if (typeof statement.referenceMonth !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(statement.referenceMonth)) {
+      return { ok: false, reason: 'Mês de referência inválido em "' + prefix + '".' };
+    }
+    if (typeof statement.currency !== 'string' || !statement.currency.trim()) {
+      return { ok: false, reason: 'Moeda inválida em "' + prefix + '".' };
+    }
+    if (!Array.isArray(statement.earnings) || !Array.isArray(statement.deductions) || statement.earnings.length === 0) {
+      return { ok: false, reason: 'Proventos ou descontos inválidos em "' + prefix + '".' };
+    }
+    for (const kind of ['earnings', 'deductions']) {
+      if (statement[kind].length > 100) return { ok: false, reason: 'Muitas linhas em "' + prefix + '.' + kind + '".' };
+      for (let j = 0; j < statement[kind].length; j++) {
+        const line = statement[kind][j];
+        if (!line || typeof line !== 'object' || Array.isArray(line) || typeof line.description !== 'string' || !line.description.trim() || line.description.length > 120 || typeof line.amount !== 'number' || !Number.isFinite(line.amount) || line.amount < 0) {
+          return { ok: false, reason: 'Linha inválida em "' + prefix + '.' + kind + '[' + j + ']".' };
+        }
+      }
+    }
+    const gross = statement.earnings.reduce((sum, line) => sum + line.amount, 0);
+    const deductions = statement.deductions.reduce((sum, line) => sum + line.amount, 0);
+    if (!Number.isFinite(statement.grossTotal) || !Number.isFinite(statement.deductionsTotal) || !Number.isFinite(statement.netTotal)
+      || Math.abs(gross - statement.grossTotal) > 0.01
+      || Math.abs(deductions - statement.deductionsTotal) > 0.01
+      || Math.abs((gross - deductions) - statement.netTotal) > 0.01) {
+      return { ok: false, reason: 'Totais divergentes em "' + prefix + '".' };
+    }
+    if (statement.paymentDate !== null && statement.paymentDate !== undefined && statement.paymentDate !== '' && (typeof statement.paymentDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(statement.paymentDate))) {
+      return { ok: false, reason: 'Data de pagamento inválida em "' + prefix + '".' };
+    }
+    if (statement.notes !== undefined && (typeof statement.notes !== 'string' || statement.notes.length > 2000)) {
+      return { ok: false, reason: 'Observações inválidas em "' + prefix + '".' };
+    }
+  }
+  return { ok: true };
+}
+
 function parseSchemaVersionParts(ver) {
   if (typeof ver !== 'string') return null;
   const trimmed = ver.trim();
@@ -564,6 +613,11 @@ function validateLegacyJsonBackup(parsed) {
     const check = validateBackupObjectArray(parsed[key], key);
     if (!check.ok) return { ok: false, code: 'INVALID_ARRAY_ITEM', reason: check.reason };
   }
+  if (parsed.payslipStatements !== undefined && parsed.payslipStatements !== null) {
+    const payslipCheck = validatePayslipStatementRecords(parsed.payslipStatements);
+    if (!payslipCheck.ok) return { ok: false, code: 'INVALID_PAYSLIP_STATEMENT', reason: payslipCheck.reason };
+  }
+
   for (const key of optionalArrays) {
     if (parsed[key] !== undefined && parsed[key] !== null && !Array.isArray(parsed[key])) {
       return { ok: false, code: 'INVALID_ARRAY_FIELD', reason: `O campo "${key}" deve ser uma lista.` };
