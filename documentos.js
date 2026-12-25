@@ -1317,13 +1317,15 @@
           const idx = Number(delPgBtn.dataset.delScanPage);
           const L = scanDocsSession[scanMode];
           const removed = L[idx];
+          const fallbackBefore = memoryDocsFallback.slice();
           if (scanMode === 'card') L[idx] = undefined; else L.splice(idx, 1);
           try {
             await persistScanSession();
           } catch (error) {
-            // A remoção não foi confirmada: restaura a página e mantém sua URL utilizável.
+            // A remoção não foi confirmada: restaura a sessão e o fallback anterior.
             if (scanMode === 'card') L[idx] = removed;
             else L.splice(idx, 0, removed);
+            memoryDocsFallback = fallbackBefore;
             showToast('Não foi possível salvar a remoção da página. Ela foi mantida na sessão; tente novamente antes de sair do app.', 'error');
             return;
           }
