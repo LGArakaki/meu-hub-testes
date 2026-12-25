@@ -42,13 +42,13 @@ A CSP agora restringe scripts inline e permite somente scripts locais e o CDN ne
 **Correção planejada:** validar OCR, câmera, imagens externas, exportação e funcionamento offline com a política ativa. Avaliar cabeçalhos de segurança quando a hospedagem permitir configuração de headers.
 
 ### SEC-04 — Auditoria completa dos sinks HTML
-**Gravidade:** alta; revisão estática contextual concluída nesta rodada, com validação final ainda aberta.
+**Gravidade:** alta; etapa estática e automatizada concluída nesta branch; validação manual pré-publicação recomendada.
 
 A revisão atual classificou as ocorrências candidatas de `innerHTML` nos cinco módulos que as contêm (dashboard, documentos, finanças, Ponto e backup), além de revisar usos relacionados de URLs, atributos DOM e carregamento de scripts. A contagem inicial de 97 linhas é uma lista de inspeção, não uma contagem de vulnerabilidades.
 
 Foram reforçados os pontos identificados em que valores persistidos/importados chegavam a templates HTML sem escape explícito: campos de investimento, datas e dias de cartões/faturas, valores da conciliação, parâmetros da reserva e texto de validade de documentos. Os fluxos de miniaturas e páginas de digitalização usam URLs Blob criadas localmente; fotos e PDFs do Ponto passam por validadores de tipo/assinatura; links de compartilhamento usam destinos fixos e parâmetros codificados.
 
-A revisão estática não confirmou um caminho explorável de XSS nesta rodada. Isso não equivale a provar ausência de vulnerabilidades. O inventário `docs/SECURITY_SINK_INVENTORY.md` registra a classificação por módulo. Foram adicionadas asserções de regressão em `test_security_rendering.js`; ainda são necessários testes de navegador com payloads adversariais nos fluxos relevantes, importação/restauração e validação manual em Android e desktop. SEC-04 só será fechado após essas verificações e CI/CodeQL aprovados para o commit final.
+A revisão estática não confirmou um caminho explorável de XSS nesta rodada. Isso não equivale a provar ausência de vulnerabilidades. O inventário `docs/SECURITY_SINK_INVENTORY.md` registra a classificação por módulo. As asserções em `test_security_rendering.js` e os testes E2E 47/48 passaram; eles exercitam payloads adversariais através da restauração JSON, leitura de documentos persistidos no IndexedDB e renderização nos módulos de Finanças, Documentos, Dashboard e Ponto. CI e CodeQL passaram para o commit `f8b6dab835fdff73cff98c1abaad391a3ac8fc6d`. A validação manual em Android e desktop continua recomendada antes da publicação; não há garantia de ausência absoluta de XSS.
 ### SEC-05 — Validação de backups e importações
 **Gravidade:** alta; correção parcial aplicada.
 
