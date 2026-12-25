@@ -561,7 +561,13 @@
           if (again) openScanCamera(scanMode === 'card' ? 1 : L.length);
           else showToast('Documento digitalizado!', 'success');
         } catch (e) {
-          showToast('Ajuste os cantos e tente novamente.', 'error');
+          const storageFailure = e && /gravação permanente|IndexedDB|armazenamento/i.test(String(e.message || e));
+          showToast(
+            storageFailure
+              ? 'O documento não foi confirmado no armazenamento permanente. Ele foi mantido apenas nesta sessão quando possível; não feche o app antes de recuperar seus dados.'
+              : 'Não foi possível processar a digitalização. Ajuste os cantos e tente novamente.',
+            'error'
+          );
         }
         scanBusy = false;
       }
