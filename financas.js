@@ -2640,43 +2640,53 @@
       function parseStatementText(text, fileName = '') {
         const lower = fileName.toLowerCase();
         const rows = [];
+        let invalidDateCount = 0;
         if (lower.endsWith('.ofx') || text.includes('<STMTTRN>')) {
           const blocks = text.split(/<STMTTRN>/i).slice(1);
           blocks.forEach((b, idx) => {
             const getTag = (t) => {
-              const m = new RegExp(`<${t}>([^<\r\n]+)`, 'i').exec(b);
+              const m = new RegExp('<' + t + '>([^<\\r\\n]+)', 'i').exec(b);
               return m ? m[1].trim() : '';
             };
-            const rawDt = getTag('DTPOSTED').replace(/\D/g, '').slice(0, 8);
-            const date = rawDt.length === 8 ? `${rawDt.slice(0, 4)}-${rawDt.slice(4, 6)}-${rawDt.slice(6, 8)}` : toLocalDateStr();
+            const rawDt = getTag('DTPOSTED').replace(/\\D/g, '').slice(0, 8);
+            const date = rawDt.length === 8 ? rawDt.slice(0, 4) + '-' + rawDt.slice(4, 6) + '-' + rawDt.slice(6, 8) : '';
             const rawAmt = Number(getTag('TRNAMT').replace(',', '.')) || 0;
-            const desc = getTag('MEMO') || getTag('NAME') || `Lançamento OFX ${idx + 1}`;
-            if (rawAmt !== 0) rows.push({ id: `rec_${idx}`, date, desc, amount: Math.abs(rawAmt), type: rawAmt >= 0 ? 'income' : 'expense' });
+            if (rawAmt === 0) return;
+            if (typeof isRealISODate !== 'function' || !isRealISODate(date)) {
+              invalidDateCount++;
+              return;
+            }
+            const desc = getTag('MEMO') || getTag('NAME') || ('Lançamento OFX ' + (idx + 1));
+            rows.push({ id: 'rec_' + idx, date, desc, amount: Math.abs(rawAmt), type: rawAmt >= 0 ? 'income' : 'expense' });
           });
+          rows.invalidDateCount = invalidDateCount;
           return rows;
         }
         // CSV (, or ;)
-        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const lines = text.split(/\\r?\\n/).map(l => l.trim()).filter(Boolean);
         lines.forEach((line, idx) => {
           const sep = line.includes(';') ? ';' : ',';
           const cols = line.split(sep).map(c => c.replace(/^"|"$/g, '').trim());
           if (cols.length < 3) return;
           if (idx === 0 && /data|date/i.test(cols[0])) return;
           let dateStr = cols[0];
-          if (/^\d{2}\/\d{2}\/\d{4}$/.test(dateStr)) {
-            const [d, m, y] = dateStr.split('/');
-            dateStr = `${y}-${m}-${d}`;
+          if (/^\\d{2}\\/\\d{2}\\/\\d{4}$/.test(dateStr)) {
+            const parts = dateStr.split('/');
+            dateStr = parts[2] + '-' + parts[1] + '-' + parts[0];
           }
-          const desc = cols[1] || `Item ${idx + 1}`;
-          const numStr = cols[2].replace(/[^\d,.-]/g, '').replace(',', '.');
+          const desc = cols[1] || ('Item ' + (idx + 1));
+          const numStr = cols[2].replace(/[^\\d,.-]/g, '').replace(',', '.');
           const rawAmt = Number(numStr);
-          if (!isNaN(rawAmt) && rawAmt !== 0 && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-            rows.push({ id: `rec_${idx}`, date: dateStr, desc, amount: Math.abs(rawAmt), type: rawAmt >= 0 ? 'income' : 'expense', category: cols[3] || '' });
+          if (isNaN(rawAmt) || rawAmt === 0) return;
+          if (typeof isRealISODate !== 'function' || !isRealISODate(dateStr)) {
+            invalidDateCount++;
+            return;
           }
+          rows.push({ id: 'rec_' + idx, date: dateStr, desc, amount: Math.abs(rawAmt), type: rawAmt >= 0 ? 'income' : 'expense', category: cols[3] || '' });
         });
+        rows.invalidDateCount = invalidDateCount;
         return rows;
       }
-
       function reconcileStatementEntries(entries, existingTxs, accountId = '') {
         const txs = (existingTxs || []).filter(t => !accountId || t.accountId === accountId);
         return entries.map((en) => {
