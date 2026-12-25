@@ -80,7 +80,7 @@
         const cats = ['Todos', '★ Favoritos', '⚠ Vencidos', 'Vence em 7d', 'Vence em 15d', 'Vence em 30d', 'Sem validade', ...DOC_BASE_CATS, 'Lixeira'];
         if (!cats.includes(docActiveCat)) docActiveCat = 'Todos';
         document.getElementById('doc-category-chips').innerHTML = cats.map(c => `
-          <button type="button" data-doc-cat="${c}" class="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition ${c === docActiveCat ? 'bg-indigo-600 text-white accent-bg' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'}">${c}</button>
+          <button type="button" data-doc-cat="${esc(c)}" class="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition ${c === docActiveCat ? 'bg-indigo-600 text-white accent-bg' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'}">${c}</button>
         `).join('');
 
         // Validity alerts (configurable threshold)
@@ -93,7 +93,7 @@
         if (expiring.length > 0) {
           vencBanner.classList.remove('hidden');
           document.getElementById('doc-venc-list').innerHTML = expiring.map(r => `
-            <button type="button" data-open-doc="${r.id}" class="block w-full text-left font-semibold text-rose-700 hover:underline">${esc(docNameOf(r))}: ${r.expired ? 'Documento vencido' : docValText(r.val)}</button>
+            <button type="button" data-open-doc="${esc(r.id)}" class="block w-full text-left font-semibold text-rose-700 hover:underline">${esc(docNameOf(r))}: ${esc(r.expired ? 'Documento vencido' : docValText(r.val))}</button>
           `).join('');
         } else {
           vencBanner.classList.add('hidden');
@@ -165,26 +165,26 @@
 
           const isSel = docSelectMode && docSelectedIds.has(r.id);
           return `<div class="bg-white rounded-2xl border p-2.5 flex flex-col gap-2 shadow-xs hover:shadow-md transition relative ${isSel ? 'border-violet-500 ring-2 ring-violet-500 bg-violet-50/30' : 'border-slate-200'}">
-            <button type="button" data-open-doc="${r.id}" class="w-full text-left space-y-2">
+            <button type="button" data-open-doc="${esc(r.id)}" class="w-full text-left space-y-2">
               <div class="aspect-[4/3] w-full rounded-xl bg-slate-100 overflow-hidden border border-slate-200 flex items-center justify-center">
                 ${thumbUrl ? `<img src="${thumbUrl}" alt="${esc(docNameOf(r))}" class="w-full h-full object-cover" />` : '<i data-lucide="file-text" class="w-6 h-6 text-slate-400"></i>'}
               </div>
               <div>
                 <p class="font-bold text-slate-900 text-xs truncate">${esc(docNameOf(r))}</p>
-                <p class="text-[10px] text-slate-500">${r.cat || 'Outros'} · ${pageCount} pág.</p>
+                <p class="text-[10px] text-slate-500">${esc(r.cat || 'Outros')} · ${pageCount} pág.</p>
                 ${valWarn ? `<p class="text-[10px] font-bold text-rose-600 mt-0.5">${valWarnTxt}</p>` : (r.indet ? '<p class="text-[10px] font-semibold text-emerald-600 mt-0.5">Validade indeterminada</p>' : '')}
               </div>
             </button>
             ${isTrash
               ? `<div class="grid grid-cols-2 gap-1 pt-1 border-t border-slate-100">
-                  <button type="button" data-doc-restore="${r.id}" class="py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-[10px] font-bold">Restaurar</button>
-                  <button type="button" data-doc-purge="${r.id}" class="py-1.5 rounded-lg bg-rose-50 text-rose-600 text-[10px] font-bold">Apagar</button>
+                  <button type="button" data-doc-restore="${esc(r.id)}" class="py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-[10px] font-bold">Restaurar</button>
+                  <button type="button" data-doc-purge="${esc(r.id)}" class="py-1.5 rounded-lg bg-rose-50 text-rose-600 text-[10px] font-bold">Apagar</button>
                 </div>`
               : (docSelectMode
                   ? `<span class="absolute top-3.5 right-3.5 w-6 h-6 rounded-full flex items-center justify-center shadow border ${isSel ? 'bg-violet-600 border-violet-600 text-white' : 'bg-white/95 border-slate-300 text-transparent'}" aria-hidden="true">
                       <i data-lucide="check" class="w-3.5 h-3.5"></i>
                     </span>`
-                  : `<button type="button" data-doc-fav="${r.id}" class="absolute top-3.5 right-3.5 p-1.5 rounded-full bg-white/90 shadow ${r.fav ? 'text-amber-500' : 'text-slate-400'}" title="Favoritar">
+                  : `<button type="button" data-doc-fav="${esc(r.id)}" class="absolute top-3.5 right-3.5 p-1.5 rounded-full bg-white/90 shadow ${r.fav ? 'text-amber-500' : 'text-slate-400'}" title="Favoritar">
                       <i data-lucide="star" class="w-3.5 h-3.5"></i>
                     </button>`)}
           </div>`;
@@ -1218,7 +1218,7 @@
       // Link Document -> Ponto Company Payslips
       document.getElementById('btn-doc-v-link-ponto').addEventListener('click', () => {
         if (!docViewerRec || state.companies.length === 0) { showToast('Cadastre uma empresa no Ponto primeiro.', 'error'); return; }
-        document.getElementById('doc-link-company-sel').innerHTML = state.companies.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        document.getElementById('doc-link-company-sel').innerHTML = state.companies.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
         document.getElementById('modal-doc-link-ponto').classList.remove('hidden');
       });
       document.getElementById('form-doc-link-ponto').addEventListener('submit', async (e) => {
