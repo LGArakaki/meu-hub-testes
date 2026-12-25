@@ -38,6 +38,9 @@ jobs:
       - name: Run storage and history tests
         run: node test_storage_history.js
 
+      - name: Run finance import date tests
+        run: node test_finance_import.js
+
       - name: Run backup and Service Worker tests
         run: node test_backup_sw_concurrency.js
 
