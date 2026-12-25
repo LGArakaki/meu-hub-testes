@@ -14,6 +14,23 @@ const DOCS_DB_NAME = 'meu_hub_testes_docs_db_v1';
 const DOCS_STORE = 'docs';
 const IDB_META_STORE = '__meta';
 const IDB_SCHEMA_VERSION = 2;
+const IDB_DOCS_DEGRADED_KEY = 'meu_hub_testes_idb_docs_degraded_v1';
+const IDB_PAYSLIPS_DEGRADED_KEY = 'meu_hub_testes_idb_payslips_degraded_v1';
+
+function readIndexedDBDegradedFlag(key) {
+  try { return localStorage.getItem(key) === '1'; } catch (e) { return false; }
+}
+
+function setIndexedDBDegradedFlag(key, value) {
+  try {
+    if (value) localStorage.setItem(key, '1');
+    else localStorage.removeItem(key);
+    return true;
+  } catch (e) {
+    console.warn('[Meu Hub] Não foi possível persistir o alerta de armazenamento degradado:', e);
+    return false;
+  }
+}
 
 function migrateLegacyLocalStorageKeys() {
   try {
@@ -40,8 +57,18 @@ function migrateLegacyLocalStorageKeys() {
 
 let memoryPayslipsFallback = [];
 let memoryDocsFallback = [];
-let idbPayslipsTemporary = false;
-let idbDocsTemporary = false;
+let idbPayslipsTemporary = readIndexedDBDegradedFlag(IDB_PAYSLIPS_DEGRADED_KEY);
+let idbDocsTemporary = readIndexedDBDegradedFlag(IDB_DOCS_DEGRADED_KEY);
+
+function setPayslipsStorageDegraded(value) {
+  idbPayslipsTemporary = Boolean(value);
+  setIndexedDBDegradedFlag(IDB_PAYSLIPS_DEGRADED_KEY, idbPayslipsTemporary);
+}
+
+function setDocsStorageDegraded(value) {
+  idbDocsTemporary = Boolean(value);
+  setIndexedDBDegradedFlag(IDB_DOCS_DEGRADED_KEY, idbDocsTemporary);
+}
 
 let storageRecoveryState = {
   corrupted: false,
@@ -653,10 +680,10 @@ async function savePayslipRecord(item) {
     });
     // A gravação atual não comprova que outros registros temporários anteriores foram recuperados.
     memoryPayslipsFallback = memoryPayslipsFallback.filter(x => x.id !== item.id);
-    idbPayslipsTemporary = wasDegraded;
+    setPayslipsStorageDegraded(wasDegraded);
     return { ok: true, temporary: false };
   } catch (e) {
-    idbPayslipsTemporary = true;
+    setPayslipsStorageDegraded(true);
     memoryPayslipsFallback = [...memoryPayslipsFallback.filter(x => x.id !== item.id), item];
     warnTemporaryStorage('holerites/fotos');
     return { ok: true, temporary: true, error: e && e.message };
@@ -793,7 +820,7 @@ async function replaceAllPayslipsTransactional(items) {
     idbPayslipsTemporary = true;
     throw new Error('Confirmação integral de holerites falhou: conteúdo persistido diverge do conteúdo solicitado.');
   }
-  idbPayslipsTemporary = false;
+  setPayslipsStorageDegraded(false);
   return verify.length;
 }
 
@@ -851,14 +878,14 @@ async function replaceAllDocsTransactional(docs) {
   try {
     verify = await listAllDocRecordsStrict();
   } catch (e) {
-    idbDocsTemporary = true;
+    setDocsStorageDegraded(true);
     throw new Error(`Não foi possível confirmar documentos persistidos no IndexedDB: ${e && e.message ? e.message : 'falha de leitura'}`);
   }
   if (!await persistedRecordSetsEqual(docs, verify)) {
     idbDocsTemporary = true;
     throw new Error('Confirmação integral de documentos falhou: conteúdo persistido diverge do conteúdo solicitado.');
   }
-  idbDocsTemporary = false;
+  setDocsStorageDegraded(false);
   return verify.length;
 }
 
