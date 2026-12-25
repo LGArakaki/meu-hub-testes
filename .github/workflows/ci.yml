@@ -28,7 +28,7 @@ jobs:
       - name: Validate JavaScript syntax
         run: |
           set -eu
-          for file in app.js backup.js calculations.js dashboard.js documentos.js financas.js ponto.js storage.js; do
+          for file in app.js backup.js calculations.js dashboard.js documentos.js financas.js ponto.js storage.js relationship_validation.js; do
             node --check "$file"
           done
 
@@ -37,6 +37,9 @@ jobs:
 
       - name: Run storage and history tests
         run: node test_storage_history.js
+
+      - name: Run relationship validation tests
+        run: node test_relationship_validation.js
 
       - name: Run finance import date tests
         run: node test_finance_import.js
