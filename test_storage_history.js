@@ -427,7 +427,7 @@ async function run() {
       transaction() {
         const tx = {};
         const store = {
-          getAll: () => ({ result: persisted.slice() }),
+          getAll: () => Object.create({ get result() { return persisted.slice(); } }),
           put: record => { if (!failWrite) persisted.push(record); return {}; },
           delete: key => { persisted = persisted.filter(x => x.id !== key); return {}; },
           clear: () => { persisted = []; return {}; }
