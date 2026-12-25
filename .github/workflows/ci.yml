@@ -44,6 +44,9 @@ jobs:
       - name: Run finance import date tests
         run: node test_finance_import.js
 
+      - name: Run backup restore fault-injection tests
+        run: node test_backup_restore_faults.js
+
       - name: Run backup and Service Worker tests
         run: node test_backup_sw_concurrency.js
 
