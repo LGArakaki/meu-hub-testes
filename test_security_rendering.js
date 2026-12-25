@@ -75,4 +75,18 @@ assert.strictEqual(migrationMap.get('meu_ponto_empresas_v1'), legacyRaw, 'Legacy
 assert.strictEqual(migrationMap.get('meu_ponto_pin'), JSON.stringify({ salt: [1, 2], hash: 'legacy-pin-hash' }));
 assert.strictEqual(migrationMap.get('meu_ponto_sig'), 'legacy-signature-payload');
 assert.strictEqual(migrationMap.get('meu_hub_testes_legacy_storage_migrated_v1'), '1');
+// Legacy JSON backup validation rejects prototype-pollution keys and malformed list entries.
+const backupCode = fs.readFileSync(path.join(__dirname, 'backup.js'), 'utf8');
+sandbox.TextEncoder = TextEncoder;
+sandbox.TextDecoder = TextDecoder;
+vm.runInContext(backupCode, sandbox);
+const validLegacyBackup = { schemaVersion: '3.8', companies: [{ id: 'c1', name: 'Empresa' }], records: [], finance: { accounts: [], transactions: [], investments: [] } };
+assert.strictEqual(vm.runInContext('validateLegacyJsonBackup(validLegacyBackup).ok', vm.createContext({ ...sandbox, validLegacyBackup })), true);
+const unsafeBackup = JSON.parse('{"schemaVersion":"3.8","companies":[{"id":"c1","name":"Empresa"}],"records":[],"finance":{"accounts":[{"id":"a1","__proto__":{"polluted":true}}],"transactions":[],"investments":[]}}');
+const unsafeResult = vm.runInContext('validateLegacyJsonBackup(input).code', vm.createContext({ ...sandbox, input: unsafeBackup }));
+assert.strictEqual(unsafeResult, 'UNSAFE_JSON_TREE');
+const malformedResult = vm.runInContext('validateLegacyJsonBackup(input).code', vm.createContext({ ...sandbox, input: { ...validLegacyBackup, records: [null] } }));
+assert.strictEqual(malformedResult, 'INVALID_ARRAY_ITEM');
+assert.strictEqual(Object.prototype.polluted, undefined);
+assert.ok(backupCode.includes('25 * 1024 * 1024'), 'Legacy JSON import must enforce a size limit.');
 console.log('PASS: HTML escaping helper and dynamic-attribute regression guards.');
