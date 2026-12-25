@@ -519,8 +519,8 @@
               return `<div class="bg-white border border-slate-200 ${inv.archived ? 'opacity-65' : ''} rounded-2xl p-3.5 flex items-center justify-between gap-2">
                 <div class="min-w-0">
                   <p class="font-bold text-slate-900 text-sm truncate">${esc(inv.name)}${inv.archived ? ' <span class="text-[10px] font-semibold text-slate-400">(Arquivado)</span>' : ''}</p>
-                  <p class="text-[11px] text-slate-500">${esc(inv.type)} · ${inv.rate}% a.a. · Rentab.: <strong class="${inv.profitabilityPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${inv.profitabilityPct.toFixed(1)}%</strong></p>
-                  <p class="text-[10px] text-slate-400">Aporte: ${formatCurrency(inv.investedCapital, cur)} · Rend.: ${formatCurrency(inv.yieldsReceived, cur)}${inv.lastValuationDate ? ` · Aval.: ${inv.lastValuationDate}` : ''}</p>
+                  <p class="text-[11px] text-slate-500">${esc(inv.type)} · ${esc(inv.rate)}% a.a. · Rentab.: <strong class="${inv.profitabilityPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${esc(Number(inv.profitabilityPct).toFixed(1))}%</strong></p>
+                  <p class="text-[10px] text-slate-400">Aporte: ${formatCurrency(inv.investedCapital, cur)} · Rend.: ${formatCurrency(inv.yieldsReceived, cur)}${inv.lastValuationDate ? ` · Aval.: ${esc(inv.lastValuationDate)}` : ''}</p>
                   <div class="flex items-center gap-3 mt-1">
                     ${inv.archived ? '' : `<button type="button" data-add-inv-deposit="${esc(inv.id)}" class="text-[11px] font-semibold text-indigo-600 hover:underline">+ Novo aporte</button>`}
                     <button type="button" data-open-inv-val="${esc(inv.id)}" class="text-[11px] font-semibold text-emerald-600 hover:underline">Atualizar valor</button>
@@ -580,7 +580,7 @@
               <div class="bg-rose-50/60 border border-rose-200 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
                 <div>
                   <p class="font-bold text-slate-900">${esc(d.name)} · ${esc(normalizeCurrencyCode(d.currency || baseCurr))}</p>
-                  <p class="text-[10px] text-slate-500">${d.installmentAmount ? `Parcela: ${formatCurrency(d.installmentAmount, d.currency || baseCurr)}` : ''}${d.dueDay ? ` · Venc. dia ${d.dueDay}` : ''}</p>
+                  <p class="text-[10px] text-slate-500">${d.installmentAmount ? `Parcela: ${formatCurrency(d.installmentAmount, d.currency || baseCurr)}` : ''}${d.dueDay ? ` · Venc. dia ${esc(d.dueDay)}` : ''}</p>
                 </div>
                 <div class="flex items-center gap-2">
                   <span class="font-bold text-rose-700 tabular-nums money-val">${formatCurrency(d.remainingAmount, d.currency || baseCurr)}</span>
@@ -2315,7 +2315,7 @@
             <div class="flex items-center justify-between gap-2">
               <div>
                 <p class="font-bold text-slate-900">${esc(card.name)} · ${esc(currency)}</p>
-                <p class="text-[10px] text-slate-500">Fecha dia ${card.closingDay} · Vence dia ${card.dueDay}</p>
+                <p class="text-[10px] text-slate-500">Fecha dia ${esc(card.closingDay)} · Vence dia ${esc(card.dueDay)}</p>
               </div>
               <button type="button" data-del-card="${esc(card.id)}" class="p-1 text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
             </div>
@@ -2326,7 +2326,7 @@
             </div>
             ${unpaidInvs.length ? `<div class="space-y-1 pt-1 border-t border-slate-100">${unpaidInvs.map(inv => `
               <div class="flex items-center justify-between text-[11px]">
-                <span>Fatura ${inv.ym} (${({ open: 'Aberta', closed: 'Fechada', partial: 'Parcial', overdue: 'Atrasada', paid: 'Paga' })[inv.status] || 'Aberta'} · venc. ${inv.dueDate})</span>
+                <span>Fatura ${esc(inv.ym)} (${({ open: 'Aberta', closed: 'Fechada', partial: 'Parcial', overdue: 'Atrasada', paid: 'Paga' })[inv.status] || 'Aberta'} · venc. ${esc(inv.dueDate)})</span>
                 <div class="flex items-center gap-2">
                   <strong class="money-val">${formatCurrency(inv.remaining, currency)}</strong>
                   <button type="button" data-pay-card-inv="${esc(card.id)}:${esc(inv.ym)}" class="px-2 py-1 rounded-lg bg-indigo-600 text-white font-bold text-[10px]">Pagar</button>
@@ -2545,10 +2545,10 @@
           ? formatCurrency(er.reservedFx.total, baseCurr)
           : formatMultiCurrency(er.reservedByCurr, baseCurr);
         document.getElementById('er-stats-box').innerHTML = `
-          <div>Meta (${er.targetMonths}m): <strong class="money-val">${formatCurrency(er.targetAmount, baseCurr)}</strong></div>
+          <div>Meta (${esc(er.targetMonths)}m): <strong class="money-val">${formatCurrency(er.targetAmount, baseCurr)}</strong></div>
           <div>Reservado: <strong class="text-emerald-700 money-val">${resTxt}</strong></div>
           <div>Falta: <strong class="text-rose-600 money-val">${formatCurrency(er.missing, baseCurr)}</strong></div>
-          <div>Previsão: <strong>${er.estimatedMonthsToGoal === 0 ? 'Meta atingida!' : (er.estimatedMonthsToGoal ? `${er.estimatedMonthsToGoal} mês(es)` : 'Defina aporte')}</strong></div>
+          <div>Previsão: <strong>${er.estimatedMonthsToGoal === 0 ? 'Meta atingida!' : (er.estimatedMonthsToGoal ? `${esc(er.estimatedMonthsToGoal)} mês(es)` : 'Defina aporte')}</strong></div>
         `;
         const entries = (fin.emergencyReserve && fin.emergencyReserve.entries) || [];
         document.getElementById('er-entries-list').innerHTML = entries.map(en => `
@@ -2743,7 +2743,7 @@
                   </label>
                   <div class="flex items-center gap-1.5 shrink-0">
                     ${r.status === 'missing' ? `<select data-rec-cat="${idx}" class="border border-slate-200 rounded-lg px-1.5 py-1 text-[10px] bg-white">${(r.type === 'income' ? cats.income : cats.expense).map(c => `<option value="${esc(c)}" ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}
-                    <span class="font-bold tabular-nums ${r.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${r.type === 'income' ? '+' : '-'}${r.amount}</span>
+                    <span class="font-bold tabular-nums ${r.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${r.type === 'income' ? '+' : '-'}${esc(r.amount)}</span>
                   </div>
                 </div>
               `).join('');
