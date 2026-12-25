@@ -46,4 +46,25 @@ for (const snippet of [
   'data-del-goal="${esc(g.id)}"',
   '<option value="${esc(a.id)}">${esc(a.name)}</option>'
 ]) assert.ok(financeCode.includes(snippet), `Missing escaped finance template: ${snippet}`);
+// Legacy localStorage values are copied once into the isolated test namespace without deleting originals.
+const legacyRaw = JSON.stringify({ schemaVersion: '3.7', companies: [], records: [], finance: { accounts: [], transactions: [], investments: [] } });
+const migrationMap = new Map([
+  ['meu_ponto_empresas_v1', legacyRaw],
+  ['meu_ponto_pin', JSON.stringify({ salt: [1, 2], hash: 'legacy-pin-hash' })],
+  ['meu_ponto_sig', 'legacy-signature-payload']
+]);
+const migrationStorage = {
+  getItem: (key) => migrationMap.has(key) ? migrationMap.get(key) : null,
+  setItem: (key, value) => migrationMap.set(key, String(value)),
+  removeItem: (key) => migrationMap.delete(key)
+};
+const migrationSandbox = vm.createContext({ String, console, localStorage: migrationStorage, window: {} });
+vm.runInContext(storageCode, migrationSandbox);
+assert.strictEqual(migrationMap.get('meu_hub_testes_state_v1'), legacyRaw);
+assert.ok(migrationMap.has('meu_hub_testes_pin_v1'));
+assert.strictEqual(migrationMap.get('meu_hub_testes_sig_v1'), 'legacy-signature-payload');
+assert.strictEqual(migrationMap.get('meu_ponto_empresas_v1'), legacyRaw, 'Legacy state must remain untouched.');
+assert.strictEqual(migrationMap.get('meu_ponto_pin'), JSON.stringify({ salt: [1, 2], hash: 'legacy-pin-hash' }));
+assert.strictEqual(migrationMap.get('meu_ponto_sig'), 'legacy-signature-payload');
+assert.strictEqual(migrationMap.get('meu_hub_testes_legacy_storage_migrated_v1'), '1');
 console.log('PASS: HTML escaping helper and dynamic-attribute regression guards.');
