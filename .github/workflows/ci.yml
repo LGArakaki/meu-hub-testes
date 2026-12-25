@@ -1,0 +1,45 @@
+name: Meu Hub CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meu-hub-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Syntax and regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate JavaScript syntax
+        run: |
+          set -eu
+          for file in app.js backup.js calculations.js dashboard.js documentos.js financas.js ponto.js storage.js; do
+            node --check "$file"
+          done
+
+      - name: Run calculation tests
+        run: node test_calculations.js
+
+      - name: Run storage and history tests
+        run: node test_storage_history.js
+
+      - name: Run backup and Service Worker tests
+        run: node test_backup_sw_concurrency.js
+
+      - name: Run security regression tests
+        run: node test_security_rendering.js
