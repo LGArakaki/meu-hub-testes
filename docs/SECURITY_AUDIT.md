@@ -142,3 +142,17 @@ Foram consultadas diretamente as execuções de workflow associadas ao commit `f
 - CodeQL Security Analysis, execução 24 (`51780528881`): `completed / success`.
 
 As duas execuções terminaram com sucesso para o commit documentado nesta branch. Isso confirma o resultado dos workflows, mas não permite concluir que não existam vulnerabilidades, alertas não consultados ou problemas fora da cobertura automatizada. Permanecem válidas as limitações e pendências registradas nas seções anteriores.
+
+## 8. Triagem de validação de importação — 2026-12-26
+
+Foi feita leitura contextual das rotinas de validação em `backup.js` e da validação estrutural em `storage.js`. A revisão confirma controles úteis já existentes, mas também delimita lacunas que precisam de testes e correção antes de considerar a validação completa:
+
+- `validateJsonBackupTree` limita profundidade, quantidade de objetos visitados, tamanho de listas e rejeita propriedades reservadas/protótipos inesperados.
+- `validateBackupObjectArray` valida estrutura superficial e tipo/tamanho básico de `id`, mas não garante unicidade dos identificadores, integridade de referências nem campos específicos para cada domínio.
+- A validação detalhada de domínio identificada nesta leitura está concentrada em `payslipStatements`; registros de Ponto, transações, contas, investimentos, dependentes e outros conjuntos ainda precisam de validadores específicos.
+- `paymentDate` é verificada por padrão textual `YYYY-MM-DD`, mas a rotina observada não confirma se o dia existe no calendário (por exemplo, rejeitar 31 de fevereiro).
+- `isValidPageTypes` verifica correspondência de quantidade e sintaxe genérica do tipo MIME, mas não aplica allowlist de formatos aceitos nem verifica se o conteúdo binário corresponde ao MIME declarado. Os consumidores das páginas devem continuar sendo revisados; não foi classificado aqui como XSS confirmado.
+- Na reconstrução das páginas MHBK, os tamanhos são validados contra os bytes restantes e a árvore JSON limita listas, mas não foi localizado nesta leitura um limite explícito e documentado para tamanho total do arquivo MHBK ou número agregado de páginas. Avaliar limites compatíveis com documentos legítimos em dispositivos móveis.
+- `validateStateStructure` impede gravação com ausência de arrays/objetos centrais, mas é uma validação de forma mínima, não uma validação semântica de cada domínio.
+
+**Classificação:** lacunas de validação e robustez, não vulnerabilidades exploráveis confirmadas por esta leitura. Não foram alterados dados, fluxos de restauração ou código de produção nesta triagem. Próximo passo recomendado: definir limites compatíveis, implementar validadores por domínio e testes negativos, mantendo compatibilidade com backups legados.
