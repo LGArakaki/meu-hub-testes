@@ -39,12 +39,34 @@ const clean = {
 const findings = validateStateRelationships(clean);
 assert.deepStrictEqual(codes(findings), [], 'Referências históricas/legadas ambíguas não devem gerar falso positivo.');
 
-const duplicate = JSON.parse(JSON.stringify(clean));
-duplicate.finance.accounts.push({ id: 'acc1' });
-const duplicateFindings = validateStateRelationships(duplicate);
-assert.ok(duplicateFindings.some(x => x.code === 'DUPLICATE_ID' && x.path === 'finance.accounts[1].id'));
-assert.strictEqual(duplicateFindings.find(x => x.code === 'DUPLICATE_ID').severity, 'warning');
+// Every collection whose IDs are inventoried must report duplicates consistently.
+const duplicatePaths = [
+  'companies',
+  'records',
+  'payments',
+  'paymentConferences',
+  'payslipStatements',
+  'finance.accounts',
+  'finance.transactions',
+  'finance.investments',
+  'finance.investmentEvents',
+  'finance.cards',
+  'finance.cardPurchases',
+  'finance.cardInvoicePayments'
+];
+for (const path of duplicatePaths) {
+  const duplicate = JSON.parse(JSON.stringify(clean));
+  const parts = path.split('.');
+  const rows = parts.reduce((value, key) => value[key], duplicate);
+  rows.push({ id: rows[0].id });
+  const duplicateFindings = validateStateRelationships(duplicate);
+  assert.ok(
+    duplicateFindings.some(x => x.code === 'DUPLICATE_ID' && x.path === path + '[1].id' && x.severity === 'warning'),
+    'A coleção ' + path + ' deve detectar ID duplicado como warning.'
+  );
+}
 
+// The three high-confidence active child-to-parent links remain warnings only.
 const orphanChildren = JSON.parse(JSON.stringify(clean));
 orphanChildren.finance.cardPurchases[0].cardId = 'missing-card';
 orphanChildren.finance.cardInvoicePayments[0].cardId = 'missing-card-2';
@@ -53,9 +75,28 @@ const orphanFindings = validateStateRelationships(orphanChildren);
 assert.strictEqual(orphanFindings.filter(x => x.code === 'POSSIBLE_ORPHAN_REFERENCE').length, 3);
 assert.ok(orphanFindings.every(x => x.severity === 'warning'));
 
+// Missing optional collections and malformed rows must not crash or invent findings.
+const partial = {
+  finance: {
+    cards: [],
+    cardPurchases: [null, {}, { id: '', cardId: '' }, { id: 'p1' }],
+    cardInvoicePayments: [],
+    investments: [],
+    investmentEvents: [null, {}, { id: 'ev2' }]
+  }
+};
+assert.deepStrictEqual(validateStateRelationships(partial), []);
+
+const missingParentIndex = JSON.parse(JSON.stringify(clean));
+delete missingParentIndex.finance.cards;
+assert.deepStrictEqual(validateStateRelationships(missingParentIndex), [],
+  'Sem índice do pai, a primeira versão conservadora não deve inferir órfãos.');
+
+// The diagnostic must never mutate the supplied state.
 const before = JSON.stringify(orphanChildren);
 validateStateRelationships(orphanChildren);
 assert.strictEqual(JSON.stringify(orphanChildren), before, 'O diagnóstico não pode modificar o estado.');
 
 assert.strictEqual(validateStateRelationships(null)[0].code, 'STATE_NOT_OBJECT');
-console.log('PASS: relationship diagnostics remain read-only and tolerate ambiguous legacy/history references.');
+assert.strictEqual(validateStateRelationships([])[0].code, 'STATE_NOT_OBJECT');
+console.log('PASS: relationship diagnostics are read-only, cover inventoried IDs, and tolerate legacy/history references.');
