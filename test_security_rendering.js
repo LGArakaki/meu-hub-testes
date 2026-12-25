@@ -106,6 +106,8 @@ for (const snippet of [
   '${esc(r.amount)}</span>'
 ]) assert.ok(financeCode.includes(snippet), `Missing contextual escaping for imported finance value: ${snippet}`);
 
+assert.ok(docsCode.includes('${esc(valWarnTxt)}'), 'Imported document validity text must be escaped before HTML rendering.');
+
 // The document preview URL is generated from a local Blob, not accepted as an arbitrary imported URL.
 assert.ok(docsCode.includes('url: URL.createObjectURL(blob)'));
 assert.ok(docsCode.includes('const thumbUrl = firstBlob ? URL.createObjectURL(firstBlob) :'));
