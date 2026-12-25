@@ -25,11 +25,11 @@ O estado principal é serializado em `localStorage`; holerites, fotos e document
 **Correção planejada:** implementar um cofre local com Web Crypto, chave derivada de uma frase-senha forte, migração transacional e recuperação por backup. Isso exige refatorar operações de gravação síncronas para operações assíncronas e testar rollback, concorrência e compatibilidade. Não ativar criptografia parcial nem apagar dados antigos durante a migração.
 
 ### SEC-02 — Identificadores de armazenamento compartilhados entre os dois apps
-**Gravidade:** alta para integridade e isolamento.
+**Status:** corrigido nesta branch; testes de regressão aprovados.
 
-O app oficial e o app de testes ainda compartilham nomes de chave de localStorage, bancos IndexedDB e chave de assinatura/metadata. A separação dos caches do Service Worker foi corrigida nesta branch, mas isso não isola os dados locais.
+O app de testes agora usa chaves próprias de `localStorage`, bancos IndexedDB exclusivos, chave de assinatura e metadados separados. A primeira execução copia os dados legados para o namespace de testes sem apagar nem alterar a origem. A migração IndexedDB copia apenas IDs ausentes, grava um marcador transacional e verifica os IDs após a cópia.
 
-**Correção planejada:** criar namespace exclusivo para o app de testes e copiar os dados legados de forma não destrutiva, mantendo a origem antiga intacta. A migração de IndexedDB deve verificar contagens e IDs antes de considerar a cópia concluída.
+**Validação:** o teste de migração de `localStorage` confirma que a origem permanece intacta; E2E 45 confirma cópia de Blob, idempotência e preservação do banco legado. O isolamento está implementado no código da branch, mas a cópia real dos dados do dispositivo só ocorrerá quando esta versão for publicada e executada naquele perfil.
 
 ### SEC-03 — CSP e cabeçalhos HTTP
 **Gravidade:** alta.
