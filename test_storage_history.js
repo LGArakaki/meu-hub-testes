@@ -268,7 +268,7 @@ async function run() {
       /IndexedDB read failed/
     );
     assert.strictEqual(persisted.length, 1, 'a gravação pode ter ocorrido, mas a confirmação estrita falhou');
-    assert.strictEqual(evalIn('idbPayslipsTemporary'), false, 'a falha de verificação não deve declarar persistência confirmada');
+    assert.strictEqual(evalIn('idbPayslipsTemporary'), true, 'falha de verificação deve sinalizar armazenamento não confirmado');
     failRead = false;
     const count = await sandbox.replaceAllPayslipsTransactional([{ id: 'persisted-record' }]);
     assert.strictEqual(count, 1);
