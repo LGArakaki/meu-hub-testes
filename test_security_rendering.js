@@ -15,13 +15,16 @@ const escaped = vm.runInContext('esc(String.fromCharCode(34, 62, 60) + "img src=
 assert.strictEqual(escaped, '&quot;&gt;&lt;img src=x onerror=alert(1)&gt;&amp;&#39;', 'esc() must encode HTML-sensitive characters');
 
 // Regression guards for dynamic HTML sinks fixed in this security pass.
-assert.match(docsCode, /data-open-doc="\\$\\{esc\\(r\\.id\\)\\}"/);
-assert.match(docsCode, /data-doc-restore="\\$\\{esc\\(r\\.id\\)\\}"/);
-assert.match(docsCode, /data-doc-purge="\\$\\{esc\\(r\\.id\\)\\}"/);
-assert.match(docsCode, /data-doc-fav="\\$\\{esc\\(r\\.id\\)\\}"/);
-assert.match(docsCode, /<option value="\\$\\{esc\\(c\\.id\\)\\}">\\$\\{esc\\(c\\.name\\)\\}<\\/option>/);
-assert.match(financeCode, /data-edit-goal="\\$\\{esc\\(g\\.id\\)\\}"/);
-assert.match(financeCode, /data-del-goal="\\$\\{esc\\(g\\.id\\)\\}"/);
-assert.match(financeCode, /<option value="\\$\\{esc\\(a\\.id\\)\\}">\\$\\{esc\\(a\\.name\\)\\}<\\/option>/);
-
+for (const snippet of [
+  'data-open-doc="${esc(r.id)}"',
+  'data-doc-restore="${esc(r.id)}"',
+  'data-doc-purge="${esc(r.id)}"',
+  'data-doc-fav="${esc(r.id)}"',
+  '<option value="${esc(c.id)}">${esc(c.name)}</option>'
+]) assert.ok(docsCode.includes(snippet), `Missing escaped document template: ${snippet}`);
+for (const snippet of [
+  'data-edit-goal="${esc(g.id)}"',
+  'data-del-goal="${esc(g.id)}"',
+  '<option value="${esc(a.id)}">${esc(a.name)}</option>'
+]) assert.ok(financeCode.includes(snippet), `Missing escaped finance template: ${snippet}`);
 console.log('PASS: HTML escaping helper and dynamic-attribute regression guards.');
