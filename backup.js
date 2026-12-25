@@ -238,8 +238,20 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
   const jsonLen = new DataView(plainBuf).getUint32(0, true);
   if (4 + jsonLen > plainBuf.byteLength) throw new Error('Cabeçalho de backup inválido.');
   const info = JSON.parse(td.decode(plainBuf.slice(4, 4 + jsonLen)));
-  if (!info || !info.state || !Array.isArray(info.state.companies)) {
+  if (!info || typeof info !== 'object' || Array.isArray(info) || !info.state || typeof info.state !== 'object' || Array.isArray(info.state) || !Array.isArray(info.state.companies)) {
     throw new Error('Estrutura de dados inválida.');
+  }
+  const payloadTreeValidation = validateJsonBackupTree(info);
+  if (!payloadTreeValidation.ok) throw new Error(payloadTreeValidation.reason);
+  const companiesValidation = validateBackupObjectArray(info.state.companies, 'state.companies', 10000);
+  if (!companiesValidation.ok) throw new Error(companiesValidation.reason);
+  if (info.docs !== undefined && info.docs !== null) {
+    const docsValidation = validateBackupObjectArray(info.docs, 'docs');
+    if (!docsValidation.ok) throw new Error(docsValidation.reason);
+  }
+  if (info.payslips !== undefined && info.payslips !== null) {
+    const payslipsValidation = validateBackupObjectArray(info.payslips, 'payslips');
+    if (!payslipsValidation.ok) throw new Error(payslipsValidation.reason);
   }
 
   let pos = 4 + jsonLen;
