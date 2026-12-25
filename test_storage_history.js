@@ -187,6 +187,45 @@ async function run() {
     assert.strictEqual(sandbox.saveState(), false, 'Orçamentos devem ser um objeto de mapa, não uma lista.');
   });
 
+  test('S8. Migração legada normaliza campos ausentes sem perder dados financeiros existentes', () => {
+    const legacyState = {
+      schemaVersion: '3.7',
+      companies: [{ id: 'legacy_company', name: 'Empresa legada' }],
+      records: [],
+      history: [],
+      finance: {
+        baseCurrency: 'JPY',
+        accounts: [{ id: 'legacy_account', name: 'Conta antiga', currency: 'JPY', balance: 12345 }],
+        budgets: { alimentacao: 25000 },
+        emergencyReserve: {
+          monthlyEssential: 12000,
+          targetMonths: 3,
+          monthlyContribution: 1000
+        }
+      }
+    };
+    const rawStore = { meu_hub_testes_state_v1: JSON.stringify(legacyState) };
+    const mockLs = {
+      getItem: (k) => (k in rawStore ? rawStore[k] : null),
+      setItem: (k, v) => { rawStore[k] = String(v); }
+    };
+    const { sandbox, evalIn } = createStorageSandbox(mockLs);
+
+    evalIn('state = loadState();');
+    assert.strictEqual(evalIn('state.schemaVersion'), '3.8');
+    assert.strictEqual(evalIn('state.finance.accounts[0].balance'), 12345);
+    assert.strictEqual(evalIn('state.finance.budgets.alimentacao'), 25000);
+    assert.deepStrictEqual(Array.from(evalIn('state.finance.emergencyReserve.entries')), []);
+    assert.ok(evalIn('Array.isArray(state.finance.fxRates)'));
+    assert.ok(evalIn('Array.isArray(state.payslipStatements)'));
+    assert.strictEqual(sandbox.saveState(), true, 'Estado legado migrado deve continuar persistível.');
+
+    const persisted = JSON.parse(rawStore.meu_hub_testes_state_v1);
+    assert.strictEqual(persisted.finance.accounts[0].balance, 12345);
+    assert.strictEqual(persisted.finance.budgets.alimentacao, 25000);
+    assert.deepStrictEqual(persisted.finance.emergencyReserve.entries, []);
+  });
+
   for (const t of tests) {
     try {
       await t.fn();
