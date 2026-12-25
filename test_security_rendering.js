@@ -88,4 +88,8 @@ sandbox.inputJson = '{"schemaVersion":"3.8","companies":[{"id":"c1","name":"Empr
 assert.strictEqual(vm.runInContext('validateLegacyJsonBackup(JSON.parse(inputJson)).code', sandbox), 'INVALID_ARRAY_ITEM');
 assert.strictEqual(Object.prototype.polluted, undefined);
 assert.ok(backupCode.includes('25 * 1024 * 1024'), 'Legacy JSON import must enforce a size limit.');
+sandbox.inputJson = JSON.stringify({ schemaVersion: '3.8', companies: [{ id: 'c1', name: 'Empresa' }], records: [], finance: { accounts: [], transactions: [], investments: [] }, payslipStatements: [{ id: 'ps1', companyId: 'c1', companyNameSnapshot: 'Empresa', employmentTypeSnapshot: 'outsourced', staffingAgencySnapshot: 'Agência Alfa', currency: 'JPY', referenceMonth: '2026-11', paymentDate: '2026-12-05', earnings: [{ id: 'e1', description: 'Salário base', amount: 250000 }], deductions: [{ id: 'd1', description: 'Seguro', amount: 15000 }], grossTotal: 250000, deductionsTotal: 15000, netTotal: 235000, notes: '' }] });
+assert.strictEqual(vm.runInContext('validateLegacyJsonBackup(JSON.parse(inputJson)).ok', sandbox), true);
+sandbox.inputJson = JSON.stringify({ schemaVersion: '3.8', companies: [{ id: 'c1', name: 'Empresa' }], records: [], finance: { accounts: [], transactions: [], investments: [] }, payslipStatements: [{ id: 'ps1', companyId: 'c1', currency: 'JPY', referenceMonth: '2026-11', earnings: [{ description: 'Salário base', amount: 250000 }], deductions: [{ description: 'Seguro', amount: 15000 }], grossTotal: 250000, deductionsTotal: 15000, netTotal: 200000 }] });
+assert.strictEqual(vm.runInContext('validateLegacyJsonBackup(JSON.parse(inputJson)).code', sandbox), 'INVALID_PAYSLIP_STATEMENT');
 console.log('PASS: HTML escaping helper and dynamic-attribute regression guards.');
