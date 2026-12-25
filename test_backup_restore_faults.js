@@ -16,7 +16,8 @@ function makeEnv() {
   kv.set('meu_hub_testes_sig_v1', originalSignature);
   let docs = [{ id: 'doc-original', name: 'Documento original', pages: [new Blob(['original'], { type: 'text/plain' })] }];
   let payslips = [{ id: 'pay-original', companyId: 'company-original', name: 'Holerite original' }];
-  let failNextDocsWrite = false, failNextPayslipsWrite = false, failNextSignatureWrite = false;\n  let docsWriteCount = 0, payslipsWriteCount = 0;\n  let failDocsWriteOnCall = 0, failPayslipsWriteOnCall = 0;
+  let failNextDocsWrite = false, failNextPayslipsWrite = false, failNextSignatureWrite = false;
+  let docsWriteCount = 0, payslipsWriteCount = 0;\n  let failDocsWriteOnCall = 0, failPayslipsWriteOnCall = 0;
   let failDocsReadAt = 0, docsReadCount = 0;
   const events = [];
   const localStorage = {
