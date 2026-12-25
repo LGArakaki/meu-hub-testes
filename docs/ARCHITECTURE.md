@@ -24,14 +24,15 @@ Não existe, na arquitetura atual, uma API própria ou sincronização remota de
 
 ## 3. Persistência atual
 
-- Estado estruturado: `localStorage`, chave `meu_ponto_empresas_v1`.
-- Holerites e fotos: IndexedDB, banco `meu_ponto_files_db`, store `payslips`.
-- Documentos digitalizados: IndexedDB, banco `meu_ponto_docs_db`, store `docs`.
-- Metadados de backup: `localStorage`, chave `meu_hub_backup_meta`.
-- PIN: chaves `meu_ponto_pin`, `meu_ponto_pin_err` e `meu_ponto_pin_wait` no `localStorage`.
-- Assinatura digital criptografada: chave `meu_ponto_sig` no `localStorage`.
+- Estado estruturado: `localStorage`, chave `meu_hub_testes_state_v1`.
+- Holerites e fotos: IndexedDB, banco `meu_hub_testes_files_db_v1`, store `payslips`.
+- Documentos digitalizados: IndexedDB, banco `meu_hub_testes_docs_db_v1`, store `docs`.
+- Metadados de backup: `localStorage`, chave `meu_hub_testes_backup_meta_v1`.
+- PIN e contadores de bloqueio: chaves `meu_hub_testes_pin_v1`, `meu_hub_testes_pin_err_v1` e `meu_hub_testes_pin_wait_v1`.
+- Assinatura digital criptografada: chave `meu_hub_testes_sig_v1`.
+- Migração de dados antigos: chaves e bancos legados `meu_ponto_*` são copiados para o namespace de testes uma única vez, com verificação e sem apagar a origem.
 
-**Atenção:** esses identificadores ainda são compartilhados com o repositório oficial quando os dois aplicativos são abertos no mesmo perfil/origem do GitHub Pages. A separação dos caches do Service Worker foi iniciada, mas a separação de dados e bancos ainda está pendente. Não tratar os dois endereços como ambientes isolados até concluir SEC-02.
+**Isolamento:** a branch de testes usa chaves, bancos IndexedDB e caches próprios. A origem antiga é preservada; a cópia de dados é não destrutiva e idempotente.
 
 ## 4. Segurança atual — distinções importantes
 
