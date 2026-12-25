@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meu-hub-testes-v53';
+const CACHE_NAME = 'meu-hub-testes-v54';
 const CDN_CACHE = 'meu-hub-testes-cdn-v3';
 const ASSETS = [
   './',
@@ -9,14 +9,14 @@ const ASSETS = [
   './lucide.min.js?v=1',
   './xlsx.mini.min.js?v=1',
   './styles.css?v=322',
-  './calculations.js?v=48',
-  './storage.js?v=48',
-  './backup.js?v=48',
-  './dashboard.js?v=48',
-  './ponto.js?v=48',
-  './financas.js?v=48',
-  './documentos.js?v=48',
-  './app.js?v=48',
+  './calculations.js?v=49',
+  './storage.js?v=49',
+  './backup.js?v=49',
+  './dashboard.js?v=49',
+  './ponto.js?v=49',
+  './financas.js?v=49',
+  './documentos.js?v=49',
+  './app.js?v=49',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
