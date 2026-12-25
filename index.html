@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://commons.wikimedia.org https://cdn.jsdelivr.net; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; upgrade-insecure-requests" />
   <meta name="theme-color" content="#4f46e5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Meu Hub" />
@@ -2834,10 +2835,7 @@
     </div>
   </div>
 
-  <script>
-    if (typeof window.lucide === 'undefined') { window.lucide = { createIcons: function () {} }; }
-    if (typeof window.Chart === 'undefined') { window.Chart = function () { return { destroy: function () {}, update: function () {} }; }; }
-  </script>
+  <script src="./fallbacks.js?v=1"></script>
   <script src="calculations.js?v=48"></script>
   <script src="storage.js?v=48"></script>
   <script src="backup.js?v=48"></script>
