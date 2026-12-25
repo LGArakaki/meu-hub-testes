@@ -584,9 +584,9 @@ function validateLegacyJsonBackup(parsed) {
       const check = validateBackupObjectArray(parsed.finance[key], 'finance.' + key);
       if (!check.ok) return { ok: false, code: 'INVALID_FINANCE_ARRAY_ITEM', reason: check.reason };
     }
-      if (parsed.finance[key] !== undefined && parsed.finance[key] !== null && !Array.isArray(parsed.finance[key])) {
-        return { ok: false, code: 'INVALID_FINANCE_ARRAY', reason: `O campo "finance.${key}" deve ser uma lista.` };
-      }
+    if (parsed.finance.emergencyReserve && parsed.finance.emergencyReserve.entries !== undefined) {
+      const check = validateBackupObjectArray(parsed.finance.emergencyReserve.entries, 'finance.emergencyReserve.entries');
+      if (!check.ok) return { ok: false, code: 'INVALID_FINANCE_ARRAY_ITEM', reason: check.reason };
     }
   }
 
