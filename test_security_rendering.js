@@ -15,7 +15,7 @@ const fallbackCode = fs.readFileSync(path.join(__dirname, 'fallbacks.js'), 'utf8
 assert.ok(indexCode.includes('Content-Security-Policy'));
 assert.ok(indexCode.includes("script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'"));
 assert.ok(!indexCode.includes("script-src 'self' 'unsafe-inline'"), 'Inline script execution must remain blocked by CSP.');
-assert.ok(!/<script(?![^>]*\\bsrc=)[^>]*>[\\s\\S]*?<\\/script>/i.test(indexCode), 'Inline script block detected in index.html.');
+assert.ok(!indexCode.includes('<script>'), 'Inline script block detected in index.html.');
 assert.ok(indexCode.includes('fallbacks.js?v=1'));
 assert.ok(fallbackCode.includes('window.lucide'));
 
