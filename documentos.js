@@ -172,7 +172,7 @@
               <div>
                 <p class="font-bold text-slate-900 text-xs truncate">${esc(docNameOf(r))}</p>
                 <p class="text-[10px] text-slate-500">${esc(r.cat || 'Outros')} · ${pageCount} pág.</p>
-                ${valWarn ? `<p class="text-[10px] font-bold text-rose-600 mt-0.5">${valWarnTxt}</p>` : (r.indet ? '<p class="text-[10px] font-semibold text-emerald-600 mt-0.5">Validade indeterminada</p>' : '')}
+                ${valWarn ? `<p class="text-[10px] font-bold text-rose-600 mt-0.5">${esc(valWarnTxt)}</p>` : (r.indet ? '<p class="text-[10px] font-semibold text-emerald-600 mt-0.5">Validade indeterminada</p>' : '')}
               </div>
             </button>
             ${isTrash
