@@ -2,7 +2,7 @@
 
 **Branch:** `audit/consolidacao-documentacao-2026-12-25`  
 **Arquivos consultados:** `backup.js`, `storage.js`, `ponto.js`.  
-**Status:** inspeção estática; nenhum fluxo de restauração ou armazenamento foi alterado.
+**Status:** auditoria atualizada em 2026-12-26 após correções de persistência; os fluxos descritos foram conferidos na branch, mas não substituem os testes automatizados.
 
 ## Objetivo
 
@@ -36,17 +36,20 @@ O fluxo em `backup.js`:
 
 - `savePayslipRecord` tenta gravar no IndexedDB. Se falhar, armazena em `memoryPayslipsFallback`, marca armazenamento temporário e retorna `{ ok: true, temporary: true }`.
 - `listAllPayslipRecords` tenta IndexedDB, mas retorna o fallback em memória quando a leitura falha.
-- `replaceAllPayslipsTransactional` limpa e regrava a store numa transação e depois verifica a contagem usando `listAllPayslipRecords`.
+- `replaceAllPayslipsTransactional` limpa e regrava a store numa transação e agora verifica a igualdade integral dos registros por ID, conteúdo e bytes de anexos. A verificação usa leitura estrita do IndexedDB.
 
 **Risco a testar:** como a leitura de verificação pode recorrer ao fallback em memória, uma futura camada de persistência deve distinguir explicitamente “confirmado no IndexedDB” de “disponível apenas temporariamente em memória”. A verificação por contagem, isoladamente, também não prova igualdade integral do conteúdo.
 
 ### Documentos — `storage.js`
 
 - `listAllDocRecordsStrict` exige leitura do IndexedDB e propaga falha.
-- `replaceAllDocsTransactional` substitui a store em transação e confere a contagem.
-- `docsTx` captura erros; em leitura retorna fallback em memória e, em escrita, retorna `null` após marcar armazenamento temporário.
+- `replaceAllDocsTransactional` substitui a store em transação e verifica igualdade integral dos registros, incluindo IDs, estruturas e bytes de anexos Blob/MIME.
+- `docsTx` rejeita operações de escrita quando a transação não é confirmada. Em leitura, retorna fallback quando a store não pode ser lida; quando a leitura do IndexedDB funciona, combina os registros persistidos com o fallback em memória, dando precedência ao fallback para o mesmo ID.
+- Falhas de escrita guardam no fallback em memória os registros enviados por `put`. Uma gravação posterior confirmada remove apenas os IDs efetivamente gravados; não limpa o indicador global de degradação.
+- Os indicadores de degradação de documentos e holerites são persistidos em chaves locais e recarregados na inicialização. A limpeza exige substituição integral e verificação estrita.
+- Chamadores interativos de favoritos, metadados, lixeira, restauração, cópia para envio e OCR agora interrompem a confirmação visual quando a escrita falha. O scanner propaga a falha para o tratamento de erro próprio.
 
-**Risco a testar:** os chamadores precisam tratar `null` como falha persistente, nunca como gravação confirmada. A verificação por contagem deve ser complementada por IDs e conteúdo relevante no fluxo de migração.
+**Limite:** o fallback em memória não sobrevive ao encerramento da aba/navegador. A flag persistente registra que houve degradação, mas não armazena os bytes pendentes. A recuperação durável precisa de um artefato separado e explicitamente verificável; não se deve tratar o simples retorno do IndexedDB como prova de que nenhum dado temporário foi perdido.
 
 ## Operações compostas de fotos no Ponto
 
@@ -72,7 +75,7 @@ Essa ordem e os rollbacks explícitos devem ser preservados ou melhorados na mig
 ## Próximas etapas recomendadas
 
 1. Criar testes de falha por etapa para restauração unificada e rollback, sem alterar o comportamento de produção.
-2. Endurecer as verificações pós-gravação para comparar IDs e conteúdo relevante de documentos/holerites.
+2. Projetar e testar um artefato de recuperação durável para documentos pendentes, sem depender exclusivamente do mesmo IndexedDB que falhou.
 3. Documentar estados de operação: preparado, gravando, conferindo, confirmado, revertendo e rollback incompleto.
 4. Só então desenhar a camada assíncrona comum para estado e anexos.
 5. Implementar o cofre criptografado em branch isolada, com ativação opcional e migração sem destruição dos dados legados.
