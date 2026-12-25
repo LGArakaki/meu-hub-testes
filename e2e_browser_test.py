@@ -1654,6 +1654,67 @@ async def run_tests():
             assert res45["secondAlreadyMigrated"] is True and res45["afterSecondCount"] == 1, f"res45={res45}"
             print("PASS E2E 45: Migração IndexedDB idempotente, com Blob preservado e origem legada intacta")
 
+            # Test 46: Cadastro manual de holerite, snapshots históricos, totais e edição
+            res46 = await cdp_eval(ws, 443, """(() => {
+              state.companies = [{
+                id: 'c46',
+                name: 'Empresa Teste Holerite',
+                currency: 'JPY',
+                hourlyRate: 1200,
+                employmentType: 'outsourced',
+                staffingAgency: 'Agência Alfa'
+              }];
+              state.payslipStatements = [];
+              saveState(true);
+              renderFinanceHub();
+              switchFinanceTab('holerites');
+              document.getElementById('btn-add-payslip-statement').click();
+
+              document.getElementById('payslip-month').value = '2026-11';
+              document.getElementById('payslip-payment-date').value = '2026-12-05';
+              document.getElementById('payslip-currency').value = 'JPY';
+
+              const earning = document.querySelector('#payslip-earnings-list [data-payslip-line]');
+              earning.querySelector('[data-payslip-line-desc]').value = 'Salário base';
+              earning.querySelector('[data-payslip-line-amount]').value = '250000';
+
+              const deduction = document.querySelector('#payslip-deductions-list [data-payslip-line]');
+              deduction.querySelector('[data-payslip-line-desc]').value = 'Seguro e impostos';
+              deduction.querySelector('[data-payslip-line-amount]').value = '15000';
+
+              const form = document.getElementById('form-payslip-statement');
+              form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+              const first = state.payslipStatements[0];
+              const firstSaved = first && first.grossTotal === 250000 && first.deductionsTotal === 15000 && first.netTotal === 235000;
+              const snapshotOk = first && first.companyNameSnapshot === 'Empresa Teste Holerite'
+                && first.employmentTypeSnapshot === 'outsourced' && first.staffingAgencySnapshot === 'Agência Alfa';
+              const modalClosed = document.getElementById('modal-payslip-statement').classList.contains('hidden');
+              const persisted = JSON.parse(localStorage.getItem(STORAGE_KEY)).payslipStatements[0];
+
+              document.querySelector('[data-edit-payslip]').click();
+              const editEarning = document.querySelector('#payslip-earnings-list [data-payslip-line]');
+              editEarning.querySelector('[data-payslip-line-amount]').value = '260000';
+              form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+              const updated = state.payslipStatements[0];
+              const listText = document.getElementById('fin-payslips-list').textContent;
+              return {
+                firstSaved,
+                snapshotOk,
+                modalClosed,
+                persistedGross: persisted && persisted.grossTotal,
+                updatedGross: updated && updated.grossTotal,
+                updatedNet: updated && updated.netTotal,
+                updatedSnapshot: updated && updated.staffingAgencySnapshot,
+                rendered: listText.includes('Empresa Teste Holerite')
+              };
+            })()""")
+            assert res46["firstSaved"] is True and res46["snapshotOk"] is True, f"res46={res46}"
+            assert res46["modalClosed"] is True and res46["persistedGross"] == 250000, f"res46={res46}"
+            assert res46["updatedGross"] == 260000 and res46["updatedNet"] == 245000, f"res46={res46}"
+            assert res46["updatedSnapshot"] == "Agência Alfa" and res46["rendered"] is True, f"res46={res46}"
+            print("PASS E2E 46: Cadastro/edição manual de holerite, snapshots de contratação e cálculo bruto/descontos/líquido verificados")
+
+
 
     finally:
         proc.terminate()
