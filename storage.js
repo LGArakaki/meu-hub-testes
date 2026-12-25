@@ -671,6 +671,8 @@ async function listPayslipsByCompany(companyId) {
     });
     return all.filter(x => x.companyId === companyId && x.kind !== 'daily_report').sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   } catch (e) {
+    idbPayslipsTemporary = true;
+    warnTemporaryStorage('holerites/fotos');
     return memoryPayslipsFallback.filter(x => x.companyId === companyId && x.kind !== 'daily_report');
   }
 }
@@ -870,9 +872,12 @@ async function docsTx(modeStr, fn) {
     return res;
   } catch (e) {
     idbDocsTemporary = true;
-    if (modeStr === 'readonly') return memoryDocsFallback;
+    if (modeStr === 'readonly') {
+      warnTemporaryStorage('documentos');
+      return memoryDocsFallback;
+    }
     warnTemporaryStorage('documentos');
-    return null;
+    throw new Error('Não foi possível confirmar a gravação permanente dos documentos no IndexedDB. Os dados podem estar apenas temporariamente disponíveis nesta sessão.', { cause: e });
   }
 }
 
