@@ -1755,7 +1755,8 @@ async def run_tests():
               state.finance.emergencyReserve = {
                 monthlyEssential: 1000, targetMonths: 6, monthlyContribution: 100, entries: []
               };
-              saveState(true);
+              const restoreResult = executeLegacyJsonRestore(JSON.parse(JSON.stringify(state)));
+              if (!restoreResult.ok) throw new Error('JSON restore failed in XSS regression: ' + JSON.stringify(restoreResult));
               renderFinInvestments();
               renderFinCards();
               renderEmergencyReserve();
@@ -1818,7 +1819,8 @@ async def run_tests():
                 breakNormalMin: 60, breakExtraMin: 0, note: payloadImg,
                 hasReportPhoto: false
               }];
-              saveState(true);
+              const restoreResult = executeLegacyJsonRestore(JSON.parse(JSON.stringify(state)));
+              if (!restoreResult.ok) throw new Error('JSON restore failed in Ponto XSS regression: ' + JSON.stringify(restoreResult));
               renderHome();
               activeCompanyId = companyId;
               activeCompanyTab = 'relatorio';
