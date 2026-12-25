@@ -92,4 +92,22 @@ sandbox.inputJson = JSON.stringify({ schemaVersion: '3.8', companies: [{ id: 'c1
 assert.strictEqual(vm.runInContext('validateLegacyJsonBackup(JSON.parse(inputJson)).ok', sandbox), true);
 sandbox.inputJson = JSON.stringify({ schemaVersion: '3.8', companies: [{ id: 'c1', name: 'Empresa' }], records: [], finance: { accounts: [], transactions: [], investments: [] }, payslipStatements: [{ id: 'ps1', companyId: 'c1', currency: 'JPY', referenceMonth: '2026-11', earnings: [{ description: 'Salário base', amount: 250000 }], deductions: [{ description: 'Seguro', amount: 15000 }], grossTotal: 250000, deductionsTotal: 15000, netTotal: 200000 }] });
 assert.strictEqual(vm.runInContext('validateLegacyJsonBackup(JSON.parse(inputJson)).code', sandbox), 'INVALID_PAYSLIP_STATEMENT');
+// Regression guards for remaining persisted/imported finance values rendered into HTML text or attributes.
+for (const snippet of [
+  '${esc(inv.rate)}% a.a.',
+  '${esc(Number(inv.profitabilityPct).toFixed(1))}%',
+  '${esc(inv.lastValuationDate)}',
+  '${esc(d.dueDay)}',
+  'Fecha dia ${esc(card.closingDay)} · Vence dia ${esc(card.dueDay)}',
+  'Fatura ${esc(inv.ym)}',
+  'venc. ${esc(inv.dueDate)}',
+  'Meta (${esc(er.targetMonths)}m)',
+  '${esc(er.estimatedMonthsToGoal)} mês(es)',
+  '${esc(r.amount)}</span>'
+]) assert.ok(financeCode.includes(snippet), `Missing contextual escaping for imported finance value: ${snippet}`);
+
+// The document preview URL is generated from a local Blob, not accepted as an arbitrary imported URL.
+assert.ok(docsCode.includes('url: URL.createObjectURL(blob)'));
+assert.ok(docsCode.includes('const thumbUrl = firstBlob ? URL.createObjectURL(firstBlob) :'));
+
 console.log('PASS: HTML escaping helper and dynamic-attribute regression guards.');
