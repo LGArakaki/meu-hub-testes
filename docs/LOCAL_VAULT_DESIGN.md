@@ -83,3 +83,20 @@ O teste `test_local_vault.js` cobre round-trip, schema atual `3.8`, renovação 
 ## Situação
 
 **Primitives criptográficos implementados e isolados; integração e migração não iniciadas.** A branch atual ainda mantém o estado principal e os blobs no armazenamento local sem criptografia em repouso. A criptografia MHBK protege os arquivos exportados, não substitui este cofre.
+
+
+## Codec binário versionado — etapa isolada
+
+Foi adicionado `vault_codec.js`, separado do primitive criptográfico. O codec transforma valores suportados em uma árvore tipada versionada (`MHBC1`) para que a estrutura possa ser autenticada posteriormente pelo envelope AES-GCM sem perder tipos binários.
+
+Tipos cobertos:
+- `Blob`, preservando MIME, tamanho e bytes;
+- `File`, preservando nome, MIME, tamanho, bytes e `lastModified`;
+- `ArrayBuffer`, `DataView` e TypedArrays numéricos;
+- `Date`, arrays, objetos simples, strings, booleanos, números finitos e valores nulos.
+
+O codec impõe limites de profundidade, quantidade de nós e volume binário; rejeita ciclos, protótipos não suportados, valores indefinidos, funções, símbolos, BigInt e números não finitos. A decodificação valida os comprimentos e a contagem total de bytes.
+
+O teste `test_vault_codec.js` cobre round-trip com Blob/File reais, anexos vazios, Unicode, tipos binários, adulteração de metadados e entradas inválidas. O CI executa esse teste e verifica a sintaxe de `vault_codec.js`.
+
+**Limite:** o codec ainda é um módulo independente. Não está conectado a `vault.js`, IndexedDB, localStorage, documentos, holerites ou backups. Os testes não demonstram migração nem criptografia em repouso.
