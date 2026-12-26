@@ -440,6 +440,7 @@
         if (!keepLock) {
           passphrase = null;
           releaseSessionLock(attempt);
+          await releasingSessionLock;
         }
       }
     }
@@ -463,6 +464,7 @@
         if (!keepLock) {
           passphrase = null;
           releaseSessionLock(attempt);
+          await releasingSessionLock;
         }
       }
     }
