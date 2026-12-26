@@ -2694,7 +2694,7 @@ async def run_tests():
             print("START E2E 69: recuperação após encerramento abrupto de uma aba", flush=True)
             db_name_69 = "mh_vault_test_e2e69"
             pass_69 = "frase-senha isolada para recuperacao abrupta"
-            source_69 = codec_source + "\\n" + vault_source + "\\n" + revision_source + "\\n" + adapter_source
+            source_69 = codec_source + "\n" + vault_source + "\n" + revision_source + "\n" + adapter_source
             db_name_69_js = json.dumps(db_name_69)
             pass_69_js = json.dumps(pass_69)
             async def open_test_target(target_id_base):
@@ -2724,7 +2724,7 @@ async def run_tests():
                         break
                     await asyncio.sleep(0.15)
                 assert ready69a, "Initial recovery tab failed to initialize"
-                init69_expr = "(async () => { " + source_69 + "\\n const a = MeuHubEncryptedStorage.create({dbName:" + db_name_69_js + "}); const init = await a.initialize(" + pass_69_js + "); if (!init.ok) throw new Error('init69: ' + JSON.stringify(init)); window.__mh69 = a; const saved = await a.commit('recovery','durable',{marker:'durable-before-tab-termination',items:[23,29,31]},0); if (!saved.ok) throw new Error('commit69: ' + JSON.stringify(saved)); return {ok:saved.ok,revision:saved.revision}; })()"
+                init69_expr = "(async () => { " + source_69 + "\n const a = MeuHubEncryptedStorage.create({dbName:" + db_name_69_js + "}); const init = await a.initialize(" + pass_69_js + "); if (!init.ok) throw new Error('init69: ' + JSON.stringify(init)); window.__mh69 = a; const saved = await a.commit('recovery','durable',{marker:'durable-before-tab-termination',items:[23,29,31]},0); if (!saved.ok) throw new Error('commit69: ' + JSON.stringify(saved)); return {ok:saved.ok,revision:saved.revision}; })()"
                 saved69 = await cdp_eval(abrupt_ws, 880, init69_expr)
                 assert saved69["ok"] and saved69["revision"] == 1, f"Initial durable commit failed: {saved69}"
             await cdp_call(browser_ws, 881, "Target.closeTarget", {"targetId": abrupt_target_id})
@@ -2740,7 +2740,7 @@ async def run_tests():
                         break
                     await asyncio.sleep(0.15)
                 assert ready69b, "Recovery tab failed to initialize"
-                recover69_expr = "(async () => { " + source_69 + "\\n const a = MeuHubEncryptedStorage.create({dbName:" + db_name_69_js + "}); const unlocked = await a.unlock(" + pass_69_js + "); if (!unlocked.ok) throw new Error('unlock69: ' + JSON.stringify(unlocked)); const rev = await a.getRevision(); const record = await a.read('recovery','durable'); await a.close(); const db = await new Promise((resolve,reject) => { const req=indexedDB.open(" + db_name_69_js + "); req.onsuccess=()=>{const value=req.result; value.close(); const del=indexedDB.deleteDatabase(" + db_name_69_js + "); del.onsuccess=del.onerror=del.onblocked=()=>resolve(true);}; req.onerror=()=>reject(req.error); }); return {ok:unlocked.ok,revision:rev.revision,found:record.found,marker:record.value.marker,items:record.value.items}; })()"
+                recover69_expr = "(async () => { " + source_69 + "\n const a = MeuHubEncryptedStorage.create({dbName:" + db_name_69_js + "}); const unlocked = await a.unlock(" + pass_69_js + "); if (!unlocked.ok) throw new Error('unlock69: ' + JSON.stringify(unlocked)); const rev = await a.getRevision(); const record = await a.read('recovery','durable'); await a.close(); const db = await new Promise((resolve,reject) => { const req=indexedDB.open(" + db_name_69_js + "); req.onsuccess=()=>{const value=req.result; value.close(); const del=indexedDB.deleteDatabase(" + db_name_69_js + "); del.onsuccess=del.onerror=del.onblocked=()=>resolve(true);}; req.onerror=()=>reject(req.error); }); return {ok:unlocked.ok,revision:rev.revision,found:record.found,marker:record.value.marker,items:record.value.items}; })()"
                 recovered69 = await cdp_eval(recovery_ws, 920, recover69_expr)
                 assert recovered69["ok"] and recovered69["revision"] == 1 and recovered69["found"], f"Recovery metadata mismatch: {recovered69}"
                 assert recovered69["marker"] == "durable-before-tab-termination" and recovered69["items"] == [23,29,31], f"Recovered record mismatch: {recovered69}"
