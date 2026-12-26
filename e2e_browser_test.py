@@ -2351,6 +2351,60 @@ async def run_tests():
                 assert item["injected"] is True and item["code"] == "STORAGE" and item["rows"] == 0, f"res61={res61}"
             print("PASS E2E 61: falha em verifier/revision/revisionEnvelope aborta toda a inicialização")
 
+            print("START E2E 62: falha síncrona em cada gravação do commit reverte a transação", flush=True)
+            res62 = await cdp_eval(ws, 459, """(async () => {
+              const targets = [
+                { store: 'records', key: JSON.stringify(['docs', 'atomic-62']) },
+                { store: 'meta', key: 'revision' },
+                { store: 'meta', key: 'revisionEnvelope' }
+              ];
+              const results = [];
+              for (let index = 0; index < targets.length; index += 1) {
+                const dbName = 'mh_vault_test_e2e62_' + index;
+                const adapter = MeuHubEncryptedStorage.create({ dbName });
+                const pass = 'frase-senha isolada para falha síncrona de commit';
+                const init = await adapter.initialize(pass);
+                if (!init.ok) throw new Error('init62: ' + JSON.stringify(init));
+                const originalPut = IDBObjectStore.prototype.put;
+                let injected = false;
+                IDBObjectStore.prototype.put = function(value, ...args) {
+                  const target = targets[index];
+                  const key = value && value.key;
+                  if (!injected && this.name === target.store && key === target.key) {
+                    injected = true;
+                    throw new DOMException('falha síncrona simulada em ' + target.store + ':' + target.key, 'UnknownError');
+                  }
+                  return originalPut.call(this, value, ...args);
+                };
+                let outcome;
+                try {
+                  outcome = await adapter.commit('docs', 'atomic-62', { value: 'must-rollback' }, 0);
+                } finally {
+                  IDBObjectStore.prototype.put = originalPut;
+                }
+                const revision = await adapter.getRevision();
+                const record = await adapter.read('docs', 'atomic-62');
+                await adapter.close();
+                await new Promise(resolve => {
+                  const req = indexedDB.deleteDatabase(dbName);
+                  req.onsuccess = req.onerror = req.onblocked = resolve;
+                });
+                results.push({
+                  target: targets[index].store + ':' + targets[index].key,
+                  injected,
+                  code: outcome && outcome.code,
+                  revision: revision.revision,
+                  found: record.found
+                });
+              }
+              return results;
+            })()""")
+            assert len(res62) == 3, f"res62={res62}"
+            for item in res62:
+                assert item["injected"] is True and item["code"] == "STORAGE", f"res62={res62}"
+                assert item["revision"] == 0 and item["found"] is False, f"res62={res62}"
+            print("PASS E2E 62: falha síncrona em registro/revisão/envelope não deixa gravação parcial")
+
     finally:
         proc.terminate()
         server.shutdown()
