@@ -109,14 +109,13 @@
       try {
         const store = tx.objectStore(STORES.meta);
         store.add({ key: 'verifier', envelope });
-        if (closed || sessionGeneration !== attempt) {
-          try { tx.abort(); } catch (_) {}
-          return { ok: false, code: 'LOCKED' };
-        }
         store.add({ key: 'revision', value: 0 });
         await done;
       } catch (error) {
-        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+        if (closed || sessionGeneration !== attempt) {
+          try { await done; } catch (_) {}
+          return { ok: false, code: 'LOCKED' };
+        }
         const current = await readMeta('verifier');
         if (!current) return { ok: false, code: 'STORAGE', error: error.message };
       } finally {
