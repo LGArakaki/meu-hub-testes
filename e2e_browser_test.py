@@ -3423,7 +3423,7 @@ async def run_tests():
                     print("PASS E2E 85: lock durante aquisição pendente cancela a sessão sem reter lock")
 
                     wrong = await cdp_eval(ws, 8209,
-                        "(async () => { const a=MeuHubEncryptedStorage.create({dbName:" + db81_js + "});"
+                        "(async () => { const a=MeuHubEncryptedStorage.create({dbName:" + db81_js + "}); window.__mh86=a;"
                         " const r=await a.unlock('frase-senha incorreta para liberar o lock');"
                         " return {code:r.code||null}; })()")
                     assert wrong["code"] == "BAD_PASSPHRASE_OR_CORRUPT", f"E86 wrong password: {wrong}"
@@ -3431,6 +3431,7 @@ async def run_tests():
                         "(async () => { const r=await window.__mh81b.unlock(" + pass81_js + ");"
                         " return {ok:r.ok,code:r.code||null}; })()")
                     assert retry_right["ok"], f"E86 lock not released after authentication failure: {retry_right}"
+                    await cdp_eval(ws, 8218, "window.__mh86.close()")
                     print("PASS E2E 86: falha de autenticação libera lock para tentativa correta")
 
                     closed = await cdp_eval(second_ws, 8211, "window.__mh81b.close()")
@@ -3506,7 +3507,7 @@ async def run_tests():
                         await cdp_call(browser_ws, 8237, "Target.closeTarget", {"targetId": target2_id})
                         print("PASS E2E 90: CAS transacional continua impedindo commits concorrentes com revisão obsoleta")
 
-                    await cdp_eval(ws, 8238, "(async () => { await window.__mh87.close(); await new Promise(resolve=>{const q=indexedDB.deleteDatabase('" + db81 + "');q.onsuccess=q.onerror=q.onblocked=resolve;}); return true; })()")
+                    await cdp_eval(ws, 8238, "(async () => { await window.__mh87.close(); await window.__mh81a.close(); await new Promise(resolve=>{const q=indexedDB.deleteDatabase('" + db81 + "');q.onsuccess=q.onerror=q.onblocked=resolve;}); return true; })()")
                     await cdp_call(browser_ws, 8239, "Target.closeTarget", {"targetId": target_id})
             print("PASS E2E 81-90: coordenação de sessão entre abas validada em Chromium real")
     finally:
