@@ -62,7 +62,6 @@ A validação dos registros IndexedDB não pode depender apenas da validação d
 - Validação estrutural antes de salvar o estado, cobrindo todas as coleções raiz e financeiras, mapa de orçamentos e entradas da reserva de emergência.
 - Backup MHBK usa AES-GCM; MHBK2 também verifica SHA-256 do conteúdo.
 - Restauração MHBK faz snapshot anterior e tenta rollback dos componentes em caso de falha.
-
 Esses controles são parciais: estrutura válida não significa que os dados de cada domínio sejam semanticamente válidos.
 
 ## 3. Lacunas confirmadas nesta leitura
@@ -74,7 +73,7 @@ Esses controles são parciais: estrutura válida não significa que os dados de 
 5. **Referências:** transações/lançamentos ligados a contas, eventos ligados a investimentos, registros ligados a empresas e documentos ligados a entidades precisam de regras compatíveis com registros legados.
 6. **Anexos:** a validação MIME atual é insuficiente para provar que os bytes correspondem ao tipo declarado; aplicar allowlist e inspeção de assinatura para formatos suportados.
 7. **Limites agregados:** documentar e aplicar limites compatíveis com dispositivos móveis para tamanho total do MHBK, número total de páginas, tamanho por página e soma de anexos.
-8. **Restauração:** após gravação, conferir não só contagens/IDs, mas também os bytes e metadados persistidos dos anexos.
+8. **Restauração:** a conferência integral pós-gravação de documentos e holerites foi implementada e testada; a validação de outros componentes e domínios permanece separada.
 
 ## 4. Sequência segura de implementação
 
@@ -98,7 +97,7 @@ Esses controles são parciais: estrutura válida não significa que os dados de 
 - Definir allowlist de MIME/extensões suportados por tipo de documento.
 - Conferir assinatura binária quando o formato permitir.
 - Aplicar limites por arquivo, por página e agregados.
-- Verificar conteúdo persistido após restauração, além de contagem e IDs.
+- [x] Verificar conteúdo persistido após restauração para documentos (metadados, MIME, tamanho e bytes das páginas Blob) e holerites (conteúdo integral).
 
 ### Fase D — critérios de aceitação
 
@@ -148,4 +147,9 @@ A restauração agora exige que o cursor de leitura das páginas Blob termine ex
 - CodeQL: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51931819349 — sucesso.
 - E2E 1–100: aprovados na mesma execução CI.
 
-**Limite remanescente:** após a restauração, documentos e holerites ainda são comparados principalmente por IDs/contagens. A conferência integral de metadados e bytes efetivamente persistidos continua pendente e permanece como próxima tarefa da auditoria.
+**Resultado atualizado — conferência integral pós-gravação aprovada (2026-12-26):** documentos e holerites agora são verificados após a persistência. Metadados dos documentos são comparados canonicamente; páginas Blob são conferidas por quantidade, MIME, tamanho e bytes, em blocos de 1 MiB. Holerites são comparados integralmente por serialização determinística. Testes de injeção alteram metadados e bytes do documento (incluindo bit flip do mesmo tamanho em fixture de 1 MiB + 17 bytes) e o conteúdo do holerite após a gravação; em ambos os casos a restauração detecta a divergência e executa rollback.
+
+- CI #352: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51932405375 — sucesso, incluindo a suíte Chromium E2E 1–100.
+- CodeQL: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51932405430 — sucesso.
+
+**Limite:** isso fecha a conferência pós-gravação dos documentos e holerites cobertos pelos verificadores, mas não valida semanticamente todos os demais domínios, referências cruzadas, assinaturas binárias/MIME permitido ou limites agregados do MHBK. Compatibilidade legada e testes em dispositivos físicos continuam como critérios separados.
