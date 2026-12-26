@@ -20,6 +20,25 @@
     return (typeof id === 'string' && id.length > 0 && id.length <= 256) ||
       Number.isSafeInteger(id);
   }
+  const CATALOG_KEY = 'catalog';
+  const CATALOG_MAX_ENTRIES = 4096;
+  const CATALOG_MAX_JSON_LENGTH = 1024 * 1024;
+  function catalogRecordKey(store, id) { return JSON.stringify([store, id]); }
+  function validCatalogPayload(value, revision) {
+    if (!hasExactKeys(value, ['format', 'revision', 'entries']) || value.format !== 1 ||
+        value.revision !== revision || !Array.isArray(value.entries) ||
+        value.entries.length > CATALOG_MAX_ENTRIES) return false;
+    let previous = null;
+    for (const entry of value.entries) {
+      if (typeof entry !== 'string' || entry.length > 300 || (previous !== null && entry <= previous)) return false;
+      let identity;
+      try { identity = JSON.parse(entry); } catch (_) { return false; }
+      if (!Array.isArray(identity) || identity.length !== 2 || !validStore(identity[0]) ||
+          !validId(identity[1]) || catalogRecordKey(identity[0], identity[1]) !== entry) return false;
+      previous = entry;
+    }
+    try { return JSON.stringify(value).length <= CATALOG_MAX_JSON_LENGTH; } catch (_) { return false; }
+  }
 
   function requestResult(request) {
     return new Promise((resolve, reject) => {
@@ -115,6 +134,48 @@
       return result;
     }
 
+    async function readAuthenticatedStateRows() {
+      const database = await ensureOpen();
+      const tx = database.transaction(STORES.meta, 'readonly');
+      const done = transactionDone(tx);
+      const store = tx.objectStore(STORES.meta);
+      const rows = await Promise.all([
+        requestResult(store.get('revision')),
+        requestResult(store.get('revisionEnvelope')),
+        requestResult(store.get(CATALOG_KEY))
+      ]);
+      await done;
+      return { revisionRow: rows[0], envelopeRow: rows[1], catalogRow: rows[2] };
+    }
+
+    async function openCatalogRow(row, revision, secret) {
+      if (!hasExactKeys(row, ['key', 'envelope']) || row.key !== CATALOG_KEY || !row.envelope)
+        throw new Error('Manifesto autenticado ausente ou malformado.');
+      const opened = await root.MeuHubVault.openRecord(row.envelope, secret, '1', undefined,
+        { store: 'meta', id: CATALOG_KEY, revision });
+      if (!validCatalogPayload(opened.value, revision)) throw new Error('Payload do manifesto inválido.');
+      return opened.value;
+    }
+
+    async function authenticatedState(secret) {
+      let rows;
+      try { rows = await readAuthenticatedStateRows(); }
+      catch (error) { return { ok: false, code: 'STORAGE', error: error.message }; }
+      const rr = rows.revisionRow, er = rows.envelopeRow;
+      if (!hasExactKeys(rr, ['key', 'value']) || rr.key !== 'revision' ||
+          !Number.isSafeInteger(rr.value) || rr.value < 0 ||
+          !hasExactKeys(er, ['key', 'envelope']) || er.key !== 'revisionEnvelope' || !er.envelope)
+        return { ok: false, code: 'CORRUPT' };
+      let revision, catalog;
+      try {
+        revision = await root.MeuHubRevisionIntegrity.open(er.envelope, secret);
+        if (revision !== rr.value) return { ok: false, code: 'CORRUPT' };
+        catalog = await openCatalogRow(rows.catalogRow, revision, secret);
+      } catch (_) { return { ok: false, code: 'CORRUPT' }; }
+      return { ok: true, revision, envelope: root.MeuHubRevisionIntegrity.snapshot(er.envelope),
+        catalogRow: { key: CATALOG_KEY, envelope: rows.catalogRow.envelope }, catalog };
+    }
+
     async function readRevisionRows() {
       const database = await ensureOpen();
       const tx = database.transaction(STORES.meta, 'readonly');
@@ -187,8 +248,9 @@
         return { ok: false, code: 'STORAGE', error: error.message };
       }
 
-      if (verifier || revisionRows.revisionRow || revisionRows.envelopeRow) {
-        if (!verifier || !revisionRows.revisionRow || !revisionRows.envelopeRow) {
+      const catalogRow = await readMeta(CATALOG_KEY).catch(() => null);
+      if (verifier || revisionRows.revisionRow || revisionRows.envelopeRow || catalogRow) {
+        if (!verifier || !revisionRows.revisionRow || !revisionRows.envelopeRow || !catalogRow) {
           return { ok: false, code: 'CORRUPT' };
         }
         return unlock(secret);
@@ -196,6 +258,7 @@
 
       let verifierEnvelope;
       let revisionEnvelope;
+      let catalogEnvelope;
       try {
         verifierEnvelope = await root.MeuHubVault.sealRecord(
           { purpose: 'MeuHubEncryptedStorageVerifier', version: 1 },
@@ -203,6 +266,8 @@
           { store: 'meta', id: 'verifier', revision: 1 }
         );
         revisionEnvelope = await root.MeuHubRevisionIntegrity.seal(0, secret);
+        catalogEnvelope = await root.MeuHubVault.sealRecord({ format: 1, revision: 0, entries: [] },
+          secret, '1', undefined, { store: 'meta', id: CATALOG_KEY, revision: 0 });
       } catch (error) {
         return { ok: false, code: 'ENCODING_OR_CRYPTO', error: error.message };
       }
@@ -216,6 +281,7 @@
         store.add({ key: 'verifier', envelope: verifierEnvelope });
         store.add({ key: 'revision', value: 0 });
         store.add({ key: 'revisionEnvelope', envelope: revisionEnvelope });
+        store.add({ key: CATALOG_KEY, envelope: catalogEnvelope });
         await done;
       } catch (error) {
         // A synchronous IndexedDB request error does not guarantee transaction abort.
@@ -269,7 +335,7 @@
       }
       if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
 
-      const state = await authenticatedRevision(secret);
+      const state = await authenticatedState(secret);
       if (!state.ok) return state;
       if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
       passphrase = secret;
@@ -319,18 +385,17 @@
         const recordStore = tx.objectStore(STORES.records);
         const revisionRequest = meta.get('revision');
         const envelopeRequest = meta.get('revisionEnvelope');
+        const catalogRequest = meta.get(CATALOG_KEY);
         const recordRequest = recordStore.get(key);
-        const rows = await Promise.all([
-          requestResult(revisionRequest),
-          requestResult(envelopeRequest),
-          requestResult(recordRequest)
-        ]);
+        const rows = await Promise.all([requestResult(revisionRequest), requestResult(envelopeRequest),
+          requestResult(catalogRequest), requestResult(recordRequest)]);
         await done;
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
 
         const revisionRow = rows[0];
         const envelopeRow = rows[1];
-        const row = rows[2];
+        const catalogRow = rows[2];
+        const row = rows[3];
         if (!hasExactKeys(revisionRow, ['key', 'value']) || revisionRow.key !== 'revision' ||
             !Number.isSafeInteger(revisionRow.value) || revisionRow.value < 0 ||
             !hasExactKeys(envelopeRow, ['key', 'envelope']) || envelopeRow.key !== 'revisionEnvelope' ||
@@ -353,6 +418,15 @@
           return { ok: false, code: 'CORRUPT' };
         }
 
+        stage = 'catalog-authentication';
+        let catalog;
+        try { catalog = await openCatalogRow(catalogRow, authenticatedRevision, secret); }
+        catch (_) { invalidateSession(secret, generation); return { ok: false, code: 'CORRUPT' }; }
+        if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
+        const listed = catalog.entries.includes(key);
+        if ((!row && listed) || (row && !listed)) {
+          invalidateSession(secret, generation); return { ok: false, code: 'CORRUPT' };
+        }
         if (!row) return { ok: true, found: false, value: null, revision: authenticatedRevision };
         if (!hasExactKeys(row, ['key', 'store', 'id', 'revision', 'envelope']) ||
             row.key !== key || row.store !== storeName || row.id !== id ||
@@ -377,7 +451,7 @@
         };
       } catch (error) {
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
-        if (stage === 'revision-authentication' || stage === 'record-authentication') {
+        if (stage === 'revision-authentication' || stage === 'catalog-authentication' || stage === 'record-authentication') {
           invalidateSession(secret, generation);
           return { ok: false, code: 'CORRUPT' };
         }
@@ -396,7 +470,7 @@
       const nextRevision = expectedRevision + 1;
       if (!Number.isSafeInteger(nextRevision)) return { ok: false, code: 'INVALID_ARGUMENT' };
 
-      const snapshot = await authenticatedRevision(secret);
+      const snapshot = await authenticatedState(secret);
       if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
       if (!snapshot.ok) {
         if (snapshot.code === 'CORRUPT') invalidateSession(secret, generation);
@@ -406,14 +480,22 @@
         return { ok: false, code: 'CONFLICT', revision: snapshot.revision };
       }
 
-      let recordEnvelope;
-      let nextRevisionEnvelope;
+      const recordKey = catalogRecordKey(storeName, id);
+      const nextEntries = snapshot.catalog.entries.slice();
+      if (!nextEntries.includes(recordKey)) { nextEntries.push(recordKey); nextEntries.sort(); }
+      const nextCatalogPayload = { format: 1, revision: nextRevision, entries: nextEntries };
+      if (nextEntries.length > CATALOG_MAX_ENTRIES ||
+          JSON.stringify(nextCatalogPayload).length > CATALOG_MAX_JSON_LENGTH)
+        return { ok: false, code: 'CATALOG_LIMIT' };
+      let recordEnvelope, nextRevisionEnvelope, nextCatalogEnvelope;
       try {
         recordEnvelope = await root.MeuHubVault.sealStructuredRecord(
           value, secret, '1',
           { store: storeName, id, revision: nextRevision }
         );
         nextRevisionEnvelope = await root.MeuHubRevisionIntegrity.seal(nextRevision, secret);
+        nextCatalogEnvelope = await root.MeuHubVault.sealRecord(nextCatalogPayload, secret, '1', undefined,
+          { store: 'meta', id: CATALOG_KEY, revision: nextRevision });
       } catch (error) {
         return { ok: false, code: 'ENCODING_OR_CRYPTO', error: error.message };
       }
@@ -421,6 +503,7 @@
 
       let tx = null;
       let conflict = false;
+      let corrupt = false;
       let writeError = null;
       try {
         const database = await ensureOpen();
@@ -432,27 +515,34 @@
         const records = tx.objectStore(STORES.records);
         const revisionRequest = meta.get('revision');
         const envelopeRequest = meta.get('revisionEnvelope');
-        let revisionReady = false;
-        let envelopeReady = false;
-        let currentRevision;
-        let currentEnvelope;
+        const catalogRequest = meta.get(CATALOG_KEY);
+        const existingRecordRequest = records.get(recordKey);
+        let revisionReady = false, envelopeReady = false, catalogReady = false, existingRecordReady = false;
+        let currentRevision, currentEnvelope, currentCatalog, existingRecord;
 
         const compareAndWrite = () => {
-          if (!revisionReady || !envelopeReady) return;
+          if (!revisionReady || !envelopeReady || !catalogReady || !existingRecordReady) return;
           if (!sessionIsCurrent(secret, generation)) {
             try { tx.abort(); } catch (_) {}
             return;
           }
           if (!currentRevision || currentRevision.value !== snapshot.revision ||
               !currentEnvelope || !currentEnvelope.envelope ||
-              !root.MeuHubRevisionIntegrity.equal(currentEnvelope.envelope, snapshot.envelope)) {
+              !root.MeuHubRevisionIntegrity.equal(currentEnvelope.envelope, snapshot.envelope) ||
+              !currentCatalog || !currentCatalog.envelope ||
+              JSON.stringify(currentCatalog.envelope) !== JSON.stringify(snapshot.catalogRow.envelope)) {
             conflict = true;
+            try { tx.abort(); } catch (_) {}
+            return;
+          }
+          if (snapshot.catalog.entries.includes(recordKey) !== !!existingRecord) {
+            corrupt = true;
             try { tx.abort(); } catch (_) {}
             return;
           }
           try {
             records.put({
-              key: JSON.stringify([storeName, id]),
+              key: recordKey,
               store: storeName,
               id,
               revision: nextRevision,
@@ -460,6 +550,7 @@
             });
             meta.put({ key: 'revision', value: nextRevision });
             meta.put({ key: 'revisionEnvelope', envelope: nextRevisionEnvelope });
+            meta.put({ key: CATALOG_KEY, envelope: nextCatalogEnvelope });
           } catch (error) {
             // Synchronous request creation errors inside IDB callbacks do not
             // reliably abort the transaction. Abort explicitly to preserve atomicity.
@@ -478,6 +569,8 @@
           envelopeReady = true;
           compareAndWrite();
         };
+        catalogRequest.onsuccess = () => { currentCatalog = catalogRequest.result; catalogReady = true; compareAndWrite(); };
+        existingRecordRequest.onsuccess = () => { existingRecord = existingRecordRequest.result; existingRecordReady = true; compareAndWrite(); };
         await done;
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         return { ok: true, revision: nextRevision };
@@ -489,6 +582,7 @@
         }
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         if (conflict) return { ok: false, code: 'CONFLICT' };
+        if (corrupt) { invalidateSession(secret, generation); return { ok: false, code: 'CORRUPT' }; }
         const failure = writeError || error;
         return { ok: false, code: 'STORAGE', error: failure.message };
       } finally {
