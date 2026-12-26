@@ -2233,23 +2233,25 @@ async def run_tests():
               const second = MeuHubEncryptedStorage.create({ dbName });
               const init = await first.initialize(pass);
               if (!init.ok) throw new Error('init58: ' + JSON.stringify(init));
-              const unlock = await second.initialize(pass);
-              if (!unlock.ok) throw new Error('second init58: ' + JSON.stringify(unlock));
+              const excluded = await second.initialize(pass);
+              first.lock();
+              const retry = await second.initialize(pass);
+              if (!retry.ok) throw new Error('retry58: ' + JSON.stringify(retry));
               const outcomes = await Promise.all([
-                first.commit('docs', 'instance-a', { from: 'a' }, 0),
+                second.commit('docs', 'instance-a', { from: 'a' }, 0),
                 second.commit('docs', 'instance-b', { from: 'b' }, 0)
               ]);
               const successes = outcomes.filter(item => item.ok).length;
               const conflicts = outcomes.filter(item => item.code === "CONFLICT").length;
-              const finalRevision = await first.getRevision();
+              const finalRevision = await second.getRevision();
               await first.close();
               await second.close();
               await new Promise(resolve => { const req = indexedDB.deleteDatabase(dbName); req.onsuccess = req.onerror = req.onblocked = resolve; });
-              return { successes, conflicts, revision: finalRevision.revision };
+              return { excludedCode: excluded.code, retryOk: retry.ok, successes, conflicts, revision: finalRevision.revision };
             })()""")
-            assert res58["successes"] == 1 and res58["conflicts"] == 1, f"res58={res58}"
-            assert res58["revision"] == 1, f"res58={res58}"
-            print("PASS E2E 58: duas instâncias independentes não confirmam a mesma revisão")
+            assert res58["excludedCode"] == "SESSION_IN_USE" and res58["retryOk"], f"res58={res58}"
+            assert res58["successes"] == 1 and res58["conflicts"] == 1 and res58["revision"] == 1, f"res58={res58}"
+            print("PASS E2E 58: exclusividade de sessão e CAS entre commits concorrentes da mesma instância")
 
             print("START E2E 59: falha ao gravar envelope autenticado reverte toda a transação", flush=True)
             res59 = await cdp_eval(ws, 456, """(async () => {
@@ -2288,14 +2290,20 @@ async def run_tests():
               const first = MeuHubEncryptedStorage.create({ dbName });
               const second = MeuHubEncryptedStorage.create({ dbName });
               const results = await Promise.all([first.initialize(pass), second.initialize(pass)]);
-              const revisions = await Promise.all([first.getRevision(), second.getRevision()]);
+              const winner = results[0].ok ? first : second;
+              const loser = results[0].ok ? second : first;
+              const excluded = results[0].ok ? results[1] : results[0];
+              const winnerLock = winner.lock();
+              const retry = await loser.initialize(pass);
+              const revision = await loser.getRevision();
               await first.close();
               await second.close();
               await new Promise(resolve => { const req = indexedDB.deleteDatabase(dbName); req.onsuccess = req.onerror = req.onblocked = resolve; });
-              return { bothReady: results.every(item => item.ok), revisionsValid: revisions.every(item => item.ok && item.revision === 0) };
+              return { winnerOk: results.some(item => item.ok), excludedCode: excluded.code, winnerLock: winnerLock.ok, retryOk: retry.ok, revision: revision.revision };
             })()""")
-            assert res60["bothReady"] and res60["revisionsValid"], f"res60={res60}"
-            print("PASS E2E 60: inicialização concorrente converge para um único estado íntegro")
+            assert res60["winnerOk"] and res60["excludedCode"] == "SESSION_IN_USE", f"res60={res60}"
+            assert res60["winnerLock"] and res60["retryOk"] and res60["revision"] == 0, f"res60={res60}"
+            print("PASS E2E 60: inicialização concorrente mantém exclusividade e permite transferência")
 
 
 
