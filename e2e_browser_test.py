@@ -2668,9 +2668,14 @@ async def run_tests():
                     assert ready68, "Second tab failed to initialize"
                     db_name_68 = "mh_vault_test_e2e68"
                     pass_68 = "frase-senha isolada para concorrencia entre abas"
+                    await cdp_call(second_ws, 679, "Fetch.enable", {"patterns": [{"urlPattern": "https://*", "requestStage": "Request"}]})
                     source_68 = codec_source + "\\n" + vault_source + "\\n" + revision_source + "\\n" + adapter_source
-                    setup_first = await cdp_eval(ws, 770, "(async () => { " + " + json.dumps(source_68) + " + " const dbName = '" + db_name_68 + "'; const a = MeuHubEncryptedStorage.create({dbName}); const init = await a.initialize('" + pass_68 + "'); if (!init.ok) throw new Error('init68a: ' + JSON.stringify(init)); window.__mh68a = a; return {ok:init.ok, revision:init.revision}; })()")
-                    setup_second = await cdp_eval(second_ws, 771, "(async () => { " + " + json.dumps(source_68) + " + " const dbName = '" + db_name_68 + "'; const b = MeuHubEncryptedStorage.create({dbName}); const unlocked = await b.unlock('" + pass_68 + "'); if (!unlocked.ok) throw new Error('unlock68b: ' + JSON.stringify(unlocked)); window.__mh68b = b; return {ok:unlocked.ok, revision:unlocked.revision}; })()")
+                    db_name_js = json.dumps(db_name_68)
+                    pass_js = json.dumps(pass_68)
+                    setup_first_expr = "(async () => { " + source_68 + "\\n const dbName = " + db_name_js + "; const a = MeuHubEncryptedStorage.create({dbName}); const init = await a.initialize(" + pass_js + "); if (!init.ok) throw new Error('init68a: ' + JSON.stringify(init)); window.__mh68a = a; return {ok:init.ok, revision:init.revision}; })()"
+                    setup_second_expr = "(async () => { " + source_68 + "\\n const dbName = " + db_name_js + "; const b = MeuHubEncryptedStorage.create({dbName}); const unlocked = await b.unlock(" + pass_js + "); if (!unlocked.ok) throw new Error('unlock68b: ' + JSON.stringify(unlocked)); window.__mh68b = b; return {ok:unlocked.ok, revision:unlocked.revision}; })()"
+                    setup_first = await cdp_eval(ws, 770, setup_first_expr)
+                    setup_second = await cdp_eval(second_ws, 771, setup_second_expr)
                     assert setup_first["ok"] and setup_second["ok"] and setup_first["revision"] == setup_second["revision"] == 0, f"setup68: {setup_first}, {setup_second}"
                     result_a, result_b = await asyncio.gather(
                         cdp_eval(ws, 772, "window.__mh68a.commit('docs','tab-a',{writer:'tab-a'},0)"),
