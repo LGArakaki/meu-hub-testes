@@ -79,7 +79,7 @@ function makeEnv() {
   };
 }
 
-async function makeBackup(env, stateOverride = null) {
+async function makeBackup(env, stateOverride = null, trailingBytes = 0) {
   const payload = {
     version: 2,
     state: stateOverride || { companies: [{ id: 'company-restored', name: 'Estado restaurado' }], records: [{ id: 'record-restored' }] },
@@ -88,8 +88,11 @@ async function makeBackup(env, stateOverride = null) {
   };
   const json = new TextEncoder().encode(JSON.stringify(payload));
   const body = await new Blob([new Uint32Array([json.length]), json]).arrayBuffer();
-  const digest = new Uint8Array(await webcrypto.subtle.digest('SHA-256', body));
-  const plain = await new Blob([digest, body]).arrayBuffer();
+  const bodyWithTrailing = trailingBytes > 0
+    ? await new Blob([body, new Uint8Array(trailingBytes).fill(0xA5)]).arrayBuffer()
+    : body;
+  const digest = new Uint8Array(await webcrypto.subtle.digest('SHA-256', bodyWithTrailing));
+  const plain = await new Blob([digest, bodyWithTrailing]).arrayBuffer();
   const salt = webcrypto.getRandomValues(new Uint8Array(16)), iv = webcrypto.getRandomValues(new Uint8Array(12));
   const key = await env.ctx.deriveAesKey('FaultTest123', salt);
   const cipher = await webcrypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain);
@@ -115,6 +118,17 @@ async function assertOriginalDataRestored(env, label) {
 }
 
 async function run() {
+  {
+    const env = makeEnv(), backup = await makeBackup(env, null, 7);
+    await assert.rejects(
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      /bytes excedentes ou dados não referenciados/
+    );
+    assert.ok(!env.events.some(event => event.startsWith('write-')),
+      'backup com bytes excedentes deve ser rejeitado antes de qualquer gravação');
+    await assertOriginalDataRestored(env, 'rejeição de bytes excedentes');
+    console.log('PASS: restauração MHBK rejeita bytes excedentes antes de alterar qualquer dado');
+  }
   {
     const env = makeEnv();
     const duplicateState = {
