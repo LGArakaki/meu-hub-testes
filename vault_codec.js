@@ -93,7 +93,7 @@
         return ['array', items];
       }
 
-      if (value instanceof Date) {
+      if (Object.prototype.toString.call(value) === '[object Date]') {
         const time = value.getTime();
         if (!Number.isFinite(time)) throw new Error('Data inválida não pode ser armazenada.');
         return ['date', value.toISOString()];
@@ -112,19 +112,19 @@
         return ['blob', value.type, value.size, bytesToBase64(new Uint8Array(bytes), state)];
       }
 
-      if (value instanceof ArrayBuffer) {
+      if (Object.prototype.toString.call(value) === '[object ArrayBuffer]') {
         return ['arraybuffer', value.byteLength,
           bytesToBase64(new Uint8Array(value), state)];
       }
 
       if (ArrayBuffer.isView(value)) {
-        if (value instanceof DataView) {
+        if (Object.prototype.toString.call(value) === '[object DataView]') {
           return ['dataview', value.byteLength,
             bytesToBase64(new Uint8Array(value.buffer, value.byteOffset, value.byteLength), state)];
         }
         const name = value.constructor && value.constructor.name;
         if (!Object.prototype.hasOwnProperty.call(typedArrays, name) ||
-            !(value instanceof typedArrays[name])) {
+            Object.prototype.toString.call(value) !== '[object ' + name + ']') {
           throw new Error('Tipo de TypedArray não suportado.');
         }
         return ['typedarray', name, value.length, value.byteLength,
