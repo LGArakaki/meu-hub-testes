@@ -225,6 +225,7 @@
       if (passphrase === secret && sessionGeneration === generation) {
         passphrase = null;
         sessionGeneration += 1;
+        releaseSessionLock(generation);
       }
     }
 
