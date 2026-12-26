@@ -28,12 +28,15 @@ jobs:
       - name: Validate JavaScript syntax
         run: |
           set -eu
-          for file in app.js backup.js calculations.js dashboard.js documentos.js financas.js ponto.js storage.js vault.js relationship_validation.js; do
+          for file in app.js backup.js calculations.js dashboard.js documentos.js financas.js ponto.js storage.js vault.js vault_codec.js relationship_validation.js; do
             node --check "$file"
           done
 
       - name: Run local vault crypto tests
         run: node test_local_vault.js
+
+      - name: Run binary vault codec tests
+        run: node test_vault_codec.js
 
       - name: Run calculation tests
         run: node test_calculations.js
