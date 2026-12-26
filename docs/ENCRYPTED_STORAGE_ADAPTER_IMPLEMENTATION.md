@@ -57,11 +57,11 @@ O teste E2E isolado no Chromium cobre:
 - O adaptador experimental aceita somente bancos com prefixo `mh_vault_test_`; essa restrição é intencional.
 - A frase-senha permanece como string em memória enquanto desbloqueado; `lock()` remove a referência do módulo, mas JavaScript não garante apagamento físico da memória.
 - Os metadados de roteamento (store, ID e revisão) ficam visíveis; conteúdo do registro e anexos ficam no envelope autenticado.
-- A suíte automatizada atual cobre quota excedida por injeção de falha (não uma condição real de armazenamento cheio), falhas em cada um dos três writes iniciais e em cada um dos três writes do commit. CI concluiu com sucesso para os commits `5f3ecdfd9d8d0123db58170f31acde3dc05b14b7` (E2E 65) e `89fd0d8bc1bc6629627df353eee3aa8c74070580` (E2E 66). CodeQL concluiu com sucesso para E2E 65 e permanecia em execução para E2E 66 na última consulta. O CodeQL também concluiu com sucesso para o commit `816810b79e77f4b00c2de861caa9fb118a753f8c`. Ainda faltam testes de encerramento abrupto, recuperação após fechamento inesperado, múltiplas conexões/abas e desempenho em Android físico.
+- A suíte automatizada atual cobre quota excedida por injeção de falha (não uma condição real de armazenamento cheio), falhas em cada um dos três writes iniciais e em cada um dos três writes do commit. CI e CodeQL passaram nas execuções posteriores documentadas abaixo. Os E2E 69–72 cobrem encerramento abrupto de aba e crash do renderer; os E2E 81–90 cobrem coordenação Web Locks entre abas. Ainda faltam ensaios em Android físico e desempenho em dispositivos móveis.
 - Não há política automática de bloqueio por inatividade ou mudança de visibilidade; a coordenação entre abas usa Web Locks e falha fechada quando indisponível.
 - Esta implementação não substitui backups e não deve receber dados pessoais reais.
 
-**Conclusão:** esta etapa fornece um protótipo transacional com revisão global autenticada e cobertura automatizada ampliada. CI e CodeQL passaram no commit indicado acima, mas isso não substitui testes em dispositivos reais nem cobre todos os cenários de interrupção e múltiplas abas. Ela não conclui a criptografia integral do Meu Hub e não autoriza ativação ou migração.
+**Conclusão:** esta etapa fornece um protótipo transacional com revisão global autenticada e coordenação de sessão entre abas, com cobertura automatizada ampliada. Os resultados de CI e CodeQL documentados nas seções posteriores não substituem testes em dispositivos reais nem cobrem todos os cenários de falha. Ela não conclui a criptografia integral do Meu Hub e não autoriza ativação ou migração.
 
 
 ### E2E 67 — persistência após reload real
