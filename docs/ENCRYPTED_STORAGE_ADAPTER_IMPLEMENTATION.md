@@ -25,7 +25,15 @@ O nome do banco é restrito ao padrão `mh_vault_test_*` para impedir que esta v
 
 Resultados são discriminados por `ok` e `code`; conflitos retornam `CONFLICT`, tentativas bloqueadas retornam `LOCKED`, e falhas de leitura/autenticação retornam `CORRUPT`.
 
-## Integridade da revisão global\n\nO módulo adicional `revision_integrity.js` usa o contexto criptográfico reservado `meta/revision/1` e autentica um payload `MHREV` com o valor inteiro da revisão. O contador em claro é apenas auxiliar. O adaptador verifica a correspondência entre ambos no desbloqueio, em `getRevision`, antes de ler registros e antes de gravar. Divergência ou falha de autenticação retorna `CORRUPT` e invalida a sessão.\n\nA gravação usa comparação transacional do contador e do envelope integral observado, impedindo que duas instâncias com snapshots diferentes confirmem ambas a mesma revisão. Registro, contador e envelope são gravados atomicamente.\n\n## Garantias testadas nesta fase
+## Integridade da revisão global
+
+O módulo adicional `revision_integrity.js` usa o contexto criptográfico reservado `meta/revision/1` e autentica um payload `MHREV` com o valor inteiro da revisão. O contador em claro é apenas auxiliar. O adaptador verifica a correspondência entre ambos no desbloqueio, em `getRevision`, antes de ler registros e antes de gravar. Divergência ou falha de autenticação retorna `CORRUPT` e invalida a sessão.
+
+A gravação usa comparação transacional do contador e do envelope integral observado, impedindo que duas instâncias com snapshots diferentes confirmem ambas a mesma revisão. Registro, contador e envelope são gravados atomicamente.
+
+A leitura consulta o contador, o envelope autenticado e o registro na mesma transação readonly do IndexedDB. A autenticação criptográfica acontece depois que a transação termina. Isso evita combinar uma revisão global observada antes de uma gravação com um registro observado depois dela. A leitura também rejeita metadados de registro inconsistentes ou uma revisão individual maior que a revisão global autenticada.
+
+## Garantias testadas nesta fase
 
 O teste E2E isolado no Chromium cobre:
 
@@ -34,7 +42,7 @@ O teste E2E isolado no Chromium cobre:
 - lock/unlock e rejeição de frase-senha incorreta;
 - rejeição de adulteração do contexto autenticado;
 - rejeição de gravação com revisão obsoleta;
-- concorrência de duas gravações com a mesma revisão: somente uma pode confirmar.
+- concorrência de duas gravações com a mesma revisão: somente uma pode confirmar;\n- adulteração do contador auxiliar e do envelope de revisão (E2E 56/57);\n- concorrência entre duas instâncias independentes (E2E 58);\n- falha ao gravar o envelope autenticado com rollback integral (E2E 59);\n- inicialização simultânea em duas instâncias (E2E 60).
 
 ## Limites conhecidos — não liberar para uso real
 
@@ -43,8 +51,8 @@ O teste E2E isolado no Chromium cobre:
 - O adaptador experimental aceita somente bancos com prefixo `mh_vault_test_`; essa restrição é intencional.
 - A frase-senha permanece como string em memória enquanto desbloqueado; `lock()` remove a referência do módulo, mas JavaScript não garante apagamento físico da memória.
 - Os metadados de roteamento (store, ID e revisão) ficam visíveis; conteúdo do registro e anexos ficam no envelope autenticado.
-- Ainda faltam testes de quota, interrupção, falhas de transação em cada ponto, inicialização concorrente e falhas em cada um dos três writes iniciais, múltiplas instâncias/conexões, recuperação de banco e desempenho em Android físico.
+- Ainda faltam testes de quota, interrupção, falhas em cada um dos três writes iniciais, mais cenários de múltiplas conexões, recuperação de banco e desempenho em Android físico. A alteração mais recente de leitura por snapshot único precisa passar novamente pelo CI e CodeQL.
 - Não há política automática de bloqueio por inatividade nem coordenação de lock entre abas.
 - Esta implementação não substitui backups e não deve receber dados pessoais reais.
 
-**Conclusão:** esta etapa fornece um protótipo transacional com revisão global autenticada, ainda sujeito à conclusão do CI, revisão dos casos de concorrência/falha e validação em dispositivos reais. Ela não conclui a criptografia integral do Meu Hub e não autoriza ativação ou migração.
+**Conclusão:** esta etapa fornece um protótipo transacional com revisão global autenticada, ainda sujeito à validação da alteração mais recente, revisão adicional de falhas e validação em dispositivos reais. Ela não conclui a criptografia integral do Meu Hub e não autoriza ativação ou migração.
