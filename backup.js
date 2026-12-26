@@ -243,12 +243,10 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
   }
   const payloadTreeValidation = validateJsonBackupTree(info);
   if (!payloadTreeValidation.ok) throw new Error(payloadTreeValidation.reason);
-  if (info.state.payslipStatements !== undefined && info.state.payslipStatements !== null) {
-    const payslipCheck = validatePayslipStatementRecords(info.state.payslipStatements, 'state.payslipStatements');
-    if (!payslipCheck.ok) throw new Error(payslipCheck.reason);
+  const stateValidation = validateLegacyJsonBackup(info.state);
+  if (!stateValidation.ok) {
+    throw new Error('Estado do backup inválido: ' + stateValidation.reason);
   }
-  const companiesValidation = validateBackupObjectArray(info.state.companies, 'state.companies', 10000);
-  if (!companiesValidation.ok) throw new Error(companiesValidation.reason);
   if (info.docs !== undefined && info.docs !== null) {
     const docsValidation = validateBackupObjectArray(info.docs, 'docs');
     if (!docsValidation.ok) throw new Error(docsValidation.reason);
@@ -486,6 +484,7 @@ function validateJsonBackupTree(root) {
 function validateBackupObjectArray(value, fieldName, maxItems = 100000) {
   if (!Array.isArray(value)) return { ok: false, reason: 'O campo "' + fieldName + '" deve ser uma lista.' };
   if (value.length > maxItems) return { ok: false, reason: 'O campo "' + fieldName + '" excede o limite de ' + maxItems + ' itens.' };
+  const seenIds = new Set();
   for (let i = 0; i < value.length; i++) {
     const item = value[i];
     if (!item || typeof item !== 'object' || Array.isArray(item) || Object.getPrototypeOf(item) !== Object.prototype) {
@@ -494,8 +493,18 @@ function validateBackupObjectArray(value, fieldName, maxItems = 100000) {
     if (item.id !== undefined && typeof item.id !== 'string' && typeof item.id !== 'number') {
       return { ok: false, reason: 'Identificador inválido em "' + fieldName + '[' + i + ']".' };
     }
-    if (typeof item.id === 'string' && item.id.length > 128) {
-      return { ok: false, reason: 'Identificador excessivamente longo em "' + fieldName + '[' + i + ']".' };
+    if (typeof item.id === 'string' && (!item.id.trim() || item.id.length > 128)) {
+      return { ok: false, reason: 'Identificador vazio ou excessivamente longo em "' + fieldName + '[' + i + ']".' };
+    }
+    if (typeof item.id === 'number' && !Number.isFinite(item.id)) {
+      return { ok: false, reason: 'Identificador numérico inválido em "' + fieldName + '[' + i + ']".' };
+    }
+    if (item.id !== undefined) {
+      const canonicalId = typeof item.id + ':' + String(item.id);
+      if (seenIds.has(canonicalId)) {
+        return { ok: false, reason: 'Identificador duplicado em "' + fieldName + '[' + i + ']".' };
+      }
+      seenIds.add(canonicalId);
     }
   }
   return { ok: true };
