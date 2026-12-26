@@ -402,6 +402,7 @@
 
       let tx = null;
       let conflict = false;
+      let writeError = null;
       try {
         const database = await ensureOpen();
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
@@ -417,7 +418,6 @@
         let currentRevision;
         let currentEnvelope;
 
-        let writeError = null;
         const compareAndWrite = () => {
           if (!revisionReady || !envelopeReady) return;
           if (!sessionIsCurrent(secret, generation)) {
