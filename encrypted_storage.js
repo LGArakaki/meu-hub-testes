@@ -228,85 +228,84 @@
       }
     }
 
-    async function initialize(secret) {
-      if (typeof secret !== 'string' || secret.length < 12 || secret.length > 1024) {
-        return { ok: false, code: 'INVALID_PASSPHRASE' };
-      }
-      passphrase = null;
-      const attempt = ++sessionGeneration;
-      let database;
-      let verifier;
-      let revisionRows;
-      try {
-        database = await ensureOpen();
-        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-        verifier = await readMeta('verifier');
-        revisionRows = await readRevisionRows();
-        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-      } catch (error) {
-        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-        return { ok: false, code: 'STORAGE', error: error.message };
-      }
+    const sessionLockName = 'meuhub:vault-session:' + name;
+    let heldSessionRelease = null;
+    let heldSessionAttempt = 0;
+    let pendingSessionLock = null;
 
-      const catalogRow = await readMeta(CATALOG_KEY).catch(() => null);
-      if (verifier || revisionRows.revisionRow || revisionRows.envelopeRow || catalogRow) {
-        if (!verifier || !revisionRows.revisionRow || !revisionRows.envelopeRow || !catalogRow) {
-          return { ok: false, code: 'CORRUPT' };
-        }
-        return unlock(secret);
+    function releaseSessionLock(attempt) {
+      if (pendingSessionLock && (attempt === undefined || pendingSessionLock.attempt === attempt)) {
+        pendingSessionLock.cancelled = true;
+        if (pendingSessionLock.release) pendingSessionLock.release();
       }
-
-      let verifierEnvelope;
-      let revisionEnvelope;
-      let catalogEnvelope;
-      try {
-        verifierEnvelope = await root.MeuHubVault.sealRecord(
-          { purpose: 'MeuHubEncryptedStorageVerifier', version: 1 },
-          secret, '1', undefined,
-          { store: 'meta', id: 'verifier', revision: 1 }
-        );
-        revisionEnvelope = await root.MeuHubRevisionIntegrity.seal(0, secret);
-        catalogEnvelope = await root.MeuHubVault.sealRecord({ format: 1, revision: 0, entries: [] },
-          secret, '1', undefined, { store: 'meta', id: CATALOG_KEY, revision: 1 });
-      } catch (error) {
-        return { ok: false, code: 'ENCODING_OR_CRYPTO', error: error.message };
+      if (heldSessionRelease && (attempt === undefined || heldSessionAttempt === attempt)) {
+        const release = heldSessionRelease;
+        heldSessionRelease = null;
+        heldSessionAttempt = 0;
+        try { release(); } catch (_) {}
       }
-      if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-
-      const tx = database.transaction(STORES.meta, 'readwrite');
-      activeTransactions.add(tx);
-      const done = transactionDone(tx);
-      try {
-        const store = tx.objectStore(STORES.meta);
-        store.add({ key: 'verifier', envelope: verifierEnvelope });
-        store.add({ key: 'revision', value: 0 });
-        store.add({ key: 'revisionEnvelope', envelope: revisionEnvelope });
-        store.add({ key: CATALOG_KEY, envelope: catalogEnvelope });
-        await done;
-      } catch (error) {
-        // A synchronous IndexedDB request error does not guarantee transaction abort.
-        // Explicitly abort so a failure on any initialization write cannot persist a
-        // partially-created verifier/revision state.
-        try { tx.abort(); } catch (_) {}
-        try { await done; } catch (_) {}
-        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-        let current;
-        try { current = await readMeta('verifier'); } catch (_) {}
-        if (!current) return { ok: false, code: 'STORAGE', error: error.message };
-      } finally {
-        activeTransactions.delete(tx);
-      }
-      if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-      const result = await unlock(secret);
-      return result.ok ? { ok: true, revision: 0, created: true } : result;
     }
 
-    async function unlock(secret) {
-      if (typeof secret !== 'string' || secret.length < 12 || secret.length > 1024) {
-        return { ok: false, code: 'INVALID_PASSPHRASE' };
+    async function acquireSessionLock(attempt) {
+      const nav = root.navigator;
+      if (root.isSecureContext !== true || !nav || !nav.locks ||
+          typeof nav.locks.request !== 'function') {
+        return { ok: false, code: 'COORDINATION_UNAVAILABLE' };
       }
-      passphrase = null;
-      const attempt = ++sessionGeneration;
+      if (pendingSessionLock || heldSessionRelease) {
+        return { ok: false, code: 'SESSION_IN_USE' };
+      }
+
+      let resolveGrant;
+      const grant = new Promise(resolve => { resolveGrant = resolve; });
+      const pending = {
+        attempt,
+        cancelled: false,
+        release: null,
+        releaseHold: null
+      };
+      pendingSessionLock = pending;
+
+      try {
+        const requestPromise = nav.locks.request(sessionLockName,
+          { mode: 'exclusive', ifAvailable: true }, async lock => {
+            if (!lock) {
+              resolveGrant({ acquired: false });
+              return;
+            }
+            if (pending.cancelled || closed || sessionGeneration !== attempt) {
+              resolveGrant({ acquired: true, cancelled: true });
+              return;
+            }
+            let released = false;
+            const hold = new Promise(resolve => { pending.releaseHold = resolve; });
+            pending.release = () => {
+              if (released) return;
+              released = true;
+              pending.releaseHold();
+            };
+            resolveGrant({ acquired: true, cancelled: false });
+            await hold;
+          });
+        requestPromise.catch(error => resolveGrant({ error }));
+      } catch (error) {
+        resolveGrant({ error });
+      }
+
+      const result = await grant;
+      if (pendingSessionLock === pending) pendingSessionLock = null;
+      if (result.error) return { ok: false, code: 'COORDINATION_UNAVAILABLE', error: result.error.message };
+      if (!result.acquired) return { ok: false, code: 'SESSION_IN_USE' };
+      if (result.cancelled || pending.cancelled || closed || sessionGeneration !== attempt) {
+        if (pending.release) pending.release();
+        return { ok: false, code: 'LOCKED' };
+      }
+      heldSessionRelease = pending.release;
+      heldSessionAttempt = attempt;
+      return { ok: true };
+    }
+
+    async function unlockWithHeldLock(secret, attempt) {
       let verifier;
       try {
         verifier = await readMeta('verifier');
@@ -342,9 +341,118 @@
       return { ok: true, revision: state.revision };
     }
 
+    async function initialize(secret) {
+      if (typeof secret !== 'string' || secret.length < 12 || secret.length > 1024) {
+        return { ok: false, code: 'INVALID_PASSPHRASE' };
+      }
+      if (closed) return { ok: false, code: 'LOCKED' };
+      lock();
+      const attempt = ++sessionGeneration;
+      let keepLock = false;
+      try {
+        const acquired = await acquireSessionLock(attempt);
+        if (!acquired.ok) return acquired;
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+
+        let database;
+        let verifier;
+        let revisionRows;
+        let catalogRow;
+        try {
+          database = await ensureOpen();
+          if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+          verifier = await readMeta('verifier');
+          revisionRows = await readRevisionRows();
+          catalogRow = await readMeta(CATALOG_KEY);
+          if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+        } catch (error) {
+          if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+          return { ok: false, code: 'STORAGE', error: error.message };
+        }
+
+        if (verifier || revisionRows.revisionRow || revisionRows.envelopeRow || catalogRow) {
+          if (!verifier || !revisionRows.revisionRow || !revisionRows.envelopeRow || !catalogRow) {
+            return { ok: false, code: 'CORRUPT' };
+          }
+          const result = await unlockWithHeldLock(secret, attempt);
+          if (result.ok) keepLock = true;
+          return result;
+        }
+
+        let verifierEnvelope;
+        let revisionEnvelope;
+        let catalogEnvelope;
+        try {
+          verifierEnvelope = await root.MeuHubVault.sealRecord(
+            { purpose: 'MeuHubEncryptedStorageVerifier', version: 1 },
+            secret, '1', undefined,
+            { store: 'meta', id: 'verifier', revision: 1 }
+          );
+          revisionEnvelope = await root.MeuHubRevisionIntegrity.seal(0, secret);
+          catalogEnvelope = await root.MeuHubVault.sealRecord({ format: 1, revision: 0, entries: [] },
+            secret, '1', undefined, { store: 'meta', id: CATALOG_KEY, revision: 1 });
+        } catch (error) {
+          return { ok: false, code: 'ENCODING_OR_CRYPTO', error: error.message };
+        }
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+
+        const tx = database.transaction(STORES.meta, 'readwrite');
+        activeTransactions.add(tx);
+        const done = transactionDone(tx);
+        try {
+          const store = tx.objectStore(STORES.meta);
+          store.add({ key: 'verifier', envelope: verifierEnvelope });
+          store.add({ key: 'revision', value: 0 });
+          store.add({ key: 'revisionEnvelope', envelope: revisionEnvelope });
+          store.add({ key: CATALOG_KEY, envelope: catalogEnvelope });
+          await done;
+        } catch (error) {
+          try { tx.abort(); } catch (_) {}
+          try { await done; } catch (_) {}
+          if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+          return { ok: false, code: 'STORAGE', error: error.message };
+        } finally {
+          activeTransactions.delete(tx);
+        }
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+        const result = await unlockWithHeldLock(secret, attempt);
+        if (result.ok) keepLock = true;
+        return result.ok ? { ok: true, revision: 0, created: true } : result;
+      } finally {
+        if (!keepLock) {
+          passphrase = null;
+          releaseSessionLock(attempt);
+        }
+      }
+    }
+
+    async function unlock(secret) {
+      if (typeof secret !== 'string' || secret.length < 12 || secret.length > 1024) {
+        return { ok: false, code: 'INVALID_PASSPHRASE' };
+      }
+      if (closed) return { ok: false, code: 'LOCKED' };
+      lock();
+      const attempt = ++sessionGeneration;
+      let keepLock = false;
+      try {
+        const acquired = await acquireSessionLock(attempt);
+        if (!acquired.ok) return acquired;
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+        const result = await unlockWithHeldLock(secret, attempt);
+        if (result.ok) keepLock = true;
+        return result;
+      } finally {
+        if (!keepLock) {
+          passphrase = null;
+          releaseSessionLock(attempt);
+        }
+      }
+    }
+
     function lock() {
       sessionGeneration += 1;
       passphrase = null;
+      releaseSessionLock();
       for (const tx of activeTransactions) {
         try { tx.abort(); } catch (_) {}
       }
