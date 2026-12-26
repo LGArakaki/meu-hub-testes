@@ -20,15 +20,22 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 async def cdp_call(ws, msg_id, method, params=None):
     await ws.send(json.dumps({"id": msg_id, "method": method, "params": params or {}}))
+    deadline = asyncio.get_running_loop().time() + 30
+    event_sequence = 0
     while True:
+        remaining = deadline - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            raise TimeoutError(f"CDP absolute timeout after 30s: method={method}, id={msg_id}")
         try:
-            raw = await asyncio.wait_for(ws.recv(), timeout=30)
+            raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
         except asyncio.TimeoutError as error:
-            raise TimeoutError(f"CDP timeout after 30s: method={method}, id={msg_id}") from error
+            raise TimeoutError(f"CDP absolute timeout after 30s: method={method}, id={msg_id}") from error
         data = json.loads(raw)
         if data.get("method") == "Fetch.requestPaused":
             req_id = data["params"]["requestId"]
             url = data["params"]["request"]["url"]
+            event_sequence += 1
+            response_id = msg_id + 10000 + event_sequence
             if url.startswith("http://127.0.0.1:8080/"):
                 rel = url.split("http://127.0.0.1:8080/", 1)[1].split("?")[0] or "index.html"
                 fpath = os.path.join(ROOT_DIR, rel)
@@ -38,7 +45,7 @@ async def cdp_call(ws, msg_id, method, params=None):
                         body_b64 = base64.b64encode(fp.read()).decode("ascii")
                     ctype = "text/html; charset=utf-8" if rel.endswith(".html") else ("application/javascript; charset=utf-8" if rel.endswith(".js") else ("text/css; charset=utf-8" if rel.endswith(".css") else "application/octet-stream"))
                     await ws.send(json.dumps({
-                        "id": msg_id + 10000,
+                        "id": response_id,
                         "method": "Fetch.fulfillRequest",
                         "params": {
                             "requestId": req_id,
@@ -49,7 +56,7 @@ async def cdp_call(ws, msg_id, method, params=None):
                     }))
                     continue
             await ws.send(json.dumps({
-                "id": msg_id + 10000,
+                "id": response_id,
                 "method": "Fetch.failRequest",
                 "params": {"requestId": req_id, "errorReason": "InternetDisconnected"}
             }))
@@ -1877,6 +1884,7 @@ async def run_tests():
             print("PASS E2E 49: Adaptador criptografado isolado, Blob, lock/unlock, adulteração e CAS concorrente verificados")
 
             
+            print("START E2E 50: lock invalida operações criptográficas pendentes", flush=True)
             # Test 50: lock invalida operações criptográficas pendentes
             res50 = await cdp_eval(ws, 447, """(async () => {
               const dbName = 'mh_vault_test_e2e50';
@@ -1940,6 +1948,7 @@ async def run_tests():
             print("PASS E2E 50: lock invalida commit e unlock pendentes; nenhuma gravação ocorre após bloqueio")
 
             
+            print("START E2E 51: lock invalida inicialização criptográfica pendente", flush=True)
             # Test 51: lock invalida inicialização criptográfica pendente
             res51 = await cdp_eval(ws, 448, """(async () => {
               const dbName = 'mh_vault_test_e2e51';
@@ -1973,6 +1982,7 @@ async def run_tests():
             assert res51["unlockCode"] == "NOT_INITIALIZED", f"res51={res51}"
             print("PASS E2E 51: lock impede inicialização pendente de criar ou desbloquear o cofre")
 
+            print("START E2E 52: lock aborta transação IndexedDB de inicialização", flush=True)
             # Test 52: lock aborta a transação IndexedDB de inicialização em andamento
             res52 = await cdp_eval(ws, 449, """(async () => {
               const dbName = 'mh_vault_test_e2e52';
