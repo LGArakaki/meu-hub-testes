@@ -661,6 +661,7 @@
       if (!passphrase) return { ok: false, code: 'LOCKED' };
       const secret = passphrase;
       const generation = sessionGeneration;
+      if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
       const state = await authenticatedState(secret);
       if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
       if (!state.ok) {
@@ -674,6 +675,7 @@
       if (!passphrase) return { ok: false, code: 'LOCKED' };
       const secret = passphrase;
       const generation = sessionGeneration;
+      if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
       if (!validStore(storeName) || !validId(id)) return { ok: false, code: 'INVALID_ARGUMENT' };
 
       let stage = 'storage';
@@ -765,6 +767,7 @@
       if (!passphrase) return { ok: false, code: 'LOCKED' };
       const secret = passphrase;
       const generation = sessionGeneration;
+      if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
       if (!validStore(storeName) || !validId(id) ||
           !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
         return { ok: false, code: 'INVALID_ARGUMENT' };
