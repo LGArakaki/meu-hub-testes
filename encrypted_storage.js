@@ -219,7 +219,7 @@
         const nowMono = root.performance.now();
         if (!Number.isFinite(nowWall) || !Number.isFinite(nowMono) ||
             nowWall < monitor.lastWall || nowMono < monitor.lastMono ||
-            nowMono - monitor.lastActivityMono >= IDLE_TIMEOUT_MS ||
+            idleElapsedMs(monitor, nowWall, nowMono) >= IDLE_TIMEOUT_MS ||
             (monitor.hiddenWall !== null &&
              (nowWall - monitor.hiddenWall < 0 || nowWall - monitor.hiddenWall >= HIDDEN_GRACE_MS))) {
           expireIdleSession(monitor);
