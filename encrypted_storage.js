@@ -50,6 +50,7 @@
     }
 
     let db = null;
+    let dbPromise = null;
     let passphrase = null;
     let sessionGeneration = 0;
     const activeTransactions = new Set();
@@ -57,8 +58,22 @@
 
     async function ensureOpen() {
       if (closed) throw new Error('Adaptador fechado.');
-      if (!db) db = await openDatabase(name);
-      return db;
+      if (db) return db;
+      if (!dbPromise) {
+        dbPromise = openDatabase(name).then(database => {
+          if (closed) {
+            database.close();
+            throw new Error('Adaptador fechado durante a abertura do banco.');
+          }
+          db = database;
+          database.onversionchange = () => {
+            database.close();
+            if (db === database) db = null;
+          };
+          return database;
+        }).finally(() => { dbPromise = null; });
+      }
+      return dbPromise;
     }
 
     async function readMeta(key) {
@@ -74,8 +89,12 @@
       if (typeof secret !== 'string' || secret.length < 12) {
         return { ok: false, code: 'INVALID_PASSPHRASE' };
       }
+      passphrase = null;
+      const attempt = ++sessionGeneration;
       const database = await ensureOpen();
+      if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
       const existing = await readMeta('verifier');
+      if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
       if (existing) return unlock(secret);
 
       const envelope = await root.MeuHubVault.sealRecord(
@@ -83,6 +102,7 @@
         secret, '1', undefined,
         { store: 'meta', id: 'verifier', revision: 1 }
       );
+      if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
       const tx = database.transaction(STORES.meta, 'readwrite');
       const done = transactionDone(tx);
       const store = tx.objectStore(STORES.meta);
@@ -91,9 +111,11 @@
       try {
         await done;
       } catch (error) {
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
         const current = await readMeta('verifier');
         if (!current) return { ok: false, code: 'STORAGE', error: error.message };
       }
+      if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
       const result = await unlock(secret);
       return result.ok ? { ok: true, revision: 0, created: !existing } : result;
     }
@@ -249,10 +271,10 @@
     }
 
     async function close() {
+      closed = true;
       lock();
       if (db) db.close();
       db = null;
-      closed = true;
       return { ok: true };
     }
 
