@@ -30,7 +30,7 @@
         value.entries.length > CATALOG_MAX_ENTRIES) return false;
     let previous = null;
     for (const entry of value.entries) {
-      if (typeof entry !== 'string' || entry.length > 300 || (previous !== null && entry <= previous)) return false;
+      if (typeof entry !== 'string' || entry.length > 1600 || (previous !== null && entry <= previous)) return false;
       let identity;
       try { identity = JSON.parse(entry); } catch (_) { return false; }
       if (!Array.isArray(identity) || identity.length !== 2 || !validStore(identity[0]) ||
@@ -359,7 +359,7 @@
       if (!passphrase) return { ok: false, code: 'LOCKED' };
       const secret = passphrase;
       const generation = sessionGeneration;
-      const state = await authenticatedRevision(secret);
+      const state = await authenticatedState(secret);
       if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
       if (!state.ok) {
         if (state.code === 'CORRUPT') invalidateSession(secret, generation);
@@ -470,6 +470,8 @@
       const nextRevision = expectedRevision + 1;
       if (!Number.isSafeInteger(nextRevision)) return { ok: false, code: 'INVALID_ARGUMENT' };
 
+      const priorRecord = await read(storeName, id);
+      if (!priorRecord.ok) return priorRecord;
       const snapshot = await authenticatedState(secret);
       if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
       if (!snapshot.ok) {
