@@ -258,7 +258,11 @@
           verifier.envelope, secret,
           { store: 'meta', id: 'verifier', revision: 1 }
         );
-        if (!opened.value || opened.value.purpose !== 'MeuHubEncryptedStorageVerifier' ||
+        if (!opened.value || typeof opened.value !== 'object' || Array.isArray(opened.value) ||
+            Object.keys(opened.value).length !== 2 ||
+            !Object.prototype.hasOwnProperty.call(opened.value, 'purpose') ||
+            !Object.prototype.hasOwnProperty.call(opened.value, 'version') ||
+            opened.value.purpose !== 'MeuHubEncryptedStorageVerifier' ||
             opened.value.version !== 1) return { ok: false, code: 'CORRUPT' };
       } catch (_) {
         return { ok: false, code: 'BAD_PASSPHRASE_OR_CORRUPT' };
