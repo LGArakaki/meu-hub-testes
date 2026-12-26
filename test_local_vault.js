@@ -52,6 +52,11 @@ async function run() {
   await assert.rejects(() => vault.open(envelope, 'frase-senha incorreta e longa'), /autenticar o cofre/);
   console.log('PASS: frase-senha incorreta é rejeitada.');
 
+  const unicodeEnvelope = await vault.seal(sample, 'frase Café muito longa e única', '3.8');
+  const unicodeOpened = await vault.open(unicodeEnvelope, 'frase Cafe\u0301 muito longa e única');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(unicodeOpened.value)), sample);
+  console.log('PASS: normalização Unicode da frase-senha é consistente.');
+
   const tampered = { ...envelope, ciphertext: envelope.ciphertext.slice(0, -4) + 'AAAA' };
   await assert.rejects(() => vault.open(tampered, phrase), /autenticar o cofre/);
   const alteredHeader = { ...envelope, schema: 39 };
