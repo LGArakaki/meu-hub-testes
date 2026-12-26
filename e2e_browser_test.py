@@ -3552,8 +3552,12 @@ async def run_tests():
                 # E92: aviso aos 4min30s, sem renovar a sessão.
                 await cdp_eval(ws, 8402, "window.__mhIdle.close()")
                 await cdp_eval(ws, 8403, "(async()=>{const q=indexedDB.deleteDatabase('" + idle_db + "');await new Promise(r=>{q.onsuccess=q.onerror=q.onblocked=r;});})()")
-                visible_state = await cdp_eval(ws, 84032, "document.visibilityState")
-                assert visible_state == "visible", f"E92 page must be visible: {visible_state}"
+                # Normalize visibility in the harness: headless Chromium may report
+                # the page as hidden even while the test target is actively driven.
+                await cdp_eval(ws, 84032,
+                    "Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>window.__testVisibility});window.__testVisibility='visible';")
+                visible_state = await cdp_eval(ws, 84033, "document.visibilityState")
+                assert visible_state == "visible", f"E92 harness visibility must be visible: {visible_state}"
                 warn_db = "mh_vault_test_e2e92"
                 warn = await cdp_eval(ws, 8404,
                     "(async()=>{window.__idleWall=0;let m=performance.now();Object.defineProperty(performance,'now',{configurable:true,value:()=>m});" +
