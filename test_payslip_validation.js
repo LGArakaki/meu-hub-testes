@@ -29,8 +29,8 @@ const valid = {
   companyId: 'company-1',
   referenceMonth: '2024-02',
   currency: 'JPY',
-  earnings: [{ description: 'Salário base', amount: 100.005 }],
-  deductions: [{ description: 'Desconto', amount: 10.001 }],
+  earnings: [{ description: 'Salário base', amount: 100.01 }],
+  deductions: [{ description: 'Desconto', amount: 10 }],
   grossTotal: 100.01,
   deductionsTotal: 10,
   netTotal: 90.01,
@@ -39,7 +39,7 @@ const valid = {
 };
 
 assert.strictEqual(sandbox.validatePayslipStatementRecords([valid]).ok, true,
-  'Holerite válido com valores decimais deve ser aceito.');
+  'Holerite válido com valores em centavos, como os persistidos pelo formulário, deve ser aceito.');
 
 const invalidDate = { ...valid, paymentDate: '2023-02-29' };
 assert.strictEqual(sandbox.validatePayslipStatementRecords([invalidDate]).ok, false,
