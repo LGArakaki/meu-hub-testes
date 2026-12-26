@@ -2299,6 +2299,59 @@ async def run_tests():
 
 
 
+            print("START E2E 61: falha em cada gravação da inicialização não deixa metadados parciais", flush=True)
+            res61 = await cdp_eval(ws, 458, """(async () => {
+              const targets = ['verifier', 'revision', 'revisionEnvelope'];
+              const results = [];
+              for (let index = 0; index < targets.length; index += 1) {
+                const dbName = 'mh_vault_test_e2e61_' + index;
+                const adapter = MeuHubEncryptedStorage.create({ dbName });
+                const originalAdd = IDBObjectStore.prototype.add;
+                let injected = false;
+                IDBObjectStore.prototype.add = function(value, ...args) {
+                  if (!injected && this.name === 'meta' && value && value.key === targets[index]) {
+                    injected = true;
+                    throw new DOMException('falha simulada em ' + targets[index], 'UnknownError');
+                  }
+                  return originalAdd.call(this, value, ...args);
+                };
+                let outcome;
+                try {
+                  outcome = await adapter.initialize('frase-senha isolada para falha de inicialização');
+                } finally {
+                  IDBObjectStore.prototype.add = originalAdd;
+                  await adapter.close();
+                }
+                const db = await new Promise((resolve, reject) => {
+                  const req = indexedDB.open(dbName);
+                  req.onsuccess = () => resolve(req.result);
+                  req.onerror = () => reject(req.error);
+                });
+                const tx = db.transaction('meta', 'readonly');
+                const rows = await new Promise((resolve, reject) => {
+                  const req = tx.objectStore('meta').getAll();
+                  req.onsuccess = () => resolve(req.result);
+                  req.onerror = () => reject(req.error);
+                });
+                await new Promise((resolve, reject) => {
+                  tx.oncomplete = resolve;
+                  tx.onerror = tx.onabort = () => reject(tx.error);
+                });
+                db.close();
+                await new Promise(resolve => {
+                  const req = indexedDB.deleteDatabase(dbName);
+                  req.onsuccess = req.onerror = req.onblocked = resolve;
+                });
+                results.push({ target: targets[index], injected, code: outcome && outcome.code, rows: rows.length });
+              }
+              return results;
+            })()""")
+            assert res61.length === 3, f"res61={res61}"
+            for (const item of res61) {
+              assert item.injected is True and item.code == "STORAGE" and item.rows == 0, f"res61={res61}"
+            }
+            print("PASS E2E 61: falha em verifier/revision/revisionEnvelope aborta toda a inicialização")
+
     finally:
         proc.terminate()
         server.shutdown()
