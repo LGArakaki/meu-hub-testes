@@ -114,6 +114,23 @@
     };
   }
 
+  async function sealStructuredWithContext(value, passphrase, schema, context, iterations) {
+    if (!root.MeuHubVaultCodec || typeof root.MeuHubVaultCodec.encode !== 'function') {
+      throw new Error('Codec binário do cofre indisponível.');
+    }
+    const encoded = await root.MeuHubVaultCodec.encode(value);
+    return sealWithContext(encoded, passphrase, schema, iterations, context);
+  }
+
+  async function openStructuredWithContext(envelope, passphrase, expectedContext) {
+    if (!root.MeuHubVaultCodec || typeof root.MeuHubVaultCodec.decode !== 'function') {
+      throw new Error('Codec binário do cofre indisponível.');
+    }
+    const opened = await openWithContext(envelope, passphrase, expectedContext);
+    const value = await root.MeuHubVaultCodec.decode(opened.value);
+    return { schema: opened.schema, context: opened.context, value };
+  }
+
   async function openWithContext(envelope, passphrase, expectedContext) {
     const parts = validateEnvelope(envelope);
     const expected = normalizeRecordContext(expectedContext);
@@ -273,6 +290,8 @@
     openStructured,
     sealRecord: sealWithContext,
     openRecord: openWithContext,
+    sealStructuredRecord: sealStructuredWithContext,
+    openStructuredRecord: openStructuredWithContext,
     constants: Object.freeze({
       format: FORMAT,
       version: VERSION,
