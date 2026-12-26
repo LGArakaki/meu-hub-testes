@@ -3111,6 +3111,131 @@ async def run_tests():
                 print("PASS E2E 74: payload autenticado do verificador com campo extra é rejeitado como corrupção")
 
 
+                # E2E 75-78: manifesto autenticado de identidades e falhas de integridade.
+                print("START E2E 75-78: catálogo autenticado de registros", flush=True)
+                catalog_target_id, catalog_ws_url = await open_test_target(1750)
+                async with websockets.connect(catalog_ws_url, max_size=20 * 1024 * 1024) as catalog_ws:
+                    await cdp_call(catalog_ws, 1751, "Runtime.enable")
+                    await cdp_call(catalog_ws, 1752, "Page.enable")
+                    await cdp_call(catalog_ws, 1753, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
+                    ready_catalog = False
+                    for i in range(80):
+                        ready_catalog = await cdp_eval(catalog_ws, 1754 + i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                        if ready_catalog:
+                            break
+                        await asyncio.sleep(0.15)
+                    assert ready_catalog, "Authenticated catalog test tab failed to initialize"
+                    catalog_expr = "(async () => { " + source_74 + """
+                      const pass = 'frase-senha isolada para catálogo autenticado';
+                      const cleanup = async name => new Promise(resolve => {
+                        const req = indexedDB.deleteDatabase(name);
+                        req.onsuccess = req.onerror = req.onblocked = resolve;
+                      });
+                      const openDb = name => new Promise((resolve,reject) => {
+                        const req = indexedDB.open(name);
+                        req.onsuccess = () => resolve(req.result);
+                        req.onerror = () => reject(req.error);
+                      });
+                      const mutate = async (db, storeName, action) => new Promise((resolve,reject) => {
+                        const tx = db.transaction(storeName,'readwrite');
+                        action(tx.objectStore(storeName));
+                        tx.oncomplete = resolve;
+                        tx.onabort = tx.onerror = () => reject(tx.error || new Error('mutation failed'));
+                      });
+
+                      // E2E 75: inventário vazio, ID realmente novo e remoção isolada detectada.
+                      const n75 = 'mh_vault_test_e2e75';
+                      const a75 = MeuHubEncryptedStorage.create({dbName:n75});
+                      const init75 = await a75.initialize(pass);
+                      if (!init75.ok) throw new Error('init75 '+JSON.stringify(init75));
+                      const missing75 = await a75.read('catalogtest','never-created');
+                      if (!missing75.ok || missing75.found !== false) throw new Error('missing75 '+JSON.stringify(missing75));
+                      const save75 = await a75.commit('catalogtest','item',{value:'persisted'},0);
+                      if (!save75.ok) throw new Error('save75 '+JSON.stringify(save75));
+                      const read75 = await a75.read('catalogtest','item');
+                      if (!read75.ok || !read75.found || read75.value.value !== 'persisted') throw new Error('read75 '+JSON.stringify(read75));
+                      await a75.close();
+                      const db75 = await openDb(n75);
+                      await mutate(db75,'records',store => store.delete(JSON.stringify(['catalogtest','item'])));
+                      db75.close();
+                      const b75 = MeuHubEncryptedStorage.create({dbName:n75});
+                      const unlock75 = await b75.unlock(pass);
+                      if (!unlock75.ok) throw new Error('unlock75 '+JSON.stringify(unlock75));
+                      const deleted75 = await b75.read('catalogtest','item');
+                      await b75.close();
+                      await cleanup(n75);
+                      if (deleted75.ok || deleted75.code !== 'CORRUPT') throw new Error('deleted75 '+JSON.stringify(deleted75));
+
+                      // E2E 76: linha órfã não pode existir fora do manifesto autenticado.
+                      const n76 = 'mh_vault_test_e2e76';
+                      const a76 = MeuHubEncryptedStorage.create({dbName:n76});
+                      const init76 = await a76.initialize(pass);
+                      if (!init76.ok) throw new Error('init76 '+JSON.stringify(init76));
+                      await a76.close();
+                      const db76 = await openDb(n76);
+                      const orphanEnvelope = await MeuHubVault.sealStructuredRecord(
+                        {orphan:true}, pass, '1', {store:'rogue',id:'ghost',revision:1}
+                      );
+                      await mutate(db76,'records',store => store.put({
+                        key:JSON.stringify(['rogue','ghost']),store:'rogue',id:'ghost',revision:1,envelope:orphanEnvelope
+                      }));
+                      db76.close();
+                      const b76 = MeuHubEncryptedStorage.create({dbName:n76});
+                      const unlock76 = await b76.unlock(pass);
+                      const orphan76 = unlock76.ok ? await b76.read('rogue','ghost') : unlock76;
+                      await b76.close();
+                      await cleanup(n76);
+                      if (orphan76.ok || orphan76.code !== 'CORRUPT') throw new Error('orphan76 '+JSON.stringify(orphan76));
+
+                      // E2E 77: falha na escrita do manifesto aborta o commit inteiro.
+                      const n77 = 'mh_vault_test_e2e77';
+                      const a77 = MeuHubEncryptedStorage.create({dbName:n77});
+                      const init77 = await a77.initialize(pass);
+                      if (!init77.ok) throw new Error('init77 '+JSON.stringify(init77));
+                      const originalPut = IDBObjectStore.prototype.put;
+                      IDBObjectStore.prototype.put = function(value,...args) {
+                        if (this.name === 'meta' && value && value.key === 'catalog')
+                          throw new DOMException('forced catalog write failure','UnknownError');
+                        return originalPut.call(this,value,...args);
+                      };
+                      let failed77;
+                      try { failed77 = await a77.commit('catalogtest','failed',{value:1},0); }
+                      finally { IDBObjectStore.prototype.put = originalPut; }
+                      const revision77 = await a77.getRevision();
+                      const absent77 = await a77.read('catalogtest','failed');
+                      await a77.close();
+                      await cleanup(n77);
+                      if (failed77.ok || failed77.code !== 'STORAGE' || !revision77.ok || revision77.revision !== 0 ||
+                          !absent77.ok || absent77.found !== false)
+                        throw new Error('atomic77 '+JSON.stringify({failed77,revision77,absent77}));
+
+                      // E2E 78: envelope ausente/adulterado do manifesto bloqueia o desbloqueio.
+                      const n78 = 'mh_vault_test_e2e78';
+                      const a78 = MeuHubEncryptedStorage.create({dbName:n78});
+                      const init78 = await a78.initialize(pass);
+                      if (!init78.ok) throw new Error('init78 '+JSON.stringify(init78));
+                      await a78.close();
+                      const db78 = await openDb(n78);
+                      await mutate(db78,'meta',store => {
+                        const req = store.get('catalog');
+                        req.onsuccess = () => store.put({key:'catalog',envelope:{}});
+                      });
+                      db78.close();
+                      const b78 = MeuHubEncryptedStorage.create({dbName:n78});
+                      const tampered78 = await b78.unlock(pass);
+                      await b78.close();
+                      await cleanup(n78);
+                      if (tampered78.ok || tampered78.code !== 'CORRUPT') throw new Error('tampered78 '+JSON.stringify(tampered78));
+                      return {missing:missing75.found, deleted:deleted75.code, orphan:orphan76.code,
+                        catalogWriteFailure:failed77.code, tamperedCatalog:tampered78.code};
+                    })()"""
+                    result_catalog = await cdp_eval(catalog_ws, 1850, catalog_expr)
+                    assert result_catalog["deleted"] == "CORRUPT" and result_catalog["orphan"] == "CORRUPT", f"Catalog integrity detection failed: {result_catalog}"
+                    assert result_catalog["catalogWriteFailure"] == "STORAGE" and result_catalog["tamperedCatalog"] == "CORRUPT", f"Catalog failure handling failed: {result_catalog}"
+                await cdp_call(browser_ws, 1851, "Target.closeTarget", {"targetId": catalog_target_id})
+                print("PASS E2E 75-78: ausência indevida, linha órfã, falha atômica no manifesto e adulteração do catálogo verificadas")
+
+
     finally:
         proc.terminate()
         server.shutdown()
