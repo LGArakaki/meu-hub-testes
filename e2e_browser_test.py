@@ -3598,13 +3598,15 @@ async def run_tests():
                 hidden_db = "mh_vault_test_e2e95"
                 hidden = await cdp_eval(ws, 8418,
                     "(async()=>{window.__idleWall=0;let m=performance.now();Object.defineProperty(performance,'now',{configurable:true,value:()=>m});" +
+                    "Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>window.__testVisibility});window.__testVisibility='visible';" +
+                    "window.__setTestVisibility=(v)=>{window.__testVisibility=v;document.dispatchEvent(new Event('visibilitychange'));};" +
                     "window.__idleClock={advance:(x)=>{window.__idleWall+=x;m+=x;}};" +
                     "const a=MeuHubEncryptedStorage.create({dbName:'" + hidden_db + "'});window.__mhHidden=a;" +
                     "const r=await a.initialize('" + idle_pass + "');return {ok:r.ok};})()")
                 assert hidden["ok"], f"E95 setup: {hidden}"
-                await cdp_call(ws, 8419, "Emulation.setPageVisibilityState", {"visibilityState":"hidden"})
+                await cdp_eval(ws, 8419, "window.__setTestVisibility('hidden')")
                 await cdp_eval(ws, 8420, "window.__idleClock.advance(60001)")
-                await cdp_call(ws, 8421, "Emulation.setPageVisibilityState", {"visibilityState":"visible"})
+                await cdp_eval(ws, 8421, "window.__setTestVisibility('visible')")
                 hidden_check = await cdp_eval(ws, 8422, "window.__mhHidden.getRevision().then(r=>({code:r.code||null}))")
                 assert hidden_check["code"] == "LOCKED", f"E95 hidden grace: {hidden_check}"
                 print("PASS E2E 95: página oculta por sessenta segundos bloqueia ao retornar")
@@ -3619,9 +3621,9 @@ async def run_tests():
                     "const a=MeuHubEncryptedStorage.create({dbName:'" + early_db + "'});window.__mhEarly=a;" +
                     "const r=await a.initialize('" + idle_pass + "');window.__idleClock.advance(270000);return {ok:r.ok};})()")
                 assert early["ok"], f"E96 setup: {early}"
-                await cdp_call(ws, 8426, "Emulation.setPageVisibilityState", {"visibilityState":"hidden"})
+                await cdp_eval(ws, 8426, "window.__setTestVisibility('hidden')")
                 await cdp_eval(ws, 8427, "window.__idleClock.advanceWallOnly(30000)")
-                await cdp_call(ws, 8428, "Emulation.setPageVisibilityState", {"visibilityState":"visible"})
+                await cdp_eval(ws, 8428, "window.__setTestVisibility('visible')")
                 early_check = await cdp_eval(ws, 8429, "window.__mhEarly.getRevision().then(r=>({code:r.code||null}))")
                 assert early_check["code"] == "LOCKED", f"E96 overall idle timeout: {early_check}"
                 print("PASS E2E 96: retorno antecipado ainda respeita o limite total de inatividade")
