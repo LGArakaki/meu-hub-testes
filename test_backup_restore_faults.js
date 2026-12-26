@@ -19,7 +19,7 @@ function makeEnv() {
   let failNextDocsWrite = false, failNextPayslipsWrite = false, failNextSignatureWrite = false;
   let docsWriteCount = 0, payslipsWriteCount = 0;
   let failDocsWriteOnCall = 0, failPayslipsWriteOnCall = 0;
-  let failDocsReadAt = 0, docsReadCount = 0;
+  let failDocsReadAt = 0, docsReadCount = 0, failPayslipsRead = false;
   const events = [];
   const localStorage = {
     getItem(key) { return kv.has(key) ? kv.get(key) : null; },
@@ -52,7 +52,7 @@ function makeEnv() {
     if (failDocsReadAt && docsReadCount === failDocsReadAt) throw new Error('injected docs read failure');
     return docs.slice();
   };
-  ctx.listAllPayslipRecords = async () => { events.push('read-payslips'); return payslips.slice(); };
+  ctx.listAllPayslipRecordsStrict = async () => { events.push('read-payslips-strict'); if (failPayslipsRead) throw new Error('injected payslips read failure'); return payslips.slice(); };
   ctx.replaceAllDocsTransactional = async (items) => {
     events.push('write-docs');
     docsWriteCount++;
@@ -73,7 +73,8 @@ function makeEnv() {
     failPayslipsWriteOnCall(call) { failPayslipsWriteOnCall = call; },
     failPayslipsWrite() { failNextPayslipsWrite = true; },
     failSignatureWrite() { failNextSignatureWrite = true; },
-    failDocsReadDuringVerification() { failDocsReadAt = docsReadCount + 1; }
+    failDocsReadDuringVerification() { failDocsReadAt = docsReadCount + 1; },
+    failPayslipsReadDuringSnapshot() { failPayslipsRead = true; }
   };
 }
 
@@ -140,7 +141,15 @@ async function run() {
     await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /IndexedDB indisponível/);
     await assertOriginalDataRestored(env, 'falha ao capturar snapshot');
     assert.ok(!env.events.some(event => event.startsWith('write-')), 'nenhuma store deve ser alterada se o snapshot falhar');
-    console.log('PASS: falha ao capturar snapshot cancela restauração antes de qualquer gravação');
+    console.log('PASS: falha ao capturar snapshot de documentos cancela restauração antes de qualquer gravação');
+  }
+  {
+    const env = makeEnv(), backup = await makeBackup(env);
+    env.failPayslipsReadDuringSnapshot();
+    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /IndexedDB indisponível/);
+    await assertOriginalDataRestored(env, 'falha ao capturar snapshot de holerites');
+    assert.ok(!env.events.some(event => event.startsWith('write-')), 'nenhuma store deve ser alterada se o snapshot de holerites falhar');
+    console.log('PASS: falha ao capturar snapshot estrito de holerites cancela restauração antes de qualquer gravação');
   }
   {
     const env = makeEnv(), backup = await makeBackup(env);
