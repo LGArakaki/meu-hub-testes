@@ -64,7 +64,11 @@ function makeEnv() {
       corruptDocsAfterNextWrite = false;
       const first = docs[0];
       const pages = Array.isArray(first.pages) ? first.pages.slice() : [];
-      if (pages.length) pages[0] = new Blob(['altered-after-write'], { type: pages[0] instanceof Blob ? pages[0].type : 'text/plain' });
+      if (pages[0] instanceof Blob) {
+        const bytes = new Uint8Array(await pages[0].arrayBuffer());
+        if (bytes.length) bytes[0] ^= 0x01;
+        pages[0] = new Blob([bytes], { type: pages[0].type });
+      }
       docs[0] = { ...first, pages, name: String(first.name || 'Documento') + ' adulterado' };
     }
     return docs.length;
@@ -150,7 +154,7 @@ async function run() {
     const env = makeEnv();
     const docsFixture = [{
       record: { id: 'doc-restored', name: 'Documento restaurado', category: 'Pessoais' },
-      pages: [{ bytes: 'conteudo original do anexo', type: 'text/plain' }]
+      pages: [{ bytes: 'A'.repeat(1024 * 1024 + 17), type: 'text/plain' }]
     }];
     const backup = await makeBackup(env, null, 0, docsFixture);
     env.corruptDocsAfterNextWrite();
