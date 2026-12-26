@@ -292,6 +292,9 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
       restoredDocs.push({ ...d, pages });
     }
   }
+  if (pos !== plainBuf.byteLength) {
+    throw new Error('Arquivo de backup contém bytes excedentes ou dados não referenciados pelos metadados.');
+  }
   const restoredPayslips = Array.isArray(info.payslips) ? info.payslips : [];
   if (info.manifest) {
     if (info.manifest.docsCount !== undefined && restoredDocs.length !== info.manifest.docsCount) {
