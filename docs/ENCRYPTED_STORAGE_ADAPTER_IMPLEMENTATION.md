@@ -1,6 +1,6 @@
 # Implementação isolada do adaptador IndexedDB criptografado
 
-**Status:** protótipo técnico isolado; não integrado ao Meu Hub.  
+**Status:** protótipo técnico isolado; coordenação Web Locks implementada e E2E 81–90 aprovados; não integrado ao Meu Hub.  
 **Branch:** `audit/consolidacao-documentacao-2026-12-25`
 
 ## Escopo desta etapa
@@ -16,12 +16,12 @@ O nome do banco é restrito ao padrão `mh_vault_test_*` para impedir que esta v
 
 - `MeuHubEncryptedStorage.create({ dbName })`
 - `initialize(passphrase)`: cria o verificador criptográfico se o banco estiver vazio ou tenta desbloquear um cofre já inicializado.
-- `unlock(passphrase)`: autentica o verificador antes de manter a frase-senha em memória.
-- `lock()`: descarta a referência à frase-senha mantida pelo adaptador.
+- `unlock(passphrase)`: exige lock exclusivo da Web Locks API antes de autenticar o verificador e manter a frase-senha em memória.
+- `lock()`: invalida a sessão, descarta a referência à frase-senha e libera o lock de sessão entre abas.
 - `getRevision()`: autentica o envelope da revisão global e exige correspondência exata com o inteiro auxiliar.
 - `read(store, id)`: lê e autentica um registro usando o contexto esperado.
 - `commit(store, id, value, expectedRevision)`: autentica o snapshot, codifica/cifra o registro e a próxima revisão antes da transação; compara contador + envelope observado dentro da transação e grava registro + contador + envelope da revisão + manifesto autenticado na mesma transação curta.
-- `close()`: bloqueia e fecha a conexão.
+- `close()`: bloqueia, libera o lock de sessão e fecha a conexão.
 
 Resultados são discriminados por `ok` e `code`; conflitos retornam `CONFLICT`, tentativas bloqueadas retornam `LOCKED`, e falhas de leitura/autenticação retornam `CORRUPT`.
 
@@ -58,7 +58,7 @@ O teste E2E isolado no Chromium cobre:
 - A frase-senha permanece como string em memória enquanto desbloqueado; `lock()` remove a referência do módulo, mas JavaScript não garante apagamento físico da memória.
 - Os metadados de roteamento (store, ID e revisão) ficam visíveis; conteúdo do registro e anexos ficam no envelope autenticado.
 - A suíte automatizada atual cobre quota excedida por injeção de falha (não uma condição real de armazenamento cheio), falhas em cada um dos três writes iniciais e em cada um dos três writes do commit. CI concluiu com sucesso para os commits `5f3ecdfd9d8d0123db58170f31acde3dc05b14b7` (E2E 65) e `89fd0d8bc1bc6629627df353eee3aa8c74070580` (E2E 66). CodeQL concluiu com sucesso para E2E 65 e permanecia em execução para E2E 66 na última consulta. O CodeQL também concluiu com sucesso para o commit `816810b79e77f4b00c2de861caa9fb118a753f8c`. Ainda faltam testes de encerramento abrupto, recuperação após fechamento inesperado, múltiplas conexões/abas e desempenho em Android físico.
-- Não há política automática de bloqueio por inatividade nem coordenação de lock entre abas.
+- Não há política automática de bloqueio por inatividade ou mudança de visibilidade; a coordenação entre abas usa Web Locks e falha fechada quando indisponível.
 - Esta implementação não substitui backups e não deve receber dados pessoais reais.
 
 **Conclusão:** esta etapa fornece um protótipo transacional com revisão global autenticada e cobertura automatizada ampliada. CI e CodeQL passaram no commit indicado acima, mas isso não substitui testes em dispositivos reais nem cobre todos os cenários de interrupção e múltiplas abas. Ela não conclui a criptografia integral do Meu Hub e não autoriza ativação ou migração.
@@ -109,3 +109,25 @@ O contexto criptográfico do manifesto usa a revisão lógica + 1, pois a primit
 
 
 **Execução CI #297:** https://github.com/LGArakaki/meu-hub-testes/actions/runs/51916576166 — sucesso, incluindo E2E 75–80.
+
+
+### Coordenação de sessão entre abas — E2E 81 a 90 (2026-12-26)
+
+Foi implementado no adaptador o lock exclusivo Web Locks namespaced por banco, retido durante toda a sessão desbloqueada. `initialize()` e `unlock()` adquirem o lock antes de acessar metadados. Ausência da API/contexto seguro retorna `COORDINATION_UNAVAILABLE`; uma segunda sessão para o mesmo banco recebe `SESSION_IN_USE`. O mecanismo mantém o CAS IndexedDB e não o substitui.
+
+Os E2E 81–90 passaram em Chromium real no CI:
+- exclusividade entre abas e bloqueio de leitura pela segunda sessão;
+- transferência após `lock()`;
+- sessões simultâneas para bancos distintos;
+- falha fechada quando a API está ausente;
+- cancelamento de aquisição sem lock residual;
+- liberação após senha incorreta;
+- liberação por `close()`;
+- liberação após reload do documento;
+- inicializações concorrentes sem sessões simultâneas/metadados parciais;
+- regressão do CAS transacional.
+
+**CI:** https://github.com/LGArakaki/meu-hub-testes/actions/runs/51919912598 — sucesso.  
+**CodeQL:** https://github.com/LGArakaki/meu-hub-testes/actions/runs/51919912494 — sucesso.
+
+**Limites:** E2E 88 é reload do documento, não encerramento abrupto do processo do navegador; os cenários de encerramento de aba e crash do renderer são cobertos separadamente pelos E2E 69–72. Ainda faltam ensaios em Android físico, política de inatividade, migração/staging/rollback, recuperação integrada e quota física. O adaptador continua experimental e não deve receber dados reais.
