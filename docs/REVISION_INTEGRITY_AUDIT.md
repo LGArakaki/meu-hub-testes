@@ -114,3 +114,25 @@ A autenticação do contador e envelope detecta adulteração inconsistente, mas
 
 
 **Validação adicional:** CI aprovado para os commits E2E 65 (`5f3ecdf`) e E2E 66 (`89fd0d8`). CodeQL permanecia em execução na última consulta. Os testes são automatizados em Chromium headless e não substituem ensaios em dispositivos móveis reais.
+
+
+## 8. Validação posterior — E2E 67 a 72 (2026-12-26)
+
+**Commit validado:** `2bacae41d08404c16b7ce7f7583da714dc5fadb3`.
+
+A execução CI #280 foi concluída com `success` e todos os 17 passos do job passaram, incluindo a suíte completa de navegador. O log confirma explicitamente:
+
+- E2E 67: recuperação após reload real da página;
+- E2E 68: concorrência e isolamento entre duas abas reais;
+- E2E 69: recuperação em nova aba após encerramento abrupto da aba anterior;
+- E2E 70: crash do renderer durante a primeira escrita da transação;
+- E2E 71: crash após a gravação do contador auxiliar;
+- E2E 72: crash após a gravação do envelope autenticado.
+
+Em E2E 70–72, a nova sessão verificou revisão zero e ausência do registro parcial. O CodeQL #230 para o mesmo commit também concluiu com `success`.
+
+Links:
+- CI: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51914844595
+- CodeQL: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51914844636
+
+**Interpretação e limites:** os resultados demonstram atomicidade nos pontos de interrupção simulados em Chromium headless. E2E 69 cobre encerramento abrupto de uma aba, não encerramento forçado do processo inteiro do navegador. Esses testes não substituem ensaios em Android físico, condições reais de falta de espaço, recuperação de perfil/dispositivo nem uma âncora externa contra rollback integral. O adaptador continua experimental, restrito a bancos `mh_vault_test_*`, sem integração ou migração de dados reais.
