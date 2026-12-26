@@ -175,3 +175,19 @@ A leitura dos caminhos de importação, anexação e restauração confirmou os 
 **Próxima implementação candidata, condicionada a testes:** validação antecipada de tamanho por arquivo antes de conversões Base64/decodificação, com mensagens claras e limites derivados de medições. Para MHBK, projetar leitura/decifragem incremental somente se a compatibilidade criptográfica e os navegadores suportarem uma estratégia testável; WebCrypto AES-GCM atual opera sobre buffers integrais neste fluxo.
 
 **Não alterado:** formato MHBK1/MHBK2, parâmetros criptográficos, dados existentes, armazenamento IndexedDB, importação JSON, limites atuais ou comportamento de restauração. Nenhum limite novo foi imposto nesta revisão.
+
+
+## 9. Auditoria semântica inicial de Holerites e conferências — 2026-12-27
+
+A inspeção cruzada de `financas.js`, `ponto.js` e `backup.js` confirmou:
+
+- O formulário de Holerites arredonda cada linha de provento/desconto para duas casas decimais antes de persistir. A fixture do teste foi ajustada para refletir valores efetivamente persistidos, em vez de usar frações de centavo que a interface não grava.
+- Os totais são calculados a partir das linhas já arredondadas; bruto, descontos e líquido são novamente arredondados para duas casas.
+- O validador de backup aceita diferenças de até 0,01 entre somas e totais. Esse limiar é permissivo em até uma unidade de centavo e merece decisão técnica após testes de precisão; não foi alterado nesta etapa para evitar rejeição de backups existentes.
+- `companyId` é obrigatório no registro manual, mas o validador de backup não exige que a empresa ainda exista na coleção ativa. Isso é compatível com o fluxo de edição de demonstrativos históricos que preserva `companyNameSnapshot` quando a empresa foi arquivada/removida. Não tornar a referência ativa obrigatória sem uma política explícita de arquivamento.
+- A moeda é atualmente validada apenas como string não vazia no backup; a interface usa `normalizeCurrencyCode`. Uma allowlist precisa considerar moedas legadas e a precisão monetária por moeda antes de ser aplicada.
+- O formulário atual de conferência de pagamento cria objetos com `companyId`, `period`, métricas, status, observações e `payslipId` opcional. Não cria `recordId`. O `payslipId` identifica um anexo no armazenamento IndexedDB separado, não um registro de jornada nem um demonstrativo manual.
+
+**Não alterado:** regra de arredondamento em produção, tolerância do validador, moedas aceitas, dados históricos, formato de backup ou referências existentes. A revisão apenas alinhou a fixture do teste à precisão persistida e corrigiu o inventário de relacionamentos.
+
+**Pendências:** testar limites de arredondamento e acumulação com muitas linhas; definir precisão decimal por moeda sem inferir legislação; confirmar ciclo de vida dos anexos e comportamento ao arquivar empresa; ampliar fixtures legadas antes de endurecer a validação.
