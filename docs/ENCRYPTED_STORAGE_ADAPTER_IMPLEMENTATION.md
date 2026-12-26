@@ -47,6 +47,8 @@ O teste E2E isolado no Chromium cobre:
 - falha individual nas três gravações do commit, com rollback atômico (E2E 62);
 - adulteração dos metadados de roteamento `store`, `id` e `revision`, com invalidação da sessão (E2E 63);
 - quota excedida simulada, rollback atômico e nova gravação válida após a falha (E2E 64).
+- fechamento do adaptador durante commit, com abort e sem persistência parcial (E2E 65);
+- fechamento e reabertura por nova instância, recuperação do registro persistido e rejeição de senha incorreta (E2E 66).
 
 ## Limites conhecidos — não liberar para uso real
 
@@ -55,7 +57,7 @@ O teste E2E isolado no Chromium cobre:
 - O adaptador experimental aceita somente bancos com prefixo `mh_vault_test_`; essa restrição é intencional.
 - A frase-senha permanece como string em memória enquanto desbloqueado; `lock()` remove a referência do módulo, mas JavaScript não garante apagamento físico da memória.
 - Os metadados de roteamento (store, ID e revisão) ficam visíveis; conteúdo do registro e anexos ficam no envelope autenticado.
-- A suíte automatizada atual cobre quota excedida por injeção de falha (não uma condição real de armazenamento cheio), falhas em cada um dos três writes iniciais e em cada um dos três writes do commit. CI e CodeQL concluíram com sucesso para o commit `816810b79e77f4b00c2de861caa9fb118a753f8c`. Ainda faltam testes de encerramento abrupto, recuperação após fechamento inesperado, múltiplas conexões/abas e desempenho em Android físico.
+- A suíte automatizada atual cobre quota excedida por injeção de falha (não uma condição real de armazenamento cheio), falhas em cada um dos três writes iniciais e em cada um dos três writes do commit. CI concluiu com sucesso para os commits `5f3ecdfd9d8d0123db58170f31acde3dc05b14b7` (E2E 65) e `89fd0d8bc1bc6629627df353eee3aa8c74070580` (E2E 66). CodeQL ainda está em execução para esses commits. O CodeQL concluiu com sucesso para o commit `816810b79e77f4b00c2de861caa9fb118a753f8c`. Ainda faltam testes de encerramento abrupto, recuperação após fechamento inesperado, múltiplas conexões/abas e desempenho em Android físico.
 - Não há política automática de bloqueio por inatividade nem coordenação de lock entre abas.
 - Esta implementação não substitui backups e não deve receber dados pessoais reais.
 
