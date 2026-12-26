@@ -2405,6 +2405,61 @@ async def run_tests():
                 assert item["revision"] == 0 and item["found"] is False, f"res62={res62}"
             print("PASS E2E 62: falha síncrona em registro/revisão/envelope não deixa gravação parcial")
 
+            
+            print("START E2E 63: metadados de roteamento adulterados invalidam a sessão", flush=True)
+            res63 = await cdp_eval(ws, 460, """(async () => {
+              const fields = [
+                { name: 'store', value: 'tampered-store' },
+                { name: 'id', value: 'tampered-id' },
+                { name: 'revision', value: 2 }
+              ];
+              const results = [];
+              for (let index = 0; index < fields.length; index += 1) {
+                const dbName = 'mh_vault_test_e2e63_' + index;
+                const pass = 'frase-senha isolada para metadados adulterados';
+                const adapter = MeuHubEncryptedStorage.create({ dbName });
+                const init = await adapter.initialize(pass);
+                if (!init.ok) throw new Error('init63: ' + JSON.stringify(init));
+                const committed = await adapter.commit('docs', 'record-63', { value: 'protected' }, 0);
+                if (!committed.ok) throw new Error('commit63: ' + JSON.stringify(committed));
+                const raw = await new Promise((resolve, reject) => {
+                  const req = indexedDB.open(dbName);
+                  req.onsuccess = () => resolve(req.result);
+                  req.onerror = () => reject(req.error);
+                });
+                const tx = raw.transaction('records', 'readwrite');
+                const store = tx.objectStore('records');
+                const get = store.get(JSON.stringify(['docs', 'record-63']));
+                get.onsuccess = () => {
+                  const row = get.result;
+                  row[fields[index].name] = fields[index].value;
+                  store.put(row);
+                };
+                await new Promise((resolve, reject) => {
+                  tx.oncomplete = resolve;
+                  tx.onerror = tx.onabort = () => reject(tx.error);
+                });
+                raw.close();
+                const read = await adapter.read('docs', 'record-63');
+                const blockedWrite = await adapter.commit('docs', 'after-tamper', { value: 'must-not-write' }, 1);
+                await adapter.close();
+                await new Promise(resolve => {
+                  const req = indexedDB.deleteDatabase(dbName);
+                  req.onsuccess = req.onerror = req.onblocked = resolve;
+                });
+                results.push({
+                  field: fields[index].name,
+                  readCode: read && read.code,
+                  writeCode: blockedWrite && blockedWrite.code
+                });
+              }
+              return results;
+            })()""")
+            assert len(res63) == 3, f"res63={res63}"
+            for item in res63:
+                assert item["readCode"] == "CORRUPT" and item["writeCode"] == "LOCKED", f"res63={res63}"
+            print("PASS E2E 63: store/id/revision adulterados são detectados e bloqueiam novas gravações")
+
     finally:
         proc.terminate()
         server.shutdown()
