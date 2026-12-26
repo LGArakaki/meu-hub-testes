@@ -65,6 +65,21 @@ Não usar gravação assíncrona em segundo plano fingindo sucesso síncrono: is
 - Fechar/reabrir o navegador, bloquear/desbloquear e restaurar backup.
 - Testes reais em Android e desktop antes de ativar por padrão.
 
+## Implementação inicial isolada
+
+Foi adicionado `vault.js` como módulo independente, ainda não carregado pelo aplicativo e sem acesso a `localStorage` ou IndexedDB. Ele implementa apenas os primitives criptográficos e o envelope V1:
+
+- AES-256-GCM com tag de autenticação de 128 bits.
+- PBKDF2-HMAC-SHA-256, salt aleatório de 16 bytes e IV aleatório de 12 bytes.
+- 310.000 iterações como parâmetro inicial compatível com a referência já usada nos backups; a calibração em dispositivos móveis continua pendente antes de qualquer ativação.
+- Metadados de algoritmo, KDF, parâmetros e schema autenticados por AAD.
+- Envelope `MHBV` versionado, serialização JSON UTF-8 e limite de payload.
+- Validação de parâmetros e rejeição de frase-senha incorreta, ciphertext adulterado e metadados alterados.
+
+O teste `test_local_vault.js` cobre round-trip, schema atual `3.8`, renovação de salt/IV, autenticação, adulteração e parâmetros inválidos. O workflow CI agora valida a sintaxe do módulo e executa esses testes.
+
+**Limite desta etapa:** isto ainda não é o cofre integrado nem criptografia em repouso ativa. `storage.js`, documentos, holerites e o estado principal continuam usando os armazenamentos atuais. Nenhum dado existente foi migrado, cifrado, removido ou regravado por `vault.js`.
+
 ## Situação
 
-**Planejado; não ativado.** A branch atual ainda mantém o estado principal e os blobs no armazenamento local sem criptografia em repouso. A criptografia MHBK protege os arquivos exportados, não substitui este cofre.
+**Primitives criptográficos implementados e isolados; integração e migração não iniciadas.** A branch atual ainda mantém o estado principal e os blobs no armazenamento local sem criptografia em repouso. A criptografia MHBK protege os arquivos exportados, não substitui este cofre.
