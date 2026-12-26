@@ -31,6 +31,65 @@ function isValidPageTypes(doc) {
   return doc.pageTypes.every((m) => m === null || m === '' || (typeof m === 'string' && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(m)));
 }
 
+function stableBackupStringify(value) {
+  if (Array.isArray(value)) {
+    return '[' + value.map(item => stableBackupStringify(item)).join(',') + ']';
+  }
+  if (value && typeof value === 'object') {
+    const keys = Object.keys(value).filter(key => value[key] !== undefined).sort();
+    return '{' + keys.map(key => JSON.stringify(key) + ':' + stableBackupStringify(value[key])).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
+async function backupBlobsEqual(expected, actual) {
+  if (expected === null || expected === undefined) return actual === expected || actual === null || actual === undefined;
+  if (!(expected instanceof Blob) || !(actual instanceof Blob)) return false;
+  if (expected.size !== actual.size || expected.type !== actual.type) return false;
+  const [leftBuffer, rightBuffer] = await Promise.all([expected.arrayBuffer(), actual.arrayBuffer()]);
+  const left = new Uint8Array(leftBuffer);
+  const right = new Uint8Array(rightBuffer);
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
+}
+
+async function verifyRestoredDocuments(expectedDocs, actualDocs) {
+  if (!Array.isArray(expectedDocs) || !Array.isArray(actualDocs) || expectedDocs.length !== actualDocs.length) return false;
+  const actualById = new Map();
+  for (const record of actualDocs) {
+    if (!record || (typeof record.id !== 'string' && typeof record.id !== 'number') || actualById.has(record.id)) return false;
+    actualById.set(record.id, record);
+  }
+  for (const expected of expectedDocs) {
+    if (!expected || (typeof expected.id !== 'string' && typeof expected.id !== 'number')) return false;
+    const actual = actualById.get(expected.id);
+    if (!actual) return false;
+    const expectedMeta = { ...expected };
+    const actualMeta = { ...actual };
+    delete expectedMeta.pages;
+    delete actualMeta.pages;
+    if (stableBackupStringify(expectedMeta) !== stableBackupStringify(actualMeta)) return false;
+    const expectedPages = Array.isArray(expected.pages) ? expected.pages : [];
+    const actualPages = Array.isArray(actual.pages) ? actual.pages : [];
+    if (expectedPages.length !== actualPages.length) return false;
+    for (let i = 0; i < expectedPages.length; i++) {
+      if (!await backupBlobsEqual(expectedPages[i], actualPages[i])) return false;
+    }
+  }
+  return actualById.size === expectedDocs.length;
+}
+
+function verifyRestoredPayslips(expectedPayslips, actualPayslips) {
+  if (!Array.isArray(expectedPayslips) || !Array.isArray(actualPayslips) || expectedPayslips.length !== actualPayslips.length) return false;
+  const key = record => String(record && record.id !== undefined ? typeof record.id + ':' + String(record.id) : '') + '\u0000' + stableBackupStringify(record);
+  const expected = expectedPayslips.slice().sort((a, b) => key(a).localeCompare(key(b)));
+  const actual = actualPayslips.slice().sort((a, b) => key(a).localeCompare(key(b)));
+  return stableBackupStringify(expected) === stableBackupStringify(actual);
+}
+
 
 async function deriveAesKey(pass, salt) {
   const base = await crypto.subtle.importKey('raw', te.encode(pass), 'PBKDF2', false, ['deriveKey']);
@@ -341,18 +400,14 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
     }
     const savedPayslipsCount = await replaceAllPayslipsTransactional(restoredPayslips);
     const savedDocsCount = await replaceAllDocsTransactional(restoredDocs);
-    // Conferência de conteúdo restaurado (IDs e páginas), não apenas contagem
+    // Verificação pós-gravação integral: metadados, páginas Blob, MIME e bytes.
     const verifiedDocs = await listAllDocRecordsStrict();
     const verifiedPayslips = await listAllPayslipRecordsStrict();
-    const expectedDocIds = restoredDocs.map(d => d.id).sort().join('|');
-    const actualDocIds = verifiedDocs.map(d => d.id).sort().join('|');
-    if (expectedDocIds !== actualDocIds) {
-      throw new Error('Conferência de conteúdo dos documentos restaurados falhou.');
+    if (!await verifyRestoredDocuments(restoredDocs, verifiedDocs)) {
+      throw new Error('Conferência integral de metadados e bytes dos documentos restaurados falhou.');
     }
-    const expectedPsIds = restoredPayslips.map(p => p.id).sort().join('|');
-    const actualPsIds = verifiedPayslips.map(p => p.id).sort().join('|');
-    if (expectedPsIds !== actualPsIds) {
-      throw new Error('Conferência de conteúdo dos holerites restaurados falhou.');
+    if (!verifyRestoredPayslips(restoredPayslips, verifiedPayslips)) {
+      throw new Error('Conferência integral do conteúdo dos holerites restaurados falhou.');
     }
     if (hasSigField) {
       localStorage.setItem(SIG_STORAGE_KEY, restoredSigRaw);
