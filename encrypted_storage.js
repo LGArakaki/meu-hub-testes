@@ -464,9 +464,9 @@
         return { ok: true, revision: nextRevision };
       } catch (error) {
         if (tx) {
+          // The original transactionDone promise is already being consumed by
+          // the awaited operation above; abort any still-active transaction.
           try { tx.abort(); } catch (_) {}
-          // Consume the transaction completion rejection after an explicit abort.
-          try { await transactionDone(tx); } catch (_) {}
         }
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         if (conflict) return { ok: false, code: 'CONFLICT' };
