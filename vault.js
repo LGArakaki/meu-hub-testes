@@ -74,7 +74,7 @@
     const selectedSchema = schema === undefined ? '1' : schema;
     const selectedIterations = iterations === undefined ? DEFAULT_ITERATIONS : iterations;
     if (!(Number.isSafeInteger(selectedSchema) && selectedSchema >= 1) &&
-        !(typeof selectedSchema === 'string' && /^[0-9]+(?:\\.[0-9]+)?$/.test(selectedSchema)) ||
+        !(typeof selectedSchema === 'string' && /^[0-9]+(?:\.[0-9]+)?$/.test(selectedSchema)) ||
         !Number.isSafeInteger(selectedIterations) ||
         selectedIterations < MIN_ITERATIONS || selectedIterations > MAX_ITERATIONS) {
       throw new Error('Parâmetros do cofre inválidos.');
