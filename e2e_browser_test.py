@@ -3323,6 +3323,198 @@ async def run_tests():
                 print("PASS E2E 79-80: registro corrompido não é sobrescrito e getRevision detecta manifesto adulterado")
 
 
+
+            print("START E2E 81-90: coordenação Web Locks entre abas", flush=True)
+            browser_ws_url = None
+            with urllib.request.urlopen(f"http://127.0.0.1:{chrome_port}/json/version") as resp:
+                browser_ws_url = json.loads(resp.read().decode()).get("webSocketDebuggerUrl")
+            assert browser_ws_url, "Browser-level CDP endpoint unavailable for E2E 81-90"
+            async with websockets.connect(browser_ws_url, max_size=20 * 1024 * 1024) as browser_ws:
+                created = await cdp_call(browser_ws, 8100, "Target.createTarget", {"url": "about:blank"})
+                target_id = created.get("targetId")
+                assert target_id, f"Could not create second tab for E2E 81-90: {created}"
+                target_ws_url = None
+                for _ in range(80):
+                    with urllib.request.urlopen(f"http://127.0.0.1:{chrome_port}/json") as resp:
+                        current_targets = json.loads(resp.read().decode())
+                    target = next((item for item in current_targets if item.get("id") == target_id), None)
+                    if target and target.get("webSocketDebuggerUrl"):
+                        target_ws_url = target["webSocketDebuggerUrl"]
+                        break
+                    await asyncio.sleep(0.1)
+                assert target_ws_url, "Second tab endpoint unavailable for E2E 81-90"
+                async with websockets.connect(target_ws_url, max_size=20 * 1024 * 1024) as second_ws:
+                    await cdp_call(second_ws, 8101, "Runtime.enable")
+                    await cdp_call(second_ws, 8102, "Page.enable")
+                    await cdp_call(second_ws, 8103, "Fetch.enable", {"patterns": [{"urlPattern": "https://*", "requestStage": "Request"}]})
+                    await cdp_call(second_ws, 8104, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
+                    ready81 = False
+                    for i in range(80):
+                        ready81 = await cdp_eval(second_ws, 8110 + i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                        if ready81:
+                            break
+                        await asyncio.sleep(0.15)
+                    assert ready81, "Second tab failed to initialize for E2E 81-90"
+
+                    source_multi = codec_source + "\n" + vault_source + "\n" + revision_source + "\n" + adapter_source
+                    db81 = "mh_vault_test_e2e81"
+                    pass81 = "frase-senha isolada para exclusividade entre abas"
+                    source_js = json.dumps(source_multi)
+                    db81_js = json.dumps(db81)
+                    pass81_js = json.dumps(pass81)
+                    first_setup = await cdp_eval(ws, 8200,
+                        "(async () => { " + source_js + "\n const a=MeuHubEncryptedStorage.create({dbName:" + db81_js + "});"
+                        " const init=await a.initialize(" + pass81_js + "); if(!init.ok) throw new Error('E81 init '+JSON.stringify(init));"
+                        " const saved=await a.commit('docs','shared',{marker:'session-owner'},0); if(!saved.ok) throw new Error('E81 save '+JSON.stringify(saved));"
+                        " window.__mh81a=a; return {ok:init.ok,revision:saved.revision}; })()")
+                    second_setup = await cdp_eval(second_ws, 8201,
+                        "(async () => { " + source_js + "\n const b=MeuHubEncryptedStorage.create({dbName:" + db81_js + "}); window.__mh81b=b;"
+                        " const r=await b.unlock(" + pass81_js + "); const blocked=await b.read('docs','shared');"
+                        " return {ok:r.ok,code:r.code||null,readCode:blocked.code||null}; })()")
+                    assert first_setup["ok"] and first_setup["revision"] == 1, f"E81 owner setup: {first_setup}"
+                    assert second_setup["ok"] is False and second_setup["code"] == "SESSION_IN_USE" and second_setup["readCode"] == "LOCKED", f"E81 exclusivity: {second_setup}"
+                    print("PASS E2E 81: segunda aba recebe SESSION_IN_USE e não lê o cofre")
+
+                    await cdp_eval(ws, 8202, "window.__mh81a.lock()")
+                    transfer = await cdp_eval(second_ws, 8203,
+                        "(async () => { const r=await window.__mh81b.unlock(" + pass81_js + ");"
+                        " const row=r.ok?await window.__mh81b.read('docs','shared'):null;"
+                        " return {ok:r.ok,found:!!(row&&row.found),marker:row&&row.value&&row.value.marker}; })()")
+                    assert transfer["ok"] and transfer["found"] and transfer["marker"] == "session-owner", f"E82 lock transfer: {transfer}"
+                    print("PASS E2E 82: lock() libera a sessão e outra aba recupera os dados")
+
+                    db83 = "mh_vault_test_e2e83"
+                    separate = await cdp_eval(ws, 8204,
+                        "(async () => { const c=MeuHubEncryptedStorage.create({dbName:'" + db83 + "'});"
+                        " const r=await c.initialize('frase-senha separada para outro banco');"
+                        " window.__mh83=c; return {ok:r.ok,code:r.code||null}; })()")
+                    assert separate["ok"], f"E83 distinct database was blocked: {separate}"
+                    await cdp_eval(ws, 8205, "window.__mh83.close()")
+                    await cdp_eval(second_ws, 8206, "window.__mh81b.lock()")
+                    print("PASS E2E 83: bancos distintos podem manter sessões simultâneas")
+
+                    unavailable = await cdp_eval(ws, 8207, """(async () => {
+                      const descriptor=Object.getOwnPropertyDescriptor(navigator,'locks');
+                      Object.defineProperty(navigator,'locks',{configurable:true,value:undefined});
+                      try {
+                        const a=MeuHubEncryptedStorage.create({dbName:'mh_vault_test_e2e84'});
+                        const result=await a.initialize('frase-senha para api indisponivel');
+                        return {code:result.code||null};
+                      } finally {
+                        if(descriptor) Object.defineProperty(navigator,'locks',descriptor);
+                        else delete navigator.locks;
+                      }
+                    })()""")
+                    assert unavailable["code"] == "COORDINATION_UNAVAILABLE", f"E84 fail-closed: {unavailable}"
+                    print("PASS E2E 84: ausência da Web Locks API falha fechada")
+
+                    cancelled = await cdp_eval(ws, 8208, """(async () => {
+                      const a=MeuHubEncryptedStorage.create({dbName:'mh_vault_test_e2e85'});
+                      const pending=a.initialize('frase-senha para aquisicao cancelada');
+                      a.lock();
+                      const result=await pending;
+                      const b=MeuHubEncryptedStorage.create({dbName:'mh_vault_test_e2e85'});
+                      const retry=await b.initialize('frase-senha para aquisicao cancelada');
+                      await b.close();
+                      await new Promise(resolve=>{const q=indexedDB.deleteDatabase('mh_vault_test_e2e85');q.onsuccess=q.onerror=q.onblocked=resolve;});
+                      return {code:result.code||null,retry:retry.ok,retryCode:retry.code||null};
+                    })()""")
+                    assert cancelled["code"] == "LOCKED" and cancelled["retry"], f"E85 cancellation: {cancelled}"
+                    print("PASS E2E 85: lock durante aquisição pendente cancela a sessão sem reter lock")
+
+                    wrong = await cdp_eval(ws, 8209,
+                        "(async () => { const a=MeuHubEncryptedStorage.create({dbName:" + db81_js + "});"
+                        " const r=await a.unlock('frase-senha incorreta para liberar o lock');"
+                        " return {code:r.code||null}; })()")
+                    assert wrong["code"] == "BAD_PASSPHRASE_OR_CORRUPT", f"E86 wrong password: {wrong}"
+                    retry_right = await cdp_eval(second_ws, 8210,
+                        "(async () => { const r=await window.__mh81b.unlock(" + pass81_js + ");"
+                        " return {ok:r.ok,code:r.code||null}; })()")
+                    assert retry_right["ok"], f"E86 lock not released after authentication failure: {retry_right}"
+                    print("PASS E2E 86: falha de autenticação libera lock para tentativa correta")
+
+                    closed = await cdp_eval(second_ws, 8211, "window.__mh81b.close()")
+                    after_close = await cdp_eval(ws, 8212,
+                        "(async () => { const a=MeuHubEncryptedStorage.create({dbName:" + db81_js + "});"
+                        " const r=await a.unlock(" + pass81_js + "); window.__mh87=a;"
+                        " return {ok:r.ok,code:r.code||null}; })()")
+                    assert closed["ok"] and after_close["ok"], f"E87 close release: {closed}, {after_close}"
+                    print("PASS E2E 87: close() libera lock para outra aba")
+
+                    crash_db = "mh_vault_test_e2e88"
+                    crash_setup = await cdp_eval(second_ws, 8213,
+                        "(async () => { const a=MeuHubEncryptedStorage.create({dbName:'" + crash_db + "'});"
+                        " const r=await a.initialize('frase-senha para encerramento abrupto');"
+                        " window.__mh88=a; return {ok:r.ok}; })()")
+                    assert crash_setup["ok"], f"E88 owner setup: {crash_setup}"
+                    await cdp_call(browser_ws, 8214, "Target.closeTarget", {"targetId": target_id})
+                    crash_recovery = await cdp_eval(ws, 8215,
+                        "(async () => { const a=MeuHubEncryptedStorage.create({dbName:'" + crash_db + "'});"
+                        " const r=await a.unlock('frase-senha para encerramento abrupto');"
+                        " await a.close(); await new Promise(resolve=>{const q=indexedDB.deleteDatabase('" + crash_db + "');q.onsuccess=q.onerror=q.onblocked=resolve;});"
+                        " return {ok:r.ok,code:r.code||null}; })()")
+                    assert crash_recovery["ok"], f"E88 abrupt close did not release lock: {crash_recovery}"
+                    print("PASS E2E 88: encerramento abrupto da aba libera o lock do navegador")
+
+                    created2 = await cdp_call(browser_ws, 8216, "Target.createTarget", {"url": "about:blank"})
+                    target2_id = created2.get("targetId")
+                    assert target2_id, f"Could not recreate second tab: {created2}"
+                    target2_url = None
+                    for _ in range(80):
+                        with urllib.request.urlopen(f"http://127.0.0.1:{chrome_port}/json") as resp:
+                            current_targets = json.loads(resp.read().decode())
+                        target2 = next((item for item in current_targets if item.get("id") == target2_id), None)
+                        if target2 and target2.get("webSocketDebuggerUrl"):
+                            target2_url = target2["webSocketDebuggerUrl"]
+                            break
+                        await asyncio.sleep(0.1)
+                    assert target2_url, "Recreated second tab endpoint unavailable"
+                    async with websockets.connect(target2_url, max_size=20 * 1024 * 1024) as second2_ws:
+                        await cdp_call(second2_ws, 8217, "Runtime.enable")
+                        await cdp_call(second2_ws, 8218, "Page.enable")
+                        await cdp_call(second2_ws, 8219, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
+                        ready89 = False
+                        for i in range(80):
+                            ready89 = await cdp_eval(second2_ws, 8220+i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                            if ready89: break
+                            await asyncio.sleep(0.15)
+                        assert ready89, "Second tab failed to reload for E2E 89"
+                        db89 = "mh_vault_test_e2e89"
+                        pass89 = "frase-senha para inicializacao concorrente"
+                        db89_js = json.dumps(db89)
+                        pass89_js = json.dumps(pass89)
+                        expr_a = "(async () => { " + source_js + "\n const a=MeuHubEncryptedStorage.create({dbName:" + db89_js + "}); window.__mh89a=a; const r=await a.initialize(" + pass89_js + "); return {ok:r.ok,code:r.code||null}; })()"
+                        expr_b = "(async () => { " + source_js + "\n const b=MeuHubEncryptedStorage.create({dbName:" + db89_js + "}); window.__mh89b=b; const r=await b.initialize(" + pass89_js + "); return {ok:r.ok,code:r.code||null}; })()"
+                        init_a, init_b = await asyncio.gather(cdp_eval(ws, 8230, expr_a), cdp_eval(second2_ws, 8231, expr_b))
+                        assert sum(1 for x in (init_a,init_b) if x["ok"]) == 1, f"E89 expected one initializer: {init_a}, {init_b}"
+                        assert sum(1 for x in (init_a,init_b) if x["code"] == "SESSION_IN_USE") == 1, f"E89 expected one excluded initializer: {init_a}, {init_b}"
+                        winner_ws = ws if init_a["ok"] else second2_ws
+                        loser_ws = second2_ws if init_a["ok"] else ws
+                        winner_name = "__mh89a" if init_a["ok"] else "__mh89b"
+                        loser_name = "__mh89b" if init_a["ok"] else "__mh89a"
+                        await cdp_eval(winner_ws, 8232, "window." + winner_name + ".lock()")
+                        retry_expr = "(async () => { const r=await window." + loser_name + ".initialize(" + pass89_js + "); return {ok:r.ok,code:r.code||null}; })()"
+                        retry_init = await cdp_eval(loser_ws, 8233, retry_expr)
+                        assert retry_init["ok"], f"E89 retry after lock release failed: {retry_init}"
+                        print("PASS E2E 89: inicializações concorrentes não criam sessões simultâneas nem metadados parciais")
+
+                        cas = await cdp_eval(loser_ws, 8234, """(async () => {
+                          const a=window.__mh89b;
+                          const results=await Promise.all([
+                            a.commit('docs','cas-a',{writer:'a'},0),
+                            a.commit('docs','cas-b',{writer:'b'},0)
+                          ]);
+                          return {success:results.filter(x=>x.ok).length,conflict:results.filter(x=>x.code==='CONFLICT').length};
+                        })()""")
+                        assert cas["success"] == 1 and cas["conflict"] == 1, f"E90 CAS regression: {cas}"
+                        await cdp_eval(ws, 8235, "window.__mh89a.close()")
+                        await cdp_eval(second2_ws, 8236, "window.__mh89b.close()")
+                        await cdp_call(browser_ws, 8237, "Target.closeTarget", {"targetId": target2_id})
+                        print("PASS E2E 90: CAS transacional continua impedindo commits concorrentes com revisão obsoleta")
+
+                    await cdp_eval(ws, 8238, "window.__mh87.close()")
+                    await cdp_call(browser_ws, 8239, "Target.closeTarget", {"targetId": target_id})
+            print("PASS E2E 81-90: coordenação de sessão entre abas validada em Chromium real")
     finally:
         proc.terminate()
         server.shutdown()
