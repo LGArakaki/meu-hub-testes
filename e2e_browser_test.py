@@ -2159,6 +2159,71 @@ async def run_tests():
             assert res55["recordFound"] is False, f"res55={res55}"
             print("PASS E2E 55: falha na revisão aborta transação sem registro parcial nem avanço de revisão")
 
+            print("START E2E 56: adulteração da revisão auxiliar é detectada", flush=True)
+            res56 = await cdp_eval(ws, 453, """(async () => {
+              const dbName = 'mh_vault_test_e2e56';
+              const pass = 'frase-senha isolada para testar revisão';
+              const adapter = MeuHubEncryptedStorage.create({ dbName });
+              const init = await adapter.initialize(pass);
+              if (!init.ok) throw new Error('init56: ' + JSON.stringify(init));
+              const raw = await new Promise((resolve, reject) => {
+                const req = indexedDB.open(dbName);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+              });
+              const tx = raw.transaction('meta', 'readwrite');
+              tx.objectStore('meta').put({ key: 'revision', value: 9 });
+              await new Promise((resolve, reject) => {
+                tx.oncomplete = resolve;
+                tx.onerror = tx.onabort = () => reject(tx.error);
+              });
+              raw.close();
+              const revision = await adapter.getRevision();
+              const blockedWrite = await adapter.commit('docs', 'tamper-56', { value: 1 }, 0);
+              await adapter.close();
+              await new Promise(resolve => { const req = indexedDB.deleteDatabase(dbName); req.onsuccess = req.onerror = req.onblocked = resolve; });
+              return { revisionCode: revision.code, writeCode: blockedWrite.code };
+            })()""")
+            assert res56["revisionCode"] == "CORRUPT", f"res56={res56}"
+            assert res56["writeCode"] == "LOCKED", f"res56={res56}"
+            print("PASS E2E 56: revisão auxiliar adulterada bloqueia sessão e gravações")
+
+            print("START E2E 57: adulteração do envelope autenticado da revisão é detectada", flush=True)
+            res57 = await cdp_eval(ws, 454, """(async () => {
+              const dbName = 'mh_vault_test_e2e57';
+              const pass = 'frase-senha isolada para testar envelope';
+              const adapter = MeuHubEncryptedStorage.create({ dbName });
+              const init = await adapter.initialize(pass);
+              if (!init.ok) throw new Error('init57: ' + JSON.stringify(init));
+              const raw = await new Promise((resolve, reject) => {
+                const req = indexedDB.open(dbName);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+              });
+              const tx = raw.transaction('meta', 'readwrite');
+              const store = tx.objectStore('meta');
+              const get = store.get('revisionEnvelope');
+              get.onsuccess = () => {
+                const row = get.result;
+                row.envelope.ciphertext = row.envelope.ciphertext.slice(0, -4) + 'AAAA';
+                store.put(row);
+              };
+              await new Promise((resolve, reject) => {
+                tx.oncomplete = resolve;
+                tx.onerror = tx.onabort = () => reject(tx.error);
+              });
+              raw.close();
+              adapter.lock();
+              const unlocked = await adapter.unlock(pass);
+              const blockedWrite = await adapter.commit('docs', 'tamper-57', { value: 1 }, 0);
+              await adapter.close();
+              await new Promise(resolve => { const req = indexedDB.deleteDatabase(dbName); req.onsuccess = req.onerror = req.onblocked = resolve; });
+              return { unlockCode: unlocked.code, writeCode: blockedWrite.code };
+            })()""")
+            assert res57["unlockCode"] == "CORRUPT", f"res57={res57}"
+            assert res57["writeCode"] == "LOCKED", f"res57={res57}"
+            print("PASS E2E 57: envelope de revisão adulterado impede desbloqueio e gravação")
+
 
 
 
