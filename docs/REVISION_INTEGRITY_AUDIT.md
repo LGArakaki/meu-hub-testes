@@ -1,6 +1,6 @@
 # Auditoria da revisão global do adaptador criptografado
 
-**Status:** implementação experimental isolada concluída; validação automatizada em andamento. Não integrada ao aplicativo.  
+**Status:** implementação experimental isolada; CI e CodeQL aprovados no commit `816810b79e77f4b00c2de861caa9fb118a753f8c`. Não integrada ao aplicativo.  
 **Branch:** `audit/consolidacao-documentacao-2026-12-25`
 
 ## 1. Achado confirmado
@@ -98,12 +98,14 @@ Os E2E 56 e 57 cobrem adulteração isolada do contador e do envelope. O E2E 58 
 Mesmo com CI e CodeQL aprovados para a rodada anterior, a alteração mais recente da leitura atômica precisa passar novamente pela suíte completa. Permanecem pendentes:
 
 - testes direcionados para a leitura consistente do snapshot e metadados de registro inválidos;
-- falhas em cada um dos três writes da inicialização;
-- conflitos e lock/close em mais combinações de concorrência;
-- quota, encerramento abrupto, múltiplas conexões e desempenho em Android físico;
+- falhas em cada um dos três writes da inicialização (E2E 61);
+- falhas em cada um dos três writes do commit, com rollback (E2E 62);
+- adulteração de metadados de roteamento `store`, `id` e `revision` (E2E 63);
+- quota excedida simulada, rollback e nova gravação após a falha (E2E 64); essa injeção não substitui teste em dispositivo com armazenamento realmente limitado;
+- encerramento abrupto, recuperação após fechamento inesperado, múltiplas conexões/abas e desempenho em Android físico;
 - política de bloqueio por inatividade e coordenação entre abas;
 - plano de compatibilidade/migração para bancos experimentais antigos sem `revisionEnvelope`; esses bancos devem falhar fechados, nunca virar revisão zero.
 
 A autenticação do contador e envelope detecta adulteração inconsistente, mas não detecta rollback integral para uma cópia antiga e internamente autêntica do banco. Isso continua sendo uma limitação de armazenamento puramente local sem âncora monotônica externa confiável.
 
-**Estado:** implementação experimental em branch de auditoria e banco de teste; não integrada ao aplicativo, não migra dados reais e não autoriza ativação.
+**Estado:** implementação experimental em branch de auditoria e banco de teste. A suíte CI e a análise CodeQL passaram no commit indicado no cabeçalho; ainda há cenários de interrupção, recuperação, múltiplas abas e validação física pendentes. Não está integrada ao aplicativo, não migra dados reais e não autoriza ativação.
