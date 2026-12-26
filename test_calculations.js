@@ -838,3 +838,27 @@ test('39. Retirada externa (¥10.000 bruto, ¥300 tarifa, ¥9.700 líquido): rel
   assert.strictEqual(resLeg.financialFeesByCurr.JPY, 300);
   assert.strictEqual(resLeg.totalExpensesByCurr.JPY, 300);
 });
+
+
+test('40. Parcelamento monetário distribui resíduos e preserva o total na menor unidade da moeda', () => {
+  const brl = calc.splitMoneyIntoInstallments(100, 3, 'BRL');
+  assert.deepStrictEqual(brl, [33.34, 33.33, 33.33]);
+  assert.strictEqual(Number(brl.reduce((sum, value) => sum + value, 0).toFixed(2)), 100);
+
+  const usd = calc.splitMoneyIntoInstallments(10, 6, 'USD');
+  assert.deepStrictEqual(usd, [1.67, 1.67, 1.67, 1.67, 1.66, 1.66]);
+  assert.strictEqual(Number(usd.reduce((sum, value) => sum + value, 0).toFixed(2)), 10);
+
+  const jpy = calc.splitMoneyIntoInstallments(10000, 3, 'JPY');
+  assert.deepStrictEqual(jpy, [3334, 3333, 3333]);
+  assert.strictEqual(jpy.reduce((sum, value) => sum + value, 0), 10000);
+});
+
+test('41. Parcelamento monetário rejeita entradas não finitas, não positivas ou fora do limite', () => {
+  for (const value of [0, -1, NaN, Infinity, -Infinity]) {
+    assert.throws(() => calc.splitMoneyIntoInstallments(value, 2, 'BRL'), RangeError);
+  }
+  for (const count of [0, -1, 1.5, 49, NaN, Infinity]) {
+    assert.throws(() => calc.splitMoneyIntoInstallments(10, count, 'BRL'), RangeError);
+  }
+});
