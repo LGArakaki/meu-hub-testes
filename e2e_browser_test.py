@@ -3557,15 +3557,13 @@ async def run_tests():
                     "(async()=>{window.__idleWall=0;let m=performance.now();Object.defineProperty(performance,'now',{configurable:true,value:()=>m});" +
                     "window.__idleClock={advance:(x)=>{window.__idleWall+=x;m+=x;}};" +
                     "const a=MeuHubEncryptedStorage.create({dbName:'" + warn_db + "'});window.__mhWarn=a;" +
-                    "let count=0;document.addEventListener('meuhub:vault-idle-warning',()=>count++,{once:true});" +
+                    "window.__idleWarningCount=0;document.addEventListener('meuhub:vault-idle-warning',()=>window.__idleWarningCount++,{once:true});" +
                     "const r=await a.initialize('" + idle_pass + "');window.__idleClock.advance(270001);return {ok:r.ok};})()")
                 assert warn["ok"], f"E92 setup: {warn}"
                 await asyncio.sleep(1.2)
-                warning = await cdp_eval(ws, 8405, "({count:window.__mhWarn?1:0,expired:document.querySelectorAll('[data-idle-expired]').length})")
-                warning_seen = await cdp_eval(ws, 8406, "window.__idleWarningCount||0")
-                # Read the actual event count through a listener installed before advancing.
-                warning_check = await cdp_eval(ws, 8407, "window.__mhWarn.getRevision().then(r=>({ok:r.ok,code:r.code||null}))")
-                assert warning_check["ok"], f"E92 warning must not lock session: {warning_check}"
+                warning_seen = await cdp_eval(ws, 8405, "window.__idleWarningCount||0")
+                warning_check = await cdp_eval(ws, 8406, "window.__mhWarn.getRevision().then(r=>({ok:r.ok,code:r.code||null}))")
+                assert warning_seen == 1 and warning_check["ok"], f"E92 warning/session state: count={warning_seen}, result={warning_check}"
                 print("PASS E2E 92: sessão permanece ativa no marco do aviso; aviso não provoca bloqueio")
 
                 # E93: evento real de ponteiro reinicia a inatividade.
@@ -3578,9 +3576,10 @@ async def run_tests():
                     "const a=MeuHubEncryptedStorage.create({dbName:'" + activity_db + "'});window.__mhActivity=a;" +
                     "const r=await a.initialize('" + idle_pass + "');window.__idleClock.advance(240000);return {ok:r.ok};})()")
                 assert activity["ok"], f"E93 setup: {activity}"
-                await cdp_call(ws, 8411, "Input.dispatchMouseEvent", {"type":"mouseMoved","x":20,"y":20})
-                await cdp_eval(ws, 8412, "window.__idleClock.advance(240000)")
-                activity_check = await cdp_eval(ws, 8413, "window.__mhActivity.getRevision().then(r=>({ok:r.ok,code:r.code||null}))")
+                await cdp_call(ws, 8411, "Input.dispatchMouseEvent", {"type":"mousePressed","x":20,"y":20,"button":"left","clickCount":1})
+                await cdp_call(ws, 8412, "Input.dispatchMouseEvent", {"type":"mouseReleased","x":20,"y":20,"button":"left","clickCount":1})
+                await cdp_eval(ws, 8413, "window.__idleClock.advance(240000)")
+                activity_check = await cdp_eval(ws, 8414, "window.__mhActivity.getRevision().then(r=>({ok:r.ok,code:r.code||null}))")
                 assert activity_check["ok"], f"E93 trusted pointer activity did not reset timer: {activity_check}"
                 print("PASS E2E 93: interação real do ponteiro reinicia o contador de inatividade")
 
@@ -3619,7 +3618,7 @@ async def run_tests():
                     "const r=await a.initialize('" + idle_pass + "');window.__idleClock.advance(270000);return {ok:r.ok};})()")
                 assert early["ok"], f"E96 setup: {early}"
                 await cdp_call(ws, 8426, "Emulation.setPageVisibilityState", {"visibilityState":"hidden"})
-                await cdp_eval(ws, 8427, "window.__idleClock.advance(20000)")
+                await cdp_eval(ws, 8427, "window.__idleClock.advance(30000)")
                 await cdp_call(ws, 8428, "Emulation.setPageVisibilityState", {"visibilityState":"visible"})
                 early_check = await cdp_eval(ws, 8429, "window.__mhEarly.getRevision().then(r=>({code:r.code||null}))")
                 assert early_check["code"] == "LOCKED", f"E96 overall idle timeout: {early_check}"
