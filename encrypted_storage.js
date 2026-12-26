@@ -417,6 +417,7 @@
         let currentRevision;
         let currentEnvelope;
 
+        let writeError = null;
         const compareAndWrite = () => {
           if (!revisionReady || !envelopeReady) return;
           if (!sessionIsCurrent(secret, generation)) {
@@ -430,15 +431,22 @@
             try { tx.abort(); } catch (_) {}
             return;
           }
-          records.put({
-            key: JSON.stringify([storeName, id]),
-            store: storeName,
-            id,
-            revision: nextRevision,
-            envelope: recordEnvelope
-          });
-          meta.put({ key: 'revision', value: nextRevision });
-          meta.put({ key: 'revisionEnvelope', envelope: nextRevisionEnvelope });
+          try {
+            records.put({
+              key: JSON.stringify([storeName, id]),
+              store: storeName,
+              id,
+              revision: nextRevision,
+              envelope: recordEnvelope
+            });
+            meta.put({ key: 'revision', value: nextRevision });
+            meta.put({ key: 'revisionEnvelope', envelope: nextRevisionEnvelope });
+          } catch (error) {
+            // Synchronous request creation errors inside IDB callbacks do not
+            // reliably abort the transaction. Abort explicitly to preserve atomicity.
+            writeError = error;
+            try { tx.abort(); } catch (_) {}
+          }
         };
 
         revisionRequest.onsuccess = () => {
@@ -455,9 +463,15 @@
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         return { ok: true, revision: nextRevision };
       } catch (error) {
+        if (tx) {
+          try { tx.abort(); } catch (_) {}
+          // Consume the transaction completion rejection after an explicit abort.
+          try { await transactionDone(tx); } catch (_) {}
+        }
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         if (conflict) return { ok: false, code: 'CONFLICT' };
-        return { ok: false, code: 'STORAGE', error: error.message };
+        const failure = writeError || error;
+        return { ok: false, code: 'STORAGE', error: failure.message };
       } finally {
         if (tx) activeTransactions.delete(tx);
       }
