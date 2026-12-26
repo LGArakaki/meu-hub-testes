@@ -2460,6 +2460,54 @@ async def run_tests():
                 assert item["readCode"] == "CORRUPT" and item["writeCode"] == "LOCKED", f"res63={res63}"
             print("PASS E2E 63: store/id/revision adulterados são detectados e bloqueiam novas gravações")
 
+            
+            print("START E2E 64: quota excedida não confirma gravação parcial e permite recuperação", flush=True)
+            res64 = await cdp_eval(ws, 461, """(async () => {
+              const dbName = 'mh_vault_test_e2e64';
+              const pass = 'frase-senha isolada para quota excedida';
+              const adapter = MeuHubEncryptedStorage.create({ dbName });
+              const init = await adapter.initialize(pass);
+              if (!init.ok) throw new Error('init64: ' + JSON.stringify(init));
+              const originalPut = IDBObjectStore.prototype.put;
+              let injected = false;
+              IDBObjectStore.prototype.put = function(value, ...args) {
+                if (!injected && this.name === 'records') {
+                  injected = true;
+                  throw new DOMException('quota simulada excedida', 'QuotaExceededError');
+                }
+                return originalPut.call(this, value, ...args);
+              };
+              let failed;
+              try {
+                failed = await adapter.commit('docs', 'quota-64', { value: 'must-not-partially-write' }, 0);
+              } finally {
+                IDBObjectStore.prototype.put = originalPut;
+              }
+              const revisionAfterFailure = await adapter.getRevision();
+              const recordAfterFailure = await adapter.read('docs', 'quota-64');
+              const retry = await adapter.commit('docs', 'quota-64', { value: 'retry-after-quota' }, 0);
+              const recovered = await adapter.read('docs', 'quota-64');
+              await adapter.close();
+              await new Promise(resolve => {
+                const req = indexedDB.deleteDatabase(dbName);
+                req.onsuccess = req.onerror = req.onblocked = resolve;
+              });
+              return {
+                injected,
+                failureCode: failed && failed.code,
+                revisionAfterFailure: revisionAfterFailure && revisionAfterFailure.revision,
+                foundAfterFailure: recordAfterFailure && recordAfterFailure.found,
+                retryOk: retry && retry.ok,
+                recoveredValue: recovered && recovered.value && recovered.value.value,
+                finalRevision: recovered && recovered.globalRevision
+              };
+            })()""")
+            assert res64["injected"] is True and res64["failureCode"] == "STORAGE", f"res64={res64}"
+            assert res64["revisionAfterFailure"] == 0 and res64["foundAfterFailure"] is False, f"res64={res64}"
+            assert res64["retryOk"] is True and res64["recoveredValue"] == "retry-after-quota", f"res64={res64}"
+            assert res64["finalRevision"] == 1, f"res64={res64}"
+            print("PASS E2E 64: quota simulada aborta atomicamente e permite nova gravação íntegra")
+
     finally:
         proc.terminate()
         server.shutdown()
