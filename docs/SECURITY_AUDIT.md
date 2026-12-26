@@ -234,3 +234,9 @@ A rotina de restauração agora verifica o conteúdo efetivamente persistido, n�
 - A suíte Chromium E2E 1–100 passou na mesma execução do CI.
 
 **Escopo e limites:** a verificação integral foi comprovada para metadados/páginas de documentos e conteúdo de holerites tratados por essa rotina. Não conclui a validação semântica de todas as coleções, referências cruzadas, allowlist de MIME, assinatura de formatos ou limites agregados do arquivo. A validação em Android físico continua pendente. Nenhuma integração do cofre ao aplicativo, migração de dados reais, alteração da `main` ou publicação foi realizada.
+
+### Estado da validação pós-restauração — revisão de continuidade (2026-12-27)
+
+A execução CI #352 (`51932405375`) e o CodeQL (`51932405430`) foram consultados e concluíram com sucesso. O CI inclui a suíte Chromium E2E 1–100; os testes de injeção de falhas para documentos e holerites confirmaram detecção de alterações após gravação e rollback. Esta confirmação atualiza o estado de evidência, mas não amplia o escopo funcional dos validadores já descritos em SEC-07.
+
+A próxima frente de trabalho é a validação semântica dos domínios restantes e dos limites agregados dos anexos/importações. Nenhuma alteração foi feita na `main`, no repositório oficial ou em dados reais.
