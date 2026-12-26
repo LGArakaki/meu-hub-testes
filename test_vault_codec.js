@@ -88,7 +88,8 @@ async function run() {
   await assert.rejects(() => codec.decode({ ...encoded, binaryBytes: encoded.binaryBytes + 1 }), /não confere/);
   await assert.rejects(() => codec.decode({ ...encoded, version: 99 }), /incompatível ou inválido/);
   const malformed = JSON.parse(JSON.stringify(encoded));
-  malformed.node.pages = ['blob', 'application/pdf', -1, ''];
+  const pagesEntry = malformed.node[2].find(entry => entry[0] === 'pages');
+  pagesEntry[1] = ['array', [['blob', 'application/pdf', -1, '']]];
   await assert.rejects(() => codec.decode(malformed), /inválido/);
   console.log('PASS: pacote adulterado, versão desconhecida e comprimentos inválidos são rejeitados.');
   console.log('TOTAL: codec binário isolado validado; ainda não integrado ao cofre nem ao armazenamento.');
