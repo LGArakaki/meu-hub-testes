@@ -2096,7 +2096,7 @@ async def run_tests():
               const pass = 'frase-senha isolada para classificar falha';
               const initialized = await adapter.initialize(pass);
               if (!initialized.ok) throw new Error('initialize failed: ' + initialized.code);
-              const committed = await adapter.commit('records', 'fault-case', { value: 'safe' }, 0);
+              const committed = await adapter.commit('faultcase', 'fault-case', { value: 'safe' }, 0);
               if (!committed.ok) throw new Error('commit failed: ' + committed.code);
               const originalGet = IDBObjectStore.prototype.get;
               IDBObjectStore.prototype.get = function(key) {
@@ -2104,7 +2104,7 @@ async def run_tests():
                 return originalGet.call(this, key);
               };
               let result;
-              try { result = await adapter.read('records', 'fault-case'); }
+              try { result = await adapter.read('faultcase', 'fault-case'); }
               finally {
                 IDBObjectStore.prototype.get = originalGet;
                 await adapter.close();
