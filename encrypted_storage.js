@@ -158,9 +158,12 @@
       }
       passphrase = null;
       const attempt = ++sessionGeneration;
+      let stage = 'storage';
       try {
         const verifier = await readMeta('verifier');
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
         if (!verifier || !verifier.envelope) return { ok: false, code: 'NOT_INITIALIZED' };
+        stage = 'authentication';
         const opened = await root.MeuHubVault.openRecord(
           verifier.envelope, secret,
           { store: 'meta', id: 'verifier', revision: 1 }
@@ -169,6 +172,7 @@
             opened.value.version !== 1) return { ok: false, code: 'CORRUPT' };
         if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
         passphrase = secret;
+        stage = 'storage';
         const revision = await readMeta('revision');
         if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
         if (!revision || !Number.isSafeInteger(revision.value) || revision.value < 0) {
@@ -178,7 +182,8 @@
         return { ok: true, revision: revision.value };
       } catch (error) {
         if (sessionGeneration === attempt) passphrase = null;
-        return { ok: false, code: sessionGeneration === attempt ? 'BAD_PASSPHRASE_OR_CORRUPT' : 'LOCKED' };
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+        return { ok: false, code: stage === 'authentication' ? 'BAD_PASSPHRASE_OR_CORRUPT' : 'STORAGE' };
       }
     }
 
@@ -218,6 +223,7 @@
       const secret = passphrase;
       const generation = sessionGeneration;
       if (!validStore(storeName) || !validId(id)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      let stage = 'storage';
       try {
         const database = await ensureOpen();
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
@@ -231,6 +237,7 @@
         if (row.store !== storeName || row.id !== id || !Number.isSafeInteger(row.revision) || row.revision < 1) {
           return { ok: false, code: 'CORRUPT' };
         }
+        stage = 'authentication';
         const opened = await root.MeuHubVault.openStructuredRecord(
           row.envelope, secret,
           { store: storeName, id, revision: row.revision }
@@ -239,7 +246,7 @@
         return { ok: true, found: true, value: opened.value, revision: row.revision };
       } catch (error) {
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
-        return { ok: false, code: 'CORRUPT' };
+        return { ok: false, code: stage === 'authentication' ? 'CORRUPT' : 'STORAGE' };
       }
     }
 
