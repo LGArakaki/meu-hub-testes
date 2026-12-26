@@ -2691,6 +2691,63 @@ async def run_tests():
                 await cdp_call(browser_ws, 778, "Target.closeTarget", {"targetId": second_target_id})
             print("PASS E2E 68: abas reais compartilham revisão; um commit vence, outro conflita e lock local não bloqueia a outra aba")
 
+            print("START E2E 69: recuperação após encerramento abrupto de uma aba", flush=True)
+            db_name_69 = "mh_vault_test_e2e69"
+            pass_69 = "frase-senha isolada para recuperacao abrupta"
+            source_69 = codec_source + "\\n" + vault_source + "\\n" + revision_source + "\\n" + adapter_source
+            db_name_69_js = json.dumps(db_name_69)
+            pass_69_js = json.dumps(pass_69)
+            async def open_test_target(target_id_base):
+                created_target = await cdp_call(browser_ws, target_id_base, "Target.createTarget", {"url": "about:blank"})
+                target_id = created_target.get("targetId")
+                assert target_id, f"Target creation failed: {created_target}"
+                target_ws_url = None
+                for _ in range(80):
+                    with urllib.request.urlopen(f"http://127.0.0.1:{chrome_port}/json") as resp:
+                        current_targets = json.loads(resp.read().decode())
+                    found = next((item for item in current_targets if item.get("id") == target_id), None)
+                    if found and found.get("webSocketDebuggerUrl"):
+                        target_ws_url = found["webSocketDebuggerUrl"]
+                        break
+                    await asyncio.sleep(0.1)
+                assert target_ws_url, "New recovery tab did not expose a CDP endpoint"
+                return target_id, target_ws_url
+            abrupt_target_id, abrupt_ws_url = await open_test_target(790)
+            async with websockets.connect(abrupt_ws_url, max_size=20 * 1024 * 1024) as abrupt_ws:
+                await cdp_call(abrupt_ws, 791, "Runtime.enable")
+                await cdp_call(abrupt_ws, 792, "Page.enable")
+                await cdp_call(abrupt_ws, 793, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
+                ready69a = False
+                for i in range(80):
+                    ready69a = await cdp_eval(abrupt_ws, 794 + i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                    if ready69a:
+                        break
+                    await asyncio.sleep(0.15)
+                assert ready69a, "Initial recovery tab failed to initialize"
+                init69_expr = "(async () => { " + source_69 + "\\n const a = MeuHubEncryptedStorage.create({dbName:" + db_name_69_js + "}); const init = await a.initialize(" + pass_69_js + "); if (!init.ok) throw new Error('init69: ' + JSON.stringify(init)); window.__mh69 = a; const saved = await a.commit('recovery','durable',{marker:'durable-before-tab-termination',items:[23,29,31]},0); if (!saved.ok) throw new Error('commit69: ' + JSON.stringify(saved)); return {ok:saved.ok,revision:saved.revision}; })()"
+                saved69 = await cdp_eval(abrupt_ws, 880, init69_expr)
+                assert saved69["ok"] and saved69["revision"] == 1, f"Initial durable commit failed: {saved69}"
+            await cdp_call(browser_ws, 881, "Target.closeTarget", {"targetId": abrupt_target_id})
+            recovery_target_id, recovery_ws_url = await open_test_target(882)
+            async with websockets.connect(recovery_ws_url, max_size=20 * 1024 * 1024) as recovery_ws:
+                await cdp_call(recovery_ws, 883, "Runtime.enable")
+                await cdp_call(recovery_ws, 884, "Page.enable")
+                await cdp_call(recovery_ws, 885, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
+                ready69b = False
+                for i in range(80):
+                    ready69b = await cdp_eval(recovery_ws, 886 + i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                    if ready69b:
+                        break
+                    await asyncio.sleep(0.15)
+                assert ready69b, "Recovery tab failed to initialize"
+                recover69_expr = "(async () => { " + source_69 + "\\n const a = MeuHubEncryptedStorage.create({dbName:" + db_name_69_js + "}); const unlocked = await a.unlock(" + pass_69_js + "); if (!unlocked.ok) throw new Error('unlock69: ' + JSON.stringify(unlocked)); const rev = await a.getRevision(); const record = await a.read('recovery','durable'); await a.close(); const db = await new Promise((resolve,reject) => { const req=indexedDB.open(" + db_name_69_js + "); req.onsuccess=()=>{const value=req.result; value.close(); const del=indexedDB.deleteDatabase(" + db_name_69_js + "); del.onsuccess=del.onerror=del.onblocked=()=>resolve(true);}; req.onerror=()=>reject(req.error); }); return {ok:unlocked.ok,revision:rev.revision,found:record.found,marker:record.value.marker,items:record.value.items}; })()"
+                recovered69 = await cdp_eval(recovery_ws, 920, recover69_expr)
+                assert recovered69["ok"] and recovered69["revision"] == 1 and recovered69["found"], f"Recovery metadata mismatch: {recovered69}"
+                assert recovered69["marker"] == "durable-before-tab-termination" and recovered69["items"] == [23,29,31], f"Recovered record mismatch: {recovered69}"
+            await cdp_call(browser_ws, 921, "Target.closeTarget", {"targetId": recovery_target_id})
+            print("PASS E2E 69: nova aba autentica e recupera registro persistido após encerramento abrupto da aba anterior")
+
+
     finally:
         proc.terminate()
         server.shutdown()
