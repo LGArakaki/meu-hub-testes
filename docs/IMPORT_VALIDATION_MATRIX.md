@@ -191,3 +191,19 @@ A inspeção cruzada de `financas.js`, `ponto.js` e `backup.js` confirmou:
 **Não alterado:** regra de arredondamento em produção, tolerância do validador, moedas aceitas, dados históricos, formato de backup ou referências existentes. A revisão apenas alinhou a fixture do teste à precisão persistida e corrigiu o inventário de relacionamentos.
 
 **Pendências:** testar limites de arredondamento e acumulação com muitas linhas; definir precisão decimal por moeda sem inferir legislação; confirmar ciclo de vida dos anexos e comportamento ao arquivar empresa; ampliar fixtures legadas antes de endurecer a validação.
+
+
+## 10. Auditoria semântica inicial de transações financeiras — 2026-12-27
+
+Inspeção de `financas.js`, `index.html` e `backup.js` (formulário de lançamento, persistência e validação de backup):
+
+- A validação de backup verifica que as coleções financeiras são arrays de objetos, mas não valida semanticamente cada transação (tipo, data, valor, moeda ou referências de conta). Isso é compatível com o objetivo atual de preservar dados legados, porém deixa a integridade semântica para uma camada futura de diagnóstico.
+- O formulário aceita valor com `step="any"` e o handler converte para `Number`, depois persiste `Number(perInst.toFixed(2))`. O campo declara `min="0"`, não um mínimo estritamente positivo. Não há uma validação explícita comum de `Number.isFinite` e valor positivo no handler para receitas/despesas/transferências ordinárias.
+- Parcelamento: o HTML limita a 48 parcelas, e o navegador aplica a validação de formulário no fluxo normal; o handler, isoladamente, não repete esse limite. O valor é dividido e cada parcela arredondada separadamente para duas casas. Isso pode gerar diferença acumulada em relação ao valor original (ex.: 100 dividido em 3 parcelas resulta em 33,33 × 3 = 99,99). É um achado de precisão contábil a corrigir com regra explícita e testes, não uma alteração automática nesta auditoria.
+- Transferências exigem contas diferentes e, quando há moedas distintas, exigem valor positivo de destino. O valor de origem e a tarifa ainda não têm validação explícita de finitude/positividade equivalente no handler. O valor de destino e tarifa são arredondados para duas casas na persistência; metadados de câmbio são calculados com seis casas.
+- A data é um campo HTML obrigatório, mas o handler usa a data informada ou a data local como fallback e gera datas de parcelas com `addMonthsToLocalDateStr`. O validador de backup não confirma calendário real para transações, diferentemente do teste de data de holerites.
+- A moeda da transação não é validada semanticamente no backup; o formulário usa `normalizeCurrencyCode`. Referências `accountId` e `toAccountId` também não são verificadas contra contas ativas/arquivadas, pois contas arquivadas podem legitimamente permanecer ligadas ao histórico.
+
+**Riscos priorizados para a próxima etapa:** (1) divisão/arredondamento de parcelas com perda de centavos; (2) valores zero, negativos ou não finitos em dados importados; (3) datas inválidas em transações; (4) referências a contas removidas/arquivadas; (5) precisão monetária por moeda, sem presumir que todas usam duas casas.
+
+**Não alterado:** formulário, cálculos, registros financeiros, importação, restauração ou schema. Nenhuma regra nova foi aplicada a dados existentes. A próxima implementação deve começar com testes reproduzíveis e estratégia compatível com transações legadas.
