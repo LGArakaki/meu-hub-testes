@@ -2235,6 +2235,7 @@ async def run_tests():
               if (!init.ok) throw new Error('init58: ' + JSON.stringify(init));
               const excluded = await second.initialize(pass);
               first.lock();
+              await new Promise(resolve => setTimeout(resolve, 0));
               const retry = await second.initialize(pass);
               if (!retry.ok) throw new Error('retry58: ' + JSON.stringify(retry));
               const outcomes = await Promise.all([
@@ -2294,6 +2295,7 @@ async def run_tests():
               const loser = results[0].ok ? second : first;
               const excluded = results[0].ok ? results[1] : results[0];
               const winnerLock = winner.lock();
+              await new Promise(resolve => setTimeout(resolve, 0));
               const retry = await loser.initialize(pass);
               const revision = await loser.getRevision();
               await first.close();
@@ -3502,6 +3504,7 @@ async def run_tests():
                         winner_name = "__mh89a" if init_a["ok"] else "__mh89b"
                         loser_name = "__mh89b" if init_a["ok"] else "__mh89a"
                         await cdp_eval(winner_ws, 8232, "window." + winner_name + ".lock()")
+                        await asyncio.sleep(0.05)
                         retry_expr = "(async () => { const r=await window." + loser_name + ".initialize(" + pass89_js + "); return {ok:r.ok,code:r.code||null}; })()"
                         retry_init = await cdp_eval(loser_ws, 8233, retry_expr)
                         assert retry_init["ok"], f"E89 retry after lock release failed: {retry_init}"
