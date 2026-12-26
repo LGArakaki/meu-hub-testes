@@ -47,7 +47,7 @@ async function backupBlobsEqual(expected, actual) {
   if (expected === null || expected === undefined) return actual === expected || actual === null || actual === undefined;
   if (!(expected instanceof Blob) || !(actual instanceof Blob)) return false;
   if (expected.size !== actual.size || expected.type !== actual.type) return false;
-  // Comparação em blocos limita o pico de memória em dispositivos móveis.
+  // Comparação em blocos de 1 MiB limita o pico de memória em dispositivos móveis.
   const chunkSize = 1024 * 1024;
   for (let offset = 0; offset < expected.size; offset += chunkSize) {
     const end = Math.min(offset + chunkSize, expected.size);
