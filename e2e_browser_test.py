@@ -3236,6 +3236,91 @@ async def run_tests():
                 print("PASS E2E 75-78: ausência indevida, linha órfã, falha atômica no manifesto e adulteração do catálogo verificadas")
 
 
+                # E2E 79-80: não sobrescrever registro corrompido e validar catálogo em getRevision.
+                print("START E2E 79-80: consistência do catálogo em operações de escrita/leitura", flush=True)
+                verify_catalog_target_id, verify_catalog_ws_url = await open_test_target(1790)
+                async with websockets.connect(verify_catalog_ws_url, max_size=20 * 1024 * 1024) as verify_catalog_ws:
+                    await cdp_call(verify_catalog_ws, 1791, "Runtime.enable")
+                    await cdp_call(verify_catalog_ws, 1792, "Page.enable")
+                    await cdp_call(verify_catalog_ws, 1793, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
+                    ready_verify_catalog = False
+                    for i in range(80):
+                        ready_verify_catalog = await cdp_eval(verify_catalog_ws, 1794 + i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                        if ready_verify_catalog:
+                            break
+                        await asyncio.sleep(0.15)
+                    assert ready_verify_catalog, "Catalog verification test tab failed to initialize"
+                    verify_catalog_expr = "(async () => { " + source_74 + """
+                      const pass = 'frase-senha isolada para catálogo autenticado';
+                      const cleanup = async name => new Promise(resolve => {
+                        const req = indexedDB.deleteDatabase(name);
+                        req.onsuccess = req.onerror = req.onblocked = resolve;
+                      });
+                      const openDb = name => new Promise((resolve,reject) => {
+                        const req = indexedDB.open(name);
+                        req.onsuccess = () => resolve(req.result);
+                        req.onerror = () => reject(req.error);
+                      });
+                      const mutate = async (db, storeName, action) => new Promise((resolve,reject) => {
+                        const tx = db.transaction(storeName,'readwrite');
+                        action(tx.objectStore(storeName));
+                        tx.oncomplete = resolve;
+                        tx.onabort = tx.onerror = () => reject(tx.error || new Error('mutation failed'));
+                      });
+
+                      // E2E 79: commit não pode substituir silenciosamente um registro corrompido.
+                      const n79 = 'mh_vault_test_e2e79';
+                      const a79 = MeuHubEncryptedStorage.create({dbName:n79});
+                      const init79 = await a79.initialize(pass);
+                      if (!init79.ok) throw new Error('init79 '+JSON.stringify(init79));
+                      const save79 = await a79.commit('catalogtest','item',{value:'original'},0);
+                      if (!save79.ok) throw new Error('save79 '+JSON.stringify(save79));
+                      await a79.close();
+                      const db79 = await openDb(n79);
+                      await mutate(db79,'records',store => {
+                        const req = store.get(JSON.stringify(['catalogtest','item']));
+                        req.onsuccess = () => {
+                          const row = req.result;
+                          row.envelope = {};
+                          store.put(row);
+                        };
+                      });
+                      db79.close();
+                      const b79 = MeuHubEncryptedStorage.create({dbName:n79});
+                      const unlock79 = await b79.unlock(pass);
+                      if (!unlock79.ok) throw new Error('unlock79 '+JSON.stringify(unlock79));
+                      const overwrite79 = await b79.commit('catalogtest','item',{value:'replacement'},1);
+                      await b79.close();
+                      await cleanup(n79);
+                      if (overwrite79.ok || overwrite79.code !== 'CORRUPT')
+                        throw new Error('overwrite79 '+JSON.stringify(overwrite79));
+
+                      // E2E 80: getRevision também autentica o manifesto, não apenas o contador.
+                      const n80 = 'mh_vault_test_e2e80';
+                      const a80 = MeuHubEncryptedStorage.create({dbName:n80});
+                      const init80 = await a80.initialize(pass);
+                      if (!init80.ok) throw new Error('init80 '+JSON.stringify(init80));
+                      const unlock80 = await a80.unlock(pass);
+                      if (!unlock80.ok) throw new Error('unlock80 '+JSON.stringify(unlock80));
+                      const db80 = await openDb(n80);
+                      await mutate(db80,'meta',store => {
+                        const req = store.get('catalog');
+                        req.onsuccess = () => store.put({key:'catalog',envelope:{}});
+                      });
+                      db80.close();
+                      const revision80 = await a80.getRevision();
+                      await a80.close();
+                      await cleanup(n80);
+                      if (revision80.ok || revision80.code !== 'CORRUPT')
+                        throw new Error('revision80 '+JSON.stringify(revision80));
+                      return {overwriteCorrupt:overwrite79.code, getRevisionTamper:revision80.code};
+                    })()"""
+                    result_verify_catalog = await cdp_eval(verify_catalog_ws, 1860, verify_catalog_expr)
+                    assert result_verify_catalog["overwriteCorrupt"] == "CORRUPT" and result_verify_catalog["getRevisionTamper"] == "CORRUPT", f"Catalog cross-operation validation failed: {result_verify_catalog}"
+                await cdp_call(browser_ws, 1861, "Target.closeTarget", {"targetId": verify_catalog_target_id})
+                print("PASS E2E 79-80: registro corrompido não é sobrescrito e getRevision detecta manifesto adulterado")
+
+
     finally:
         proc.terminate()
         server.shutdown()
