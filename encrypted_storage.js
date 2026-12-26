@@ -31,14 +31,33 @@
   function openDatabase(name) {
     return new Promise((resolve, reject) => {
       const request = root.indexedDB.open(name, DB_VERSION);
+      let settled = false;
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains(STORES.meta)) db.createObjectStore(STORES.meta, { keyPath: 'key' });
         if (!db.objectStoreNames.contains(STORES.records)) db.createObjectStore(STORES.records, { keyPath: 'key' });
       };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error || new Error('Não foi possível abrir o banco do cofre.'));
-      request.onblocked = () => reject(new Error('A abertura do banco do cofre foi bloqueada.'));
+      request.onsuccess = () => {
+        const database = request.result;
+        // Um pedido bloqueado pode concluir mais tarde. Se a Promise já foi
+        // rejeitada, a conexão tardia precisa ser fechada para não vazar handles.
+        if (settled) {
+          database.close();
+          return;
+        }
+        settled = true;
+        resolve(database);
+      };
+      request.onerror = () => {
+        if (settled) return;
+        settled = true;
+        reject(request.error || new Error('Não foi possível abrir o banco do cofre.'));
+      };
+      request.onblocked = () => {
+        if (settled) return;
+        settled = true;
+        reject(new Error('A abertura do banco do cofre foi bloqueada.'));
+      };
     });
   }
 
