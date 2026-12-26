@@ -2809,8 +2809,7 @@ async def run_tests():
                             break
                     assert eval70_response or paused70, "Crash injection expression did not start"
                     assert paused70, "Renderer did not pause after queuing the first record write"
-                    crashed70 = await cdp_call(browser_ws, 1023, "Target.crashTarget", {"targetId": crash_target_id})
-                    assert crashed70 is not None, "Target.crashTarget returned no result"
+                    await crash_ws.send(json.dumps({"id": 1023, "method": "Page.crash", "params": {}}))
                 recovery70_target_id, recovery70_ws_url = await open_test_target(1024)
                 async with websockets.connect(recovery70_ws_url, max_size=20 * 1024 * 1024) as recovery70_ws:
                     await cdp_call(recovery70_ws, 1025, "Runtime.enable")
