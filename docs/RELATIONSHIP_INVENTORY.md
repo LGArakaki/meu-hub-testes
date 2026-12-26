@@ -13,7 +13,8 @@ IDs e referências devem ser verificados sem apagar, reescrever ou "consertar" a
 |---|---|---|---|
 | \`records[]\` (Ponto) | \`companyId\` | \`companies[].id\` | Relação usada para exibir e calcular jornadas por empresa. Conferir registros antigos e fluxos de arquivamento antes de tornar obrigatória. |
 | \`payments[]\` | \`companyId\` | \`companies[].id\` | Usada para totalizar pagamentos por empresa. Verificar comportamento quando empresa é removida/arquivada. |
-| \`paymentConferences[]\` | \`recordId\` (se presente) | \`records[].id\` | Confirmar o campo no modelo completo e se conferências históricas sobrevivem à remoção da jornada. |
+| \`paymentConferences[]\` | \`companyId\` | \`companies[].id\` | Campo observado no fluxo atual; a conferência é agrupada por empresa e período. O objeto criado pelo formulário atual não contém \`recordId\`. |
+| \`paymentConferences[]\` | \`payslipId\` (opcional) | registro de anexo no IndexedDB de holerites | ID criado ao anexar arquivo; não aponta para \`records[].id\` nem para \`payslipStatements[]\`. Validar existência no armazenamento próprio em auditoria específica de anexos. |
 | \`finance.transactions[]\` | \`accountId\` | \`finance.accounts[].id\` | Pode ser nulo/ausente em operações externas ou legadas; não exigir conta para todos os tipos. |
 | \`finance.transactions[]\` | \`toAccountId\` | \`finance.accounts[].id\` | Aplicável a transferências internas; condicional ao tipo da transação. |
 | \`finance.investmentEvents[]\` | \`investmentId\` | \`finance.investments[].id\` | Evento é associado ao investimento; conferir eventos históricos após arquivamento/exclusão. |
