@@ -20,7 +20,8 @@ const code = [
   extractFunction('function validatePayslipStatementRecords(', 'function parseSchemaVersionParts(')
 ].join('\n\n');
 
-const sandbox = vm.createContext({});
+// Compartilha Object.prototype para que fixtures plain-object do Node sejam válidas no sandbox.
+const sandbox = vm.createContext({ Object });
 vm.runInContext(code, sandbox);
 
 const valid = {
