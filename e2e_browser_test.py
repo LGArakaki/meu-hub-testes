@@ -2907,6 +2907,85 @@ async def run_tests():
                 await cdp_call(browser_ws, 1321, "Target.closeTarget", {"targetId": recovery71_target_id})
                 print("PASS E2E 71: crash do renderer após gravar contador auxiliar aborta a transação sem registro parcial nem avanço de revisão")
 
+                # E2E 72: crash do renderer enquanto a transação de commit ainda está aberta.
+                print("START E2E 72: interrupção do renderer durante gravação IndexedDB", flush=True)
+                db_name_72 = "mh_vault_test_e2e72"
+                pass_72 = "frase-senha isolada para crash apos contador revision"
+                source_72 = codec_source + "\n" + vault_source + "\n" + revision_source + "\n" + adapter_source
+                crash_target_id, crash_ws_url = await open_test_target(1430)
+                async with websockets.connect(crash_ws_url, max_size=20 * 1024 * 1024) as crash_ws:
+                    await cdp_call(crash_ws, 1431, "Runtime.enable")
+                    await cdp_call(crash_ws, 1432, "Page.enable")
+                    await cdp_call(crash_ws, 1433, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
+                    ready72 = False
+                    for i in range(80):
+                        ready72 = await cdp_eval(crash_ws, 1434 + i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                        if ready72:
+                            break
+                        await asyncio.sleep(0.15)
+                    assert ready72, "Crash-test tab failed to initialize"
+                    setup72_expr = "(async () => { " + source_72 + "\n const a = MeuHubEncryptedStorage.create({dbName:" + json.dumps(db_name_72) + "}); const init = await a.initialize(" + json.dumps(pass_72) + "); if (!init.ok) throw new Error('init72: ' + JSON.stringify(init)); window.__mh72 = a; return {ok:init.ok,revision:init.revision}; })()"
+                    setup72 = await cdp_eval(crash_ws, 1520, setup72_expr)
+                    assert setup72["ok"] and setup72["revision"] == 0, f"setup72={setup72}"
+                    patch72 = """
+                      (() => {
+                        const proto = IDBObjectStore.prototype;
+                        window.__mh72NativePut = proto.put;
+                        proto.put = function(...args) {
+                          const result = window.__mh72NativePut.apply(this, args);
+                          if (this.transaction && this.transaction.db &&
+                              this.transaction.db.name === 'mh_vault_test_e2e72' &&
+                              this.name === 'meta' && args[0] && args[0].key === 'revisionEnvelope' && !window.__mh72Paused) {
+                            window.__mh72Paused = true;
+                            debugger;
+                          }
+                          return result;
+                        };
+                        window.__mh72commit = window.__mh72.commit(
+                          'crash', 'interrupted',
+                          {marker:'must-not-be-partially-committed', values:[37,41,43]}, 0
+                        );
+                        true;
+                      })()
+                    """
+                    await cdp_call(crash_ws, 1521, "Debugger.enable")
+                    await crash_ws.send(json.dumps({
+                        "id": 1522,
+                        "method": "Runtime.evaluate",
+                        "params": {"expression": patch72, "awaitPromise": False, "returnByValue": True}
+                    }))
+                    paused72 = False
+                    eval72_response = False
+                    deadline72 = asyncio.get_running_loop().time() + 30
+                    while asyncio.get_running_loop().time() < deadline72:
+                        raw72 = await asyncio.wait_for(crash_ws.recv(), timeout=max(0.1, deadline72 - asyncio.get_running_loop().time()))
+                        event72 = json.loads(raw72)
+                        if event72.get("id") == 1522:
+                            eval72_response = True
+                        if event72.get("method") == "Debugger.paused":
+                            paused72 = True
+                            break
+                    assert eval72_response or paused72, "Crash injection expression did not start"
+                    assert paused72, "Renderer did not pause after queuing the authenticated revision envelope write"
+                    await crash_ws.send(json.dumps({"id": 1523, "method": "Page.crash", "params": {}}))
+                recovery72_target_id, recovery72_ws_url = await open_test_target(1524)
+                async with websockets.connect(recovery72_ws_url, max_size=20 * 1024 * 1024) as recovery72_ws:
+                    await cdp_call(recovery72_ws, 1525, "Runtime.enable")
+                    await cdp_call(recovery72_ws, 1526, "Page.enable")
+                    await cdp_call(recovery72_ws, 1527, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
+                    ready72b = False
+                    for i in range(80):
+                        ready72b = await cdp_eval(recovery72_ws, 1528 + i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                        if ready72b:
+                            break
+                        await asyncio.sleep(0.15)
+                    assert ready72b, "Post-crash recovery tab failed to initialize"
+                    recover72_expr = "(async () => { " + source_72 + "\n const a = MeuHubEncryptedStorage.create({dbName:" + json.dumps(db_name_72) + "}); const unlocked = await a.unlock(" + json.dumps(pass_72) + "); if (!unlocked.ok) throw new Error('unlock72: ' + JSON.stringify(unlocked)); const rev = await a.getRevision(); const record = await a.read('crash','interrupted'); await a.close(); await new Promise(resolve => { const req=indexedDB.deleteDatabase(" + json.dumps(db_name_72) + "); req.onsuccess=req.onerror=req.onblocked=resolve; }); return {revision:rev.revision,found:record.found,code:record.code || null}; })()"
+                    recovered72 = await cdp_eval(recovery72_ws, 1620, recover72_expr)
+                    assert recovered72["revision"] == 0 and recovered72["found"] is False, f"Interrupted transaction left unexpected persisted state: {recovered72}"
+                await cdp_call(browser_ws, 1621, "Target.closeTarget", {"targetId": recovery72_target_id})
+                print("PASS E2E 72: crash do renderer após gravar o envelope autenticado aborta a transação sem registro parcial nem avanço de revisão")
+
 
     finally:
         proc.terminate()
