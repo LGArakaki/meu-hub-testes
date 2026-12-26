@@ -3359,7 +3359,7 @@ async def run_tests():
                     source_multi = codec_source + "\n" + vault_source + "\n" + revision_source + "\n" + adapter_source
                     db81 = "mh_vault_test_e2e81"
                     pass81 = "frase-senha isolada para exclusividade entre abas"
-                    source_js = json.dumps(source_multi)
+                    source_js = source_multi
                     db81_js = json.dumps(db81)
                     pass81_js = json.dumps(pass81)
                     first_setup = await cdp_eval(ws, 8200,
