@@ -231,7 +231,9 @@
 
     const sessionLockName = 'meuhub:vault-session:' + name;
     let heldSessionRelease = null;
+    let heldSessionDone = null;
     let heldSessionAttempt = 0;
+    let releasingSessionLock = Promise.resolve();
     let pendingSessionLock = null;
 
     function releaseSessionLock(attempt) {
@@ -241,13 +243,18 @@
       }
       if (heldSessionRelease && (attempt === undefined || heldSessionAttempt === attempt)) {
         const release = heldSessionRelease;
+        const done = heldSessionDone;
         heldSessionRelease = null;
+        heldSessionDone = null;
         heldSessionAttempt = 0;
         try { release(); } catch (_) {}
+        if (done) releasingSessionLock = Promise.resolve(done).catch(() => {});
       }
     }
 
     async function acquireSessionLock(attempt) {
+      await releasingSessionLock;
+      releasingSessionLock = Promise.resolve();
       const nav = root.navigator;
       if (root.isSecureContext !== true || !nav || !nav.locks ||
           typeof nav.locks.request !== 'function') {
@@ -302,6 +309,7 @@
         return { ok: false, code: 'LOCKED' };
       }
       heldSessionRelease = pending.release;
+      heldSessionDone = requestPromise;
       heldSessionAttempt = attempt;
       return { ok: true };
     }
