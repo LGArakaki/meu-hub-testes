@@ -3536,6 +3536,7 @@ async def run_tests():
                 idle_pass = "frase-senha exclusiva para politica idle"
                 idle_setup = await cdp_eval(ws, 8400,
                     "(async () => { " + idle_source + "\n" +
+                    " Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>window.__testVisibility});window.__testVisibility='visible';" +
                     " const base=Date.now(); let mono=performance.now();" +
                     " Object.defineProperty(Date,'now',{configurable:true,value:()=>base+window.__idleWall});" +
                     " Object.defineProperty(performance,'now',{configurable:true,value:()=>mono});" +
