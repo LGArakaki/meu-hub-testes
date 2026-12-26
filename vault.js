@@ -156,9 +156,28 @@
     return { schema: envelope.schema, value: parsed };
   }
 
+  async function sealStructured(value, passphrase, schema, iterations) {
+    if (!root.MeuHubVaultCodec || typeof root.MeuHubVaultCodec.encode !== 'function') {
+      throw new Error('Codec binário do cofre indisponível.');
+    }
+    const encoded = await root.MeuHubVaultCodec.encode(value);
+    return seal(encoded, passphrase, schema, iterations);
+  }
+
+  async function openStructured(envelope, passphrase) {
+    if (!root.MeuHubVaultCodec || typeof root.MeuHubVaultCodec.decode !== 'function') {
+      throw new Error('Codec binário do cofre indisponível.');
+    }
+    const opened = await open(envelope, passphrase);
+    const value = await root.MeuHubVaultCodec.decode(opened.value);
+    return { schema: opened.schema, value };
+  }
+
   root.MeuHubVault = Object.freeze({
     seal,
     open,
+    sealStructured,
+    openStructured,
     constants: Object.freeze({
       format: FORMAT,
       version: VERSION,
