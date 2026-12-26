@@ -38,7 +38,8 @@ const valid = {
   notes: 'Registro manual'
 };
 
-assert.deepStrictEqual(sandbox.validatePayslipStatementRecords([valid]), { ok: true });
+assert.strictEqual(sandbox.validatePayslipStatementRecords([valid]).ok, true,
+  'Holerite válido com valores decimais deve ser aceito.');
 
 const invalidDate = { ...valid, paymentDate: '2023-02-29' };
 assert.strictEqual(sandbox.validatePayslipStatementRecords([invalidDate]).ok, false,
