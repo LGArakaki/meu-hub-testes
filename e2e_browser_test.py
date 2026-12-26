@@ -3498,21 +3498,15 @@ async def run_tests():
                         assert retry_init["ok"], f"E89 retry after lock release failed: {retry_init}"
                         print("PASS E2E 89: inicializações concorrentes não criam sessões simultâneas nem metadados parciais")
 
-                        cas = await cdp_eval(loser_ws, 8234, """(async () => {
-                          const a=window.__mh89b;
-                          const results=await Promise.all([
-                            a.commit('docs','cas-a',{writer:'a'},0),
-                            a.commit('docs','cas-b',{writer:'b'},0)
-                          ]);
-                          return {success:results.filter(x=>x.ok).length,conflict:results.filter(x=>x.code==='CONFLICT').length};
-                        })()""")
+                        cas = await cdp_eval(loser_ws, 8234, "(async () => { const a=window." + loser_name + "; const results=await Promise.all([a.commit('docs','cas-a',{writer:'a'},0),a.commit('docs','cas-b',{writer:'b'},0)]); return {success:results.filter(x=>x.ok).length,conflict:results.filter(x=>x.code==='CONFLICT').length}; })()")
                         assert cas["success"] == 1 and cas["conflict"] == 1, f"E90 CAS regression: {cas}"
                         await cdp_eval(ws, 8235, "window.__mh89a.close()")
                         await cdp_eval(second2_ws, 8236, "window.__mh89b.close()")
+                        await cdp_eval(ws, 8240, "(async () => { await new Promise(resolve=>{const q=indexedDB.deleteDatabase('" + db89 + "');q.onsuccess=q.onerror=q.onblocked=resolve;}); return true; })()")
                         await cdp_call(browser_ws, 8237, "Target.closeTarget", {"targetId": target2_id})
                         print("PASS E2E 90: CAS transacional continua impedindo commits concorrentes com revisão obsoleta")
 
-                    await cdp_eval(ws, 8238, "window.__mh87.close()")
+                    await cdp_eval(ws, 8238, "(async () => { await window.__mh87.close(); await new Promise(resolve=>{const q=indexedDB.deleteDatabase('" + db81 + "');q.onsuccess=q.onerror=q.onblocked=resolve;}); return true; })()")
                     await cdp_call(browser_ws, 8239, "Target.closeTarget", {"targetId": target_id})
             print("PASS E2E 81-90: coordenação de sessão entre abas validada em Chromium real")
     finally:
