@@ -102,6 +102,8 @@ Mesmo com CI e CodeQL aprovados para a rodada anterior, a alteração mais recen
 - falhas em cada um dos três writes do commit, com rollback (E2E 62);
 - adulteração de metadados de roteamento `store`, `id` e `revision` (E2E 63);
 - quota excedida simulada, rollback e nova gravação após a falha (E2E 64); essa injeção não substitui teste em dispositivo com armazenamento realmente limitado;
+- fechamento durante commit com abort sem gravação parcial (E2E 65);
+- reabertura em nova instância, recuperação do registro persistido e rejeição de senha incorreta (E2E 66);
 - encerramento abrupto, recuperação após fechamento inesperado, múltiplas conexões/abas e desempenho em Android físico;
 - política de bloqueio por inatividade e coordenação entre abas;
 - plano de compatibilidade/migração para bancos experimentais antigos sem `revisionEnvelope`; esses bancos devem falhar fechados, nunca virar revisão zero.
@@ -109,3 +111,6 @@ Mesmo com CI e CodeQL aprovados para a rodada anterior, a alteração mais recen
 A autenticação do contador e envelope detecta adulteração inconsistente, mas não detecta rollback integral para uma cópia antiga e internamente autêntica do banco. Isso continua sendo uma limitação de armazenamento puramente local sem âncora monotônica externa confiável.
 
 **Estado:** implementação experimental em branch de auditoria e banco de teste. A suíte CI e a análise CodeQL passaram no commit indicado no cabeçalho; ainda há cenários de interrupção, recuperação, múltiplas abas e validação física pendentes. Não está integrada ao aplicativo, não migra dados reais e não autoriza ativação.
+
+
+**Validação adicional:** CI aprovado para os commits E2E 65 (`5f3ecdf`) e E2E 66 (`89fd0d8`). CodeQL permanecia em execução na última consulta. Os testes são automatizados em Chromium headless e não substituem ensaios em dispositivos móveis reais.
