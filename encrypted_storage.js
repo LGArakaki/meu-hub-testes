@@ -110,10 +110,17 @@
       }
       passphrase = null;
       const attempt = ++sessionGeneration;
-      const database = await ensureOpen();
-      if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-      const existing = await readMeta('verifier');
-      if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+      let database;
+      let existing;
+      try {
+        database = await ensureOpen();
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+        existing = await readMeta('verifier');
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+      } catch (error) {
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+        return { ok: false, code: 'STORAGE', error: error.message };
+      }
       if (existing) return unlock(secret);
 
       const envelope = await root.MeuHubVault.sealRecord(
@@ -192,7 +199,13 @@
       if (!passphrase) return { ok: false, code: 'LOCKED' };
       const secret = passphrase;
       const generation = sessionGeneration;
-      const row = await readMeta('revision');
+      let row;
+      try {
+        row = await readMeta('revision');
+      } catch (error) {
+        if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
+        return { ok: false, code: 'STORAGE', error: error.message };
+      }
       if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
       if (!row || !Number.isSafeInteger(row.value) || row.value < 0) {
         return { ok: false, code: 'CORRUPT' };
