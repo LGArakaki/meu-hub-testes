@@ -39,6 +39,9 @@ jobs:
       - name: Run binary vault codec tests
         run: node test_vault_codec.js
 
+      - name: Run authenticated vault record tests
+        run: node test_vault_records.js
+
       - name: Run calculation tests
         run: node test_calculations.js
 
