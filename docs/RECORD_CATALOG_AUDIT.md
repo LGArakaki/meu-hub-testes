@@ -96,3 +96,6 @@ A primeira versão foi implementada em `encrypted_storage.js`, sem integração 
 **Validação adicional pendente:** E2E 79–80 (não sobrescrever registro corrompido; `getRevision` detecta manifesto adulterado) estão incluídos no CI #295, ainda sem resultado final no momento desta atualização.
 
 A implementação permanece experimental. Não há exclusão legítima/tombstones, compactação, migração, restauração integrada, testes Android físicos ou âncora externa anti-rollback. O manifesto integral tem custo de recriptografia e crescimento; os limites atuais precisam de medição antes de qualquer decisão de integração.
+
+
+**Evidência adicional — CI #297:** E2E 79 passou ao provar que o adaptador não substitui um registro corrompido durante novo commit. E2E 80 passou ao confirmar que `getRevision` detecta adulteração do manifesto mesmo depois do desbloqueio. A suíte CI #297 concluiu com sucesso: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51916576166.
