@@ -1,6 +1,6 @@
 # Implementação isolada do adaptador IndexedDB criptografado
 
-**Status:** protótipo técnico isolado; coordenação Web Locks implementada e E2E 81–90 aprovados; não integrado ao Meu Hub.  
+**Status:** protótipo técnico isolado; coordenação Web Locks (E2E 81–90) e bloqueio por inatividade (E2E 91–100) implementados e aprovados em CI/CodeQL; não integrado ao Meu Hub.  
 **Branch:** `audit/consolidacao-documentacao-2026-12-25`
 
 ## Escopo desta etapa
@@ -58,7 +58,7 @@ O teste E2E isolado no Chromium cobre:
 - A frase-senha permanece como string em memória enquanto desbloqueado; `lock()` remove a referência do módulo, mas JavaScript não garante apagamento físico da memória.
 - Os metadados de roteamento (store, ID e revisão) ficam visíveis; conteúdo do registro e anexos ficam no envelope autenticado.
 - A suíte automatizada atual cobre quota excedida por injeção de falha (não uma condição real de armazenamento cheio), falhas em cada um dos três writes iniciais e em cada um dos três writes do commit. CI e CodeQL passaram nas execuções posteriores documentadas abaixo. Os E2E 69–72 cobrem encerramento abrupto de aba e crash do renderer; os E2E 81–90 cobrem coordenação Web Locks entre abas. Ainda faltam ensaios em Android físico e desempenho em dispositivos móveis.
-- Não há política automática de bloqueio por inatividade ou mudança de visibilidade; a coordenação entre abas usa Web Locks e falha fechada quando indisponível.
+- Política automática de inatividade implementada: timeout de 5 minutos, aviso 30 segundos antes e bloqueio ao retornar após 60 segundos oculto; eventos sintéticos são ignorados e relógio inconsistente falha fechado. A validação de visibilidade no E2E usa estado simulado no harness; ainda faltam ensaios de suspensão real e Android físico.
 - Esta implementação não substitui backups e não deve receber dados pessoais reais.
 
 **Conclusão:** esta etapa fornece um protótipo transacional com revisão global autenticada e coordenação de sessão entre abas, com cobertura automatizada ampliada. Os resultados de CI e CodeQL documentados nas seções posteriores não substituem testes em dispositivos reais nem cobrem todos os cenários de falha. Ela não conclui a criptografia integral do Meu Hub e não autoriza ativação ou migração.
@@ -131,3 +131,25 @@ Os E2E 81–90 passaram em Chromium real no CI:
 **CodeQL:** https://github.com/LGArakaki/meu-hub-testes/actions/runs/51919912494 — sucesso.
 
 **Limites:** E2E 88 é reload do documento, não encerramento abrupto do processo do navegador; os cenários de encerramento de aba e crash do renderer são cobertos separadamente pelos E2E 69–72. Ainda faltam ensaios em Android físico, política de inatividade, migração/staging/rollback, recuperação integrada e quota física. O adaptador continua experimental e não deve receber dados reais.
+
+
+### Bloqueio automático por inatividade — E2E 91 a 100 (2026-12-26)
+
+A política de sessão foi implementada no adaptador experimental. O monitor é iniciado somente durante sessão desbloqueada, considera apenas eventos confiáveis de interação, avisa 30 segundos antes do limite de cinco minutos, bloqueia por expiração e usa a mesma rotina de `lock()` para invalidar a sessão e liberar o Web Lock. Ao retornar de página oculta, recalcula o intervalo; inconsistência do relógio resulta em bloqueio fail-closed. Leitura, gravação e consulta de revisão verificam a expiração antes de operar.
+
+A suíte Chromium registrou PASS explícito para E2E 91–100:
+- cinco minutos de inatividade;
+- aviso de expiração sem bloqueio antecipado;
+- atividade real reinicia o contador;
+- eventos sintéticos não mantêm a sessão ativa;
+- retorno após estado oculto;
+- retorno antecipado com recálculo do limite;
+- retrocesso do relógio civil;
+- recusa de operações protegidas após expiração;
+- liberação do Web Lock e exigência de nova autenticação;
+- limpeza de timers/listeners e isolamento de callbacks antigos.
+
+**CI:** https://github.com/LGArakaki/meu-hub-testes/actions/runs/51927835236 — sucesso.  
+**CodeQL:** https://github.com/LGArakaki/meu-hub-testes/actions/runs/51927835124 — sucesso.
+
+**Limitação de evidência:** E2E 95–96 simulam `document.visibilityState` e disparam `visibilitychange` no harness; não demonstram suspensão real de timers por uma aba efetivamente em segundo plano. São necessários ensaios em Chromium com aba real suspensa e em Android físico. A interface ainda não apresenta aviso visual; os eventos `meuhub:vault-idle-warning` e `meuhub:vault-idle-expired` são pontos de integração futuros. Nenhuma mudança foi feita no HTML ou nos módulos do aplicativo.
