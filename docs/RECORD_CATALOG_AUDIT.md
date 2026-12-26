@@ -1,6 +1,6 @@
 # Auditoria de catálogo autenticado de registros
 
-**Status:** análise de projeto; nenhuma alteração no formato persistido foi implementada.  
+**Status:** primeira implementação isolada concluída; validação automatizada parcial registrada abaixo.  
 **Escopo:** protótipo isolado `encrypted_storage.js`.  
 **Não autorizado por este documento:** integração com o app, migração, exclusão de dados ou ativação do cofre.
 
@@ -20,7 +20,7 @@ Manter um inventário autenticado das identidades lógicas persistidas:
 
 Não interpretar ausência como exclusão legítima sem operação explícita e autenticada.
 
-## 3. Desenho recomendado para a primeira versão
+## 3. Desenho implementado na primeira versão
 
 Introduzir um manifesto cifrado e autenticado na store `meta`. O payload lógico deve conter formato/versão, revisão global exata, conjunto ordenado e sem duplicatas de pares `[store, id]`, e contagem total.
 
@@ -73,3 +73,26 @@ Não adicionar exclusão física como operação comum. Definir primeiro tombsto
 O catálogo é necessário para detectar remoção isolada de registros, mas não suficiente para declarar o cofre pronto. Permanecem pendentes: sincronização de bloqueio entre abas, bloqueio por inatividade, migração em staging, restauração/rollback, testes Android físico, quota real, integração assíncrona de todos os módulos e auditoria dos metadados roteadores.
 
 **Conclusão:** implementar primeiro o manifesto autenticado no adaptador isolado, com limite de capacidade e testes de falha; só depois avaliar integração. Nenhuma alteração na `main` é autorizada por esta auditoria.
+
+
+## 7. Implementação e evidências
+
+A primeira versão foi implementada em `encrypted_storage.js`, sem integração com o aplicativo:
+- row `meta/catalog` cifrada e autenticada com AES-GCM;
+- payload `{ format: 1, revision, entries }`, com entradas canônicas ordenadas;
+- limite de 4.096 identidades e 1 MiB de JSON;
+- manifesto inicial vazio na revisão lógica zero;
+- contexto autenticado usa revisão lógica + 1 para respeitar a exigência de revisão positiva da primitiva criptográfica;
+- catálogo atualizado atomicamente com o registro e a revisão;
+- desbloqueio, leitura, consulta de revisão e commit autenticam o manifesto;
+- commit lê e autentica o registro anterior antes de substituí-lo, evitando sobrescrita silenciosa de conteúdo corrompido.
+
+**Evidência confirmada:** CI #293 concluiu com sucesso e executou E2E 75–78:
+- E2E 75: ID novo retorna ausência legítima; exclusão física isolada de registro já inventariado retorna `CORRUPT`.
+- E2E 76: linha física sem entrada no manifesto retorna `CORRUPT`.
+- E2E 77: falha na gravação do manifesto aborta registro e revisão, sem persistência parcial.
+- E2E 78: manifesto adulterado impede desbloqueio.
+
+**Validação adicional pendente:** E2E 79–80 (não sobrescrever registro corrompido; `getRevision` detecta manifesto adulterado) estão incluídos no CI #295, ainda sem resultado final no momento desta atualização.
+
+A implementação permanece experimental. Não há exclusão legítima/tombstones, compactação, migração, restauração integrada, testes Android físicos ou âncora externa anti-rollback. O manifesto integral tem custo de recriptografia e crescimento; os limites atuais precisam de medição antes de qualquer decisão de integração.
