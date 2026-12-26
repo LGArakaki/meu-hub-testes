@@ -152,3 +152,34 @@ O cofre só poderá ser ativado quando:
 - o usuário tiver feito backup válido e confirmado explicitamente a ativação.
 
 **Situação atual:** somente especificação. Nenhum banco novo, adaptador, migração ou ativação foi implementado por este documento.
+
+
+## 13. Contexto autenticado por registro — implementação isolada
+
+A implementação atual de `vault.js` acrescentou primitives para vincular criptograficamente cada envelope à sua identidade lógica. O contexto autenticado contém:
+
+- `store`: nome lógico da store, normalizado e validado por padrão restrito;
+- `id`: identificador string limitado ou inteiro seguro;
+- `revision`: revisão inteira segura, iniciando em 1.
+
+As APIs disponíveis são:
+
+- `sealRecord(value, passphrase, schema, iterations, context)` e `openRecord(envelope, passphrase, expectedContext)`;
+- `sealStructuredRecord(value, passphrase, schema, context, iterations)` e `openStructuredRecord(envelope, passphrase, expectedContext)`.
+
+As variantes estruturadas aplicam `MeuHubVaultCodec` antes da cifragem e depois da autenticação/decifragem, preservando os tipos binários suportados pelo codec. O contexto participa do AAD do AES-256-GCM; portanto, mover um envelope para outra store, ID ou revisão deve causar falha de autenticação. O chamador de leitura deve fornecer o contexto esperado obtido da estrutura confiável do armazenamento, e não confiar no contexto declarado pelo próprio envelope.
+
+### Limites e regras de uso
+
+- Essas APIs são primitives criptográficas isoladas; não criam nem abrem banco IndexedDB e não persistem registros.
+- A revisão autenticada por si só não implementa controle de concorrência. A comparação e o incremento de revisão ainda precisam ocorrer dentro da transação IndexedDB de escrita.
+- O contexto deve ser validado antes de trabalho caro de serialização/codificação sempre que possível.
+- A validação do envelope continua obrigatória antes de derivar a chave; não aceitar algoritmo, KDF, iterações, schema, salt, IV ou ciphertext fora dos limites definidos pelo módulo.
+- Não reutilizar IV com a mesma chave. Cada envelope novo deve continuar usando salt e IV aleatórios.
+- Não registrar plaintext, frase-senha, chave, ciphertext integral ou dados pessoais em logs.
+
+### Verificação automatizada
+
+O CI do commit `75187d293518625ef6b7294faed907372d6d95f9` executou com sucesso os testes de cofre local, codec binário e registros autenticados, além da suíte de regressão e E2E offline. O CodeQL do mesmo commit também concluiu com sucesso.
+
+Isso confirma a cobertura automatizada existente para as primitives e não representa validação em dispositivos físicos, integração com o app, persistência criptografada ou migração de dados.
