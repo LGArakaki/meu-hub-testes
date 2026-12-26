@@ -185,7 +185,7 @@ async function createUnifiedEncryptedBackup(pass) {
       if (!(b instanceof Blob) || !(b.size > 0)) {
         throw new Error(`Documento "${r.name || r.id}" possui página inválida ou vazia.`);
       }
-      await b.arrayBuffer();
+      // O Blob é anexado diretamente ao payload; não materializar uma cópia descartável em memória.
       blobs.push(b);
       pageSizes.push(b.size);
       pageTypes.push(b.type || 'image/jpeg');
