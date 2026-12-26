@@ -21,7 +21,10 @@ class QuietHandler(SimpleHTTPRequestHandler):
 async def cdp_call(ws, msg_id, method, params=None):
     await ws.send(json.dumps({"id": msg_id, "method": method, "params": params or {}}))
     while True:
-        raw = await ws.recv()
+        try:
+            raw = await asyncio.wait_for(ws.recv(), timeout=30)
+        except asyncio.TimeoutError as error:
+            raise TimeoutError(f"CDP timeout after 30s: method={method}, id={msg_id}") from error
         data = json.loads(raw)
         if data.get("method") == "Fetch.requestPaused":
             req_id = data["params"]["requestId"]
@@ -58,11 +61,14 @@ async def cdp_call(ws, msg_id, method, params=None):
 
 
 async def cdp_eval(ws, msg_id, expr):
-    res = await cdp_call(ws, msg_id, "Runtime.evaluate", {
-        "expression": expr,
-        "awaitPromise": True,
-        "returnByValue": True
-    })
+    try:
+        res = await asyncio.wait_for(cdp_call(ws, msg_id, "Runtime.evaluate", {
+            "expression": expr,
+            "awaitPromise": True,
+            "returnByValue": True
+        }), timeout=120)
+    except asyncio.TimeoutError as error:
+        raise TimeoutError(f"Browser evaluation timeout after 120s: evaluation id={msg_id}") from error
     if "exceptionDetails" in res:
         raise RuntimeError(f"JS Exception: {json.dumps(res['exceptionDetails'])}")
     return res.get("result", {}).get("value")
@@ -1973,4 +1979,8 @@ async def run_tests():
         server.shutdown()
 
 
-asyncio.run(run_tests())
+if __name__ == "__main__":
+    try:
+        asyncio.run(asyncio.wait_for(run_tests(), timeout=900))
+    except asyncio.TimeoutError as error:
+        raise SystemExit("E2E suite exceeded the 15-minute safety timeout.") from error
