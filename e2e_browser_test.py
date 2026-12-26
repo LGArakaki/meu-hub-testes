@@ -597,8 +597,7 @@ async def run_tests():
               state.finance.cards = [{ id: 'card_1', name: 'Cartão Teste', currency: 'JPY', limitTotal: 100000, closingDay: 15, dueDay: 10 }];
               state.finance.cardPurchases = [{ id: 'cp_1', cardId: 'card_1', date: '2026-12-10', invoiceYM: '2026-12', desc: 'Compra', category: 'Compras', amount: 25000, currency: 'JPY' }];
               state.finance.cardInvoicePayments = [{ id: 'cpay_1', cardId: 'card_1', invoiceYM: '2026-12', accountId: 'acc_card_pay', amount: 25000, date: '2026-12-11' }];
-              state.finance.transactions.push({ id: 'tx_cpay_test', type: 'expense', date: '2026-12-11', desc: 'Pgto fatura', amount: 25000, currency: 'JPY', accountId: 'acc_card_pay', cardInvoiceId: 'card_1:2026-12' });
-              state.finance.emergencyReserve = { monthlyEssential: 100000, targetMonths: 6, monthlyContribution: 50000, entries: [{ id: 'er1', currency: 'JPY', amount: 300000, note: 'Poupança' }] };
+              state.finance.transactions.push({ id: 'tx_cpay_test', type: 'expense', date: '2026-12-11', desc: 'Pgto fatura', amount: 25000, currency: 'JPY', accountId: 'acc_card_pay', cardInvoiceId: 'card_1:2026-12' });              state.finance.emergencyReserve = { monthlyEssential: 100000, targetMonths: 6, monthlyContribution: 50000, entries: [{ id: 'er1', currency: 'JPY', amount: 300000, note: 'Poupança' }] };
               openFinanceHub();
               renderFinGoals();
               const smartText = document.getElementById('fin-smart-hub').innerText;
@@ -1197,7 +1196,6 @@ async def run_tests():
               saveState();
               renderFinInvestments();
               document.getElementById('toast-container').innerHTML = '';
-
               const origSetItem = Storage.prototype.setItem;
               Storage.prototype.setItem = function() {
                 const err = new Error('QuotaExceededError');
@@ -1797,8 +1795,7 @@ async def run_tests():
                 + document.getElementById('fin-cards-list').textContent;
               const docsText = document.getElementById('doc-cards-grid').textContent
                 + document.getElementById('doc-venc-list').textContent;
-              return {
-                injectedNodes,
+              return {                injectedNodes,
                 xssFired: window.__xss,
                 financePayloadRenderedAsText: financeText.includes(payloadImg) && financeText.includes(payloadSvg),
                 documentPayloadRenderedAsText: docsText.includes(payloadImg)
@@ -2119,7 +2116,7 @@ async def run_tests():
             print("PASS E2E 54: falha de leitura é diferenciada de corrupção criptográfica")
 
             print("START E2E 55: falha na atualização da revisão aborta gravação atômica", flush=True)
-            res55 = await cdp_eval(ws, 452, \"\"\"(async () => {
+            res55 = await cdp_eval(ws, 452, """(async () => {
               const dbName = 'mh_vault_test_e2e55';
               const adapter = MeuHubEncryptedStorage.create({ dbName });
               const pass = 'frase-senha isolada para testar atomicidade';
@@ -2153,7 +2150,7 @@ async def run_tests():
                 revision: revision && revision.revision,
                 recordFound: record && record.found
               };
-            })()\"\"\")
+            })()""")
             assert res55["injected"] is True, f"res55={res55}"
             assert res55["commitCode"] == "STORAGE", f"res55={res55}"
             assert res55["revision"] == 0, f"res55={res55}"
