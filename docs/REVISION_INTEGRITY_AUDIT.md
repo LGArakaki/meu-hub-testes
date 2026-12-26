@@ -1,6 +1,6 @@
 # Auditoria da revisão global do adaptador criptografado
 
-**Status:** análise de risco e proposta; nenhuma alteração no protocolo de armazenamento foi ativada.  
+**Status:** implementação experimental isolada concluída; validação automatizada em andamento. Não integrada ao aplicativo.  
 **Branch:** `audit/consolidacao-documentacao-2026-12-25`
 
 ## 1. Achado confirmado
