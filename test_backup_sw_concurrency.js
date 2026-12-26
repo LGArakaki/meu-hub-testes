@@ -175,7 +175,7 @@ function makeBackupEnv() {
   vm.runInContext(backupCode, ctx);
   vm.runInContext('state = loadState();', ctx);
   ctx.listAllDocRecordsStrict = async () => idbDocs.map((d) => ({ ...d }));
-  ctx.listAllPayslipRecords = async () => idbPayslips.map((p) => ({ ...p }));
+  ctx.listAllPayslipRecordsStrict = async () => idbPayslips.map((p) => ({ ...p }));
   ctx.replaceAllDocsTransactional = async (docs) => {
     if (failDocsWrite) throw new Error('DOCS_TX_FAIL');
     idbDocs = docs.map((d) => ({ ...d }));
