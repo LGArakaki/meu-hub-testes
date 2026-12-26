@@ -1,4 +1,5 @@
 name: Meu Hub CI
+# Binary vault codec is validated as an isolated module; activation remains gated.
 
 on:
   push:
