@@ -311,6 +311,10 @@
       if (!result.acquired) return { ok: false, code: 'SESSION_IN_USE' };
       if (result.cancelled || pending.cancelled || closed || sessionGeneration !== attempt) {
         if (pending.release) pending.release();
+        // Do not report cancellation until the Web Locks callback has returned and
+        // the browser has actually released the lock. A different adapter instance
+        // may retry immediately after this promise settles.
+        await requestPromise.catch(() => {});
         return { ok: false, code: 'LOCKED' };
       }
       heldSessionRelease = pending.release;
