@@ -326,7 +326,7 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
   let prevPayslips = [];
   try {
     prevDocs = await listAllDocRecordsStrict();
-    prevPayslips = await listAllPayslipRecords();
+    prevPayslips = await listAllPayslipRecordsStrict();
   } catch (e) {
     throw new Error('IndexedDB indisponível: restauração cancelada para evitar gravação apenas temporária.');
   }
@@ -341,7 +341,7 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
     const savedDocsCount = await replaceAllDocsTransactional(restoredDocs);
     // Conferência de conteúdo restaurado (IDs e páginas), não apenas contagem
     const verifiedDocs = await listAllDocRecordsStrict();
-    const verifiedPayslips = await listAllPayslipRecords();
+    const verifiedPayslips = await listAllPayslipRecordsStrict();
     const expectedDocIds = restoredDocs.map(d => d.id).sort().join('|');
     const actualDocIds = verifiedDocs.map(d => d.id).sort().join('|');
     if (expectedDocIds !== actualDocIds) {
