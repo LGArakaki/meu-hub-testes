@@ -267,7 +267,7 @@
         );
         revisionEnvelope = await root.MeuHubRevisionIntegrity.seal(0, secret);
         catalogEnvelope = await root.MeuHubVault.sealRecord({ format: 1, revision: 0, entries: [] },
-          secret, '1', undefined, { store: 'meta', id: CATALOG_KEY, revision: 0 });
+          secret, '1', undefined, { store: 'meta', id: CATALOG_KEY, revision: 1 });
       } catch (error) {
         return { ok: false, code: 'ENCODING_OR_CRYPTO', error: error.message };
       }
@@ -495,7 +495,7 @@
         );
         nextRevisionEnvelope = await root.MeuHubRevisionIntegrity.seal(nextRevision, secret);
         nextCatalogEnvelope = await root.MeuHubVault.sealRecord(nextCatalogPayload, secret, '1', undefined,
-          { store: 'meta', id: CATALOG_KEY, revision: nextRevision });
+          { store: 'meta', id: CATALOG_KEY, revision: nextRevision + 1 });
       } catch (error) {
         return { ok: false, code: 'ENCODING_OR_CRYPTO', error: error.message };
       }
