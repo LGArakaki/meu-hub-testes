@@ -30,10 +30,10 @@ async function run() {
     pages: [new Blob([new Uint8Array([0, 7, 19, 255])], { type: 'image/png' })]
   };
   const bound = { store: 'docs', id: 'doc-001', revision: 4 };
-  const envelope = await vault.sealRecord(record, passphrase, '3.8', bound);
+  const envelope = await vault.sealStructuredRecord(record, passphrase, '3.8', bound);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(envelope.context)), bound);
 
-  const opened = await vault.openRecord(envelope, passphrase, bound);
+  const opened = await vault.openStructuredRecord(envelope, passphrase, bound);
   assert.strictEqual(opened.value.id, record.id);
   assert.strictEqual(opened.value.pages[0].type, 'image/png');
   assert.deepStrictEqual(
@@ -43,26 +43,26 @@ async function run() {
   console.log('PASS: registro e Blob são autenticados com store, ID e revisão.');
 
   await assert.rejects(
-    () => vault.openRecord(envelope, passphrase, { store: 'payslips', id: 'doc-001', revision: 4 }),
+    () => vault.openStructuredRecord(envelope, passphrase, { store: 'payslips', id: 'doc-001', revision: 4 }),
     /não pertence ao contexto esperado/
   );
   await assert.rejects(
-    () => vault.openRecord(envelope, passphrase, { store: 'docs', id: 'doc-002', revision: 4 }),
+    () => vault.openStructuredRecord(envelope, passphrase, { store: 'docs', id: 'doc-002', revision: 4 }),
     /não pertence ao contexto esperado/
   );
   await assert.rejects(
-    () => vault.openRecord(envelope, passphrase, { store: 'docs', id: 'doc-001', revision: 5 }),
+    () => vault.openStructuredRecord(envelope, passphrase, { store: 'docs', id: 'doc-001', revision: 5 }),
     /não pertence ao contexto esperado/
   );
   console.log('PASS: troca de store, ID ou revisão é rejeitada.');
 
   const altered = { ...envelope, context: { ...envelope.context, revision: 5 } };
   await assert.rejects(
-    () => vault.openRecord(altered, passphrase, bound),
+    () => vault.openStructuredRecord(altered, passphrase, bound),
     /não pertence ao contexto esperado/
   );
   await assert.rejects(
-    () => vault.openRecord(envelope, 'frase-senha errada e longa o bastante', bound),
+    () => vault.openStructuredRecord(envelope, 'frase-senha errada e longa o bastante', bound),
     /autenticar o registro/
   );
   console.log('PASS: contexto adulterado e frase-senha incorreta são rejeitados.');
@@ -76,7 +76,7 @@ async function run() {
     { store: 'docs', id: 'x', revision: 1.5 },
     { store: 'docs', id: 'x'.repeat(257), revision: 1 }
   ]) {
-    await assert.rejects(() => vault.sealRecord({}, passphrase, '3.8', invalid), /Contexto autenticado/);
+    await assert.rejects(() => vault.sealStructuredRecord({}, passphrase, '3.8', invalid), /Contexto autenticado/);
   }
   console.log('PASS: contextos malformados são rejeitados antes da gravação.');
   console.log('TOTAL: vínculo criptográfico de registro validado; IndexedDB ainda não integrado.');
