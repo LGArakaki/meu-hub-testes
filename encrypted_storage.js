@@ -274,8 +274,9 @@
       };
       pendingSessionLock = pending;
 
+      let requestPromise;
       try {
-        const requestPromise = nav.locks.request(sessionLockName,
+        requestPromise = nav.locks.request(sessionLockName,
           { mode: 'exclusive', ifAvailable: true }, async lock => {
             if (!lock) {
               resolveGrant({ acquired: false });
