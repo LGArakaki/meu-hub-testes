@@ -2673,23 +2673,24 @@ async def run_tests():
                     db_name_js = json.dumps(db_name_68)
                     pass_js = json.dumps(pass_68)
                     setup_first_expr = "(async () => { " + source_68 + "\n const dbName = " + db_name_js + "; const a = MeuHubEncryptedStorage.create({dbName}); const init = await a.initialize(" + pass_js + "); if (!init.ok) throw new Error('init68a: ' + JSON.stringify(init)); window.__mh68a = a; return {ok:init.ok, revision:init.revision}; })()"
-                    setup_second_expr = "(async () => { " + source_68 + "\n const dbName = " + db_name_js + "; const b = MeuHubEncryptedStorage.create({dbName}); const unlocked = await b.unlock(" + pass_js + "); if (!unlocked.ok) throw new Error('unlock68b: ' + JSON.stringify(unlocked)); window.__mh68b = b; return {ok:unlocked.ok, revision:unlocked.revision}; })()"
+                    setup_second_expr = "(async () => { " + source_68 + "\n const dbName = " + db_name_js + "; const b = MeuHubEncryptedStorage.create({dbName}); window.__mh68b = b; const unlocked = await b.unlock(" + pass_js + "); return {ok:unlocked.ok, code:unlocked.code || null}; })()"
                     setup_first = await cdp_eval(ws, 770, setup_first_expr)
                     setup_second = await cdp_eval(second_ws, 771, setup_second_expr)
-                    assert setup_first["ok"] and setup_second["ok"] and setup_first["revision"] == setup_second["revision"] == 0, f"setup68: {setup_first}, {setup_second}"
-                    result_a, result_b = await asyncio.gather(
-                        cdp_eval(ws, 772, "window.__mh68a.commit('docs','tab-a',{writer:'tab-a'},0)"),
-                        cdp_eval(second_ws, 773, "window.__mh68b.commit('docs','tab-b',{writer:'tab-b'},0)")
-                    )
-                    assert sum(1 for item in (result_a, result_b) if item.get("ok")) == 1, f"Expected exactly one winning commit: {result_a}, {result_b}"
-                    assert sum(1 for item in (result_a, result_b) if item.get("code") == "CONFLICT") == 1, f"Expected one conflict: {result_a}, {result_b}"
+                    assert setup_first["ok"] and setup_first["revision"] == 0, f"setup68a: {setup_first}"
+                    assert setup_second["ok"] is False and setup_second["code"] == "SESSION_IN_USE", f"setup68b should be excluded: {setup_second}"
+                    blocked_read = await cdp_eval(second_ws, 772, "window.__mh68b.read('docs','tab-a')")
+                    assert blocked_read["code"] == "LOCKED", f"Blocked tab unexpectedly accessed data: {blocked_read}"
+                    first_commit = await cdp_eval(ws, 773, "window.__mh68a.commit('docs','tab-a',{writer:'tab-a'},0)")
+                    assert first_commit["ok"] is True, f"First tab commit failed: {first_commit}"
                     await cdp_eval(ws, 774, "window.__mh68a.lock()")
-                    cross_read = await cdp_eval(second_ws, 775, "(async () => { const rev = await window.__mh68b.getRevision(); const a = await window.__mh68b.read('docs','tab-a'); const b = await window.__mh68b.read('docs','tab-b'); return {rev:rev.revision, a:!!(a && a.found), b:!!(b && b.found), writer:(a && a.found ? a.value.writer : (b && b.found ? b.value.writer : null))}; })()")
-                    assert cross_read["rev"] == 1 and (cross_read["a"] != cross_read["b"]), f"Cross-tab state mismatch: {cross_read}"
-                    await cdp_eval(second_ws, 776, "window.__mh68b.close()")
-                    await cdp_eval(ws, 777, "(async () => { await window.__mh68a.close(); await new Promise(resolve => { const req = indexedDB.deleteDatabase('" + db_name_68 + "'); req.onsuccess = req.onerror = req.onblocked = resolve; }); return true; })()")
+                    transferred = await cdp_eval(second_ws, 775, "(async () => { const unlocked = await window.__mh68b.unlock(" + pass_js + "); const record = unlocked.ok ? await window.__mh68b.read('docs','tab-a') : null; return {unlocked:unlocked.ok, code:unlocked.code || null, found:!!(record && record.found), value:record && record.value && record.value.writer}; })()")
+                    assert transferred["unlocked"] and transferred["found"] and transferred["value"] == "tab-a", f"Lock transfer failed: {transferred}"
+                    second_commit = await cdp_eval(second_ws, 776, "window.__mh68b.commit('docs','tab-b',{writer:'tab-b'},1)")
+                    assert second_commit["ok"] is True and second_commit["revision"] == 2, f"Second tab commit failed: {second_commit}"
+                    await cdp_eval(second_ws, 777, "window.__mh68b.close()")
+                    await cdp_eval(ws, 778, "(async () => { await window.__mh68a.close(); await new Promise(resolve => { const req = indexedDB.deleteDatabase('" + db_name_68 + "'); req.onsuccess = req.onerror = req.onblocked = resolve; }); return true; })()")
                 await cdp_call(browser_ws, 778, "Target.closeTarget", {"targetId": second_target_id})
-            print("PASS E2E 68: abas reais compartilham revisão; um commit vence, outro conflita e lock local não bloqueia a outra aba")
+            print("PASS E2E 68: exclusividade de sessão entre abas e transferência após lock verificadas")
 
             async with websockets.connect(browser_ws_url, max_size=20 * 1024 * 1024) as browser_ws:
                 print("START E2E 69: recuperação após encerramento abrupto de uma aba", flush=True)
