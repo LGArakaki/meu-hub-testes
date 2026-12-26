@@ -3461,7 +3461,7 @@ async def run_tests():
                         " const r=await a.initialize('frase-senha para encerramento abrupto');"
                         " window.__mh88=a; return {ok:r.ok}; })()")
                     assert crash_setup["ok"], f"E88 owner setup: {crash_setup}"
-                    await cdp_call(second_ws, 8214, "Page.reload", {"ignoreCache": true})
+                    await cdp_call(second_ws, 8214, "Page.reload", {"ignoreCache": True})
                     ready88 = False
                     for i in range(80):
                         ready88 = await cdp_eval(second_ws, 8215+i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
