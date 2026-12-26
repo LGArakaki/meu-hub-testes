@@ -105,6 +105,155 @@
     const activeTransactions = new Set();
     let closed = false;
 
+    const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+    const IDLE_WARNING_MS = 30 * 1000;
+    const HIDDEN_GRACE_MS = 60 * 1000;
+    let idleMonitor = null;
+
+    function clearIdleMonitor() {
+      if (!idleMonitor) return;
+      const monitor = idleMonitor;
+      idleMonitor = null;
+      if (monitor.timer !== null) root.clearTimeout(monitor.timer);
+      if (root.document && monitor.listeners) {
+        for (const [type, listener, options] of monitor.listeners)
+          root.document.removeEventListener(type, listener, options);
+      }
+    }
+
+    function dispatchIdleEvent(type, remainingMs) {
+      if (!root.document || typeof root.document.dispatchEvent !== 'function' ||
+          typeof root.CustomEvent !== 'function') return;
+      try {
+        root.document.dispatchEvent(new root.CustomEvent(type, {
+          detail: { remainingMs: Math.max(0, remainingMs) }
+        }));
+      } catch (_) {}
+    }
+
+    function expireIdleSession(monitor) {
+      if (!monitor || idleMonitor !== monitor || sessionGeneration !== monitor.generation) return;
+      dispatchIdleEvent('meuhub:vault-idle-expired', 0);
+      lock();
+    }
+
+    function startIdleMonitor(generation) {
+      clearIdleMonitor();
+      if (!root.document || typeof root.document.addEventListener !== 'function' ||
+          !root.performance || typeof root.performance.now !== 'function' ||
+          typeof root.Date.now !== 'function') {
+        passphrase = null;
+        releaseSessionLock(generation);
+        return false;
+      }
+      const wall = root.Date.now();
+      const mono = root.performance.now();
+      if (!Number.isFinite(wall) || !Number.isFinite(mono)) {
+        passphrase = null;
+        releaseSessionLock(generation);
+        return false;
+      }
+      const monitor = {
+        generation, lastWall: wall, lastMono: mono,
+        lastActivityMono: mono, hiddenWall: null, hiddenMono: null,
+        warned: false, timer: null, listeners: []
+      };
+      idleMonitor = monitor;
+
+      const check = () => {
+        if (idleMonitor !== monitor || sessionGeneration !== generation || !passphrase) return;
+        const nowWall = root.Date.now();
+        const nowMono = root.performance.now();
+        if (!Number.isFinite(nowWall) || !Number.isFinite(nowMono) ||
+            nowWall < monitor.lastWall || nowMono < monitor.lastMono) {
+          expireIdleSession(monitor);
+          return;
+        }
+        const wallDelta = nowWall - monitor.lastWall;
+        const monoDelta = nowMono - monitor.lastMono;
+        monitor.lastWall = nowWall;
+        monitor.lastMono = nowMono;
+        if (monitor.hiddenWall !== null) {
+          const hiddenElapsed = nowWall - monitor.hiddenWall;
+          if (!Number.isFinite(hiddenElapsed) || hiddenElapsed < 0 || hiddenElapsed >= HIDDEN_GRACE_MS) {
+            expireIdleSession(monitor);
+            return;
+          }
+        }
+        const elapsed = nowMono - monitor.lastActivityMono;
+        if (!Number.isFinite(elapsed) || elapsed >= IDLE_TIMEOUT_MS) {
+          expireIdleSession(monitor);
+          return;
+        }
+        const remaining = IDLE_TIMEOUT_MS - elapsed;
+        if (remaining <= IDLE_WARNING_MS && !monitor.warned) {
+          monitor.warned = true;
+          dispatchIdleEvent('meuhub:vault-idle-warning', remaining);
+        } else if (remaining > IDLE_WARNING_MS) {
+          monitor.warned = false;
+        }
+        monitor.timer = root.setTimeout(check, Math.min(1000, Math.max(50, remaining)));
+      };
+
+      const activity = event => {
+        if (idleMonitor !== monitor || sessionGeneration !== generation ||
+            !event || event.isTrusted !== true || root.document.visibilityState === 'hidden') return;
+        const nowWall = root.Date.now();
+        const nowMono = root.performance.now();
+        if (!Number.isFinite(nowWall) || !Number.isFinite(nowMono) ||
+            nowWall < monitor.lastWall || nowMono < monitor.lastMono) {
+          expireIdleSession(monitor);
+          return;
+        }
+        monitor.lastWall = nowWall;
+        monitor.lastMono = nowMono;
+        monitor.lastActivityMono = nowMono;
+        monitor.warned = false;
+      };
+      const visibility = () => {
+        if (idleMonitor !== monitor || sessionGeneration !== generation) return;
+        const nowWall = root.Date.now();
+        const nowMono = root.performance.now();
+        if (!Number.isFinite(nowWall) || !Number.isFinite(nowMono) ||
+            nowWall < monitor.lastWall || nowMono < monitor.lastMono) {
+          expireIdleSession(monitor);
+          return;
+        }
+        monitor.lastWall = nowWall;
+        monitor.lastMono = nowMono;
+        if (root.document.visibilityState === 'hidden') {
+          if (monitor.hiddenWall === null) {
+            monitor.hiddenWall = nowWall;
+            monitor.hiddenMono = nowMono;
+          }
+        } else {
+          if (monitor.hiddenWall !== null &&
+              (!Number.isFinite(nowWall - monitor.hiddenWall) ||
+               nowWall - monitor.hiddenWall < 0 ||
+               nowWall - monitor.hiddenWall >= HIDDEN_GRACE_MS)) {
+            expireIdleSession(monitor);
+            return;
+          }
+          monitor.hiddenWall = null;
+          monitor.hiddenMono = null;
+          check();
+        }
+      };
+      const focus = () => {
+        if (root.document.visibilityState !== 'hidden') check();
+      };
+      monitor.listeners = [
+        ['pointerdown', activity, true], ['keydown', activity, true],
+        ['touchstart', activity, true], ['wheel', activity, true],
+        ['visibilitychange', visibility, true], ['pageshow', focus, true],
+        ['focus', focus, true]
+      ];
+      for (const [type, listener, options] of monitor.listeners)
+        root.document.addEventListener(type, listener, options);
+      check();
+      return idleMonitor === monitor;
+    }
+
     async function ensureOpen() {
       if (closed) throw new Error('Adaptador fechado.');
       if (db) return db;
@@ -356,6 +505,7 @@
       if (!state.ok) return state;
       if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
       passphrase = secret;
+      if (!startIdleMonitor(attempt)) return { ok: false, code: 'COORDINATION_UNAVAILABLE' };
       return { ok: true, revision: state.revision };
     }
 
@@ -470,6 +620,7 @@
     }
 
     function lock() {
+      clearIdleMonitor();
       sessionGeneration += 1;
       passphrase = null;
       releaseSessionLock();
@@ -480,7 +631,22 @@
     }
 
     function sessionIsCurrent(secret, generation) {
-      return !closed && passphrase === secret && sessionGeneration === generation;
+      if (closed || passphrase !== secret || sessionGeneration !== generation) return false;
+      const monitor = idleMonitor;
+      if (!monitor || monitor.generation !== generation) return false;
+      const nowWall = root.Date.now();
+      const nowMono = root.performance.now();
+      if (!Number.isFinite(nowWall) || !Number.isFinite(nowMono) ||
+          nowWall < monitor.lastWall || nowMono < monitor.lastMono ||
+          nowMono - monitor.lastActivityMono >= IDLE_TIMEOUT_MS ||
+          (monitor.hiddenWall !== null &&
+           (nowWall - monitor.hiddenWall < 0 || nowWall - monitor.hiddenWall >= HIDDEN_GRACE_MS))) {
+        expireIdleSession(monitor);
+        return false;
+      }
+      monitor.lastWall = nowWall;
+      monitor.lastMono = nowMono;
+      return true;
     }
 
     async function getRevision() {
