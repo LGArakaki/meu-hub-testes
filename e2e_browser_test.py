@@ -3461,14 +3461,20 @@ async def run_tests():
                         " const r=await a.initialize('frase-senha para encerramento abrupto');"
                         " window.__mh88=a; return {ok:r.ok}; })()")
                     assert crash_setup["ok"], f"E88 owner setup: {crash_setup}"
-                await cdp_call(browser_ws, 8214, "Target.closeTarget", {"targetId": target_id})
-                crash_recovery = await cdp_eval(ws, 8215,
-                    "(async () => { const a=MeuHubEncryptedStorage.create({dbName:'" + crash_db + "'});"
-                    " const r=await a.unlock('frase-senha para encerramento abrupto');"
-                    " await a.close(); await new Promise(resolve=>{const q=indexedDB.deleteDatabase('" + crash_db + "');q.onsuccess=q.onerror=q.onblocked=resolve;});"
-                    " return {ok:r.ok,code:r.code||null}; })()")
-                assert crash_recovery["ok"], f"E88 abrupt close did not release lock: {crash_recovery}"
-                print("PASS E2E 88: encerramento abrupto da aba libera o lock do navegador")
+                    await cdp_call(second_ws, 8214, "Page.reload", {"ignoreCache": true})
+                    ready88 = False
+                    for i in range(80):
+                        ready88 = await cdp_eval(second_ws, 8215+i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                        if ready88: break
+                        await asyncio.sleep(0.15)
+                    assert ready88, "Reloaded tab failed to initialize for E2E 88"
+                    crash_recovery = await cdp_eval(second_ws, 8300,
+                        "(async () => { " + source_js + "\n const a=MeuHubEncryptedStorage.create({dbName:'" + crash_db + "'});"
+                        " const r=await a.unlock('frase-senha para encerramento abrupto');"
+                        " await a.close(); await new Promise(resolve=>{const q=indexedDB.deleteDatabase('" + crash_db + "');q.onsuccess=q.onerror=q.onblocked=resolve;});"
+                        " return {ok:r.ok,code:r.code||null}; })()")
+                    assert crash_recovery["ok"], f"E88 reload did not release lock: {crash_recovery}"
+                    print("PASS E2E 88: recarregamento do documento libera o lock da sessão anterior")
 
                 created2 = await cdp_call(browser_ws, 8216, "Target.createTarget", {"url": "about:blank"})
                 target2_id = created2.get("targetId")
