@@ -51,6 +51,99 @@
     ]));
   }
 
+  function normalizeRecordContext(context) {
+    if (!context || typeof context !== 'object' || Array.isArray(context) ||
+        typeof context.store !== 'string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(context.store) ||
+        (typeof context.id !== 'string' && !Number.isSafeInteger(context.id)) ||
+        (typeof context.id === 'string' && (!context.id.length || context.id.length > 256)) ||
+        !Number.isSafeInteger(context.revision) || context.revision < 1) {
+      throw new Error('Contexto autenticado do registro inválido.');
+    }
+    return { store: context.store, id: context.id, revision: context.revision };
+  }
+
+  function recordAssociatedData(meta, context) {
+    return encoder.encode(JSON.stringify([
+      meta.format, meta.version, meta.algorithm, meta.kdf,
+      meta.iterations, meta.schema,
+      context.store, context.id, context.revision
+    ]));
+  }
+
+  async function sealWithContext(value, passphrase, schema, iterations, context) {
+    const selectedSchema = schema === undefined ? '1' : schema;
+    const selectedIterations = iterations === undefined ? DEFAULT_ITERATIONS : iterations;
+    if (!(Number.isSafeInteger(selectedSchema) && selectedSchema >= 1) &&
+        !(typeof selectedSchema === 'string' && /^[0-9]+(?:\\.[0-9]+)?$/.test(selectedSchema)) ||
+        !Number.isSafeInteger(selectedIterations) ||
+        selectedIterations < MIN_ITERATIONS || selectedIterations > MAX_ITERATIONS) {
+      throw new Error('Parâmetros do cofre inválidos.');
+    }
+    const boundContext = normalizeRecordContext(context);
+    let serialized;
+    try { serialized = JSON.stringify(value); } catch (error) {
+      throw new Error('Os dados não puderam ser serializados para o cofre.');
+    }
+    if (typeof serialized !== 'string') throw new Error('Os dados fornecidos não são serializáveis.');
+    const plaintext = encoder.encode(serialized);
+    if (plaintext.length > MAX_CIPHERTEXT_BYTES - 16) throw new Error('Dados excedem o limite do cofre.');
+    const crypto = cryptoApi();
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const meta = {
+      format: FORMAT, version: VERSION, algorithm: ALGORITHM, kdf: KDF,
+      iterations: selectedIterations, schema: selectedSchema
+    };
+    const key = await deriveKey(passphrase, salt, selectedIterations);
+    const encrypted = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: recordAssociatedData(meta, boundContext), tagLength: 128 },
+      key,
+      plaintext
+    );
+    return {
+      format: meta.format,
+      version: meta.version,
+      algorithm: meta.algorithm,
+      kdf: meta.kdf,
+      iterations: meta.iterations,
+      schema: meta.schema,
+      context: boundContext,
+      salt: toBase64(salt),
+      iv: toBase64(iv),
+      ciphertext: toBase64(new Uint8Array(encrypted))
+    };
+  }
+
+  async function openWithContext(envelope, passphrase, expectedContext) {
+    const parts = validateEnvelope(envelope);
+    const expected = normalizeRecordContext(expectedContext);
+    if (!envelope.context || envelope.context.store !== expected.store ||
+        envelope.context.id !== expected.id || envelope.context.revision !== expected.revision) {
+      throw new Error('O registro criptografado não pertence ao contexto esperado.');
+    }
+    const meta = {
+      format: envelope.format, version: envelope.version,
+      algorithm: envelope.algorithm, kdf: envelope.kdf,
+      iterations: envelope.iterations, schema: envelope.schema
+    };
+    const key = await deriveKey(passphrase, parts.salt, envelope.iterations);
+    let plaintext;
+    try {
+      plaintext = await cryptoApi().subtle.decrypt(
+        { name: 'AES-GCM', iv: parts.iv, additionalData: recordAssociatedData(meta, expected), tagLength: 128 },
+        key,
+        parts.ciphertext
+      );
+    } catch (error) {
+      throw new Error('Não foi possível autenticar o registro. Verifique a frase-senha e a integridade dos dados.');
+    }
+    let parsed;
+    try { parsed = JSON.parse(decoder.decode(plaintext)); } catch (error) {
+      throw new Error('Conteúdo autenticado do registro não é um JSON válido.');
+    }
+    return { schema: envelope.schema, context: expected, value: parsed };
+  }
+
   function validateEnvelope(envelope) {
     if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope) ||
         envelope.format !== FORMAT || envelope.version !== VERSION ||
@@ -178,6 +271,8 @@
     open,
     sealStructured,
     openStructured,
+    sealRecord: sealWithContext,
+    openRecord: openWithContext,
     constants: Object.freeze({
       format: FORMAT,
       version: VERSION,
