@@ -47,12 +47,20 @@ async function backupBlobsEqual(expected, actual) {
   if (expected === null || expected === undefined) return actual === expected || actual === null || actual === undefined;
   if (!(expected instanceof Blob) || !(actual instanceof Blob)) return false;
   if (expected.size !== actual.size || expected.type !== actual.type) return false;
-  const [leftBuffer, rightBuffer] = await Promise.all([expected.arrayBuffer(), actual.arrayBuffer()]);
-  const left = new Uint8Array(leftBuffer);
-  const right = new Uint8Array(rightBuffer);
-  if (left.length !== right.length) return false;
-  for (let i = 0; i < left.length; i++) {
-    if (left[i] !== right[i]) return false;
+  // Comparação em blocos limita o pico de memória em dispositivos móveis.
+  const chunkSize = 1024 * 1024;
+  for (let offset = 0; offset < expected.size; offset += chunkSize) {
+    const end = Math.min(offset + chunkSize, expected.size);
+    const [leftBuffer, rightBuffer] = await Promise.all([
+      expected.slice(offset, end).arrayBuffer(),
+      actual.slice(offset, end).arrayBuffer()
+    ]);
+    const left = new Uint8Array(leftBuffer);
+    const right = new Uint8Array(rightBuffer);
+    if (left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i++) {
+      if (left[i] !== right[i]) return false;
+    }
   }
   return true;
 }
