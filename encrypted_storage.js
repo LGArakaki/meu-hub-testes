@@ -287,6 +287,12 @@
       const secret = passphrase;
       const generation = sessionGeneration;
       if (!validStore(storeName) || !validId(id)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const revisionState = await authenticatedRevision(secret);
+      if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
+      if (!revisionState.ok) {
+        if (revisionState.code === 'CORRUPT') invalidateSession(secret, generation);
+        return revisionState;
+      }
       let stage = 'storage';
       try {
         const database = await ensureOpen();
