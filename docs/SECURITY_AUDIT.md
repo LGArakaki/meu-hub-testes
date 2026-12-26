@@ -240,3 +240,15 @@ A rotina de restauração agora verifica o conteúdo efetivamente persistido, n�
 A execução CI #352 (`51932405375`) e o CodeQL (`51932405430`) foram consultados e concluíram com sucesso. O CI inclui a suíte Chromium E2E 1–100; os testes de injeção de falhas para documentos e holerites confirmaram detecção de alterações após gravação e rollback. Esta confirmação atualiza o estado de evidência, mas não amplia o escopo funcional dos validadores já descritos em SEC-07.
 
 A próxima frente de trabalho é a validação semântica dos domínios restantes e dos limites agregados dos anexos/importações. Nenhuma alteração foi feita na `main`, no repositório oficial ou em dados reais.
+
+### Atualização SEC-08 — remoção de cópia binária descartável na criação MHBK (2026-12-27)
+
+Durante a auditoria do caminho de criação do backup unificado, foi identificada uma chamada a `Blob.arrayBuffer()` cujo resultado era imediatamente descartado. A chamada materializava uma cópia integral temporária de cada página sem participar da serialização, do digest ou da criptografia.
+
+A leitura redundante foi removida. O fluxo continua anexando o próprio `Blob` ao payload composto, preservando a sequência de bytes e o formato MHBK2. A alteração reduz alocações transitórias, especialmente relevantes em dispositivos com memória limitada.
+
+**Evidência automatizada no commit `857aa24bca64452ec017d0da1862fa3693ad5c03`:**
+- CI [52023557476](https://github.com/LGArakaki/meu-hub-testes/actions/runs/52023557476) — sucesso em sintaxe, testes de criptografia/cofre, codec, registros, integridade de revisão, cálculos, armazenamento/histórico, relacionamentos, importação financeira, falhas de restauração, concorrência do backup/Service Worker, segurança de renderização e E2E Chromium offline.
+- CodeQL [52023557479](https://github.com/LGArakaki/meu-hub-testes/actions/runs/52023557479) — sucesso.
+
+**Limites:** a evidência automatizada confirma ausência de regressão nos testes existentes, mas não mede consumo máximo de RAM nem desempenho em Android físico. O formato MHBK2, seus parâmetros criptográficos e a lógica de restauração não foram alterados. Nenhum limite agregado novo foi introduzido nesta etapa.
