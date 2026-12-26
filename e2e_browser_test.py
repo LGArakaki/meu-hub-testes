@@ -1908,18 +1908,23 @@ async def run_tests():
               let signalSeal;
               const sealGate = new Promise(resolve => { releaseSeal = resolve; });
               const sealStarted = new Promise(resolve => { signalSeal = resolve; });
-              const originalSeal = MeuHubVault.sealStructuredRecord;
-              MeuHubVault.sealStructuredRecord = async (...args) => {
-                signalSeal();
-                await sealGate;
-                return originalSeal(...args);
-              };
+              const subtlePrototype = Object.getPrototypeOf(crypto.subtle);
+              const originalEncryptDescriptor = Object.getOwnPropertyDescriptor(subtlePrototype, 'encrypt');
+              const originalEncrypt = subtlePrototype.encrypt;
+              Object.defineProperty(subtlePrototype, 'encrypt', {
+                configurable: true, writable: true,
+                value: async function(...args) {
+                  signalSeal();
+                  await sealGate;
+                  return originalEncrypt.apply(this, args);
+                }
+              });
               const pendingCommit = adapter.commit('docs', 'pending-50', { secret: 'não gravar após lock' }, 0);
               await wait50('sealStarted', sealStarted);
               adapter.lock();
               releaseSeal();
               const commitAfterLock = await wait50('pendingCommit', pendingCommit);
-              MeuHubVault.sealStructuredRecord = originalSeal;
+              Object.defineProperty(subtlePrototype, 'encrypt', originalEncryptDescriptor);
               const relock = await wait50('relock', adapter.unlock(pass));
               const absent = await wait50('readAfterCommit', adapter.read('docs', 'pending-50'));
 
@@ -1928,18 +1933,22 @@ async def run_tests():
               let signalOpen;
               const openGate = new Promise(resolve => { releaseOpen = resolve; });
               const openStarted = new Promise(resolve => { signalOpen = resolve; });
-              const originalOpen = MeuHubVault.openRecord;
-              MeuHubVault.openRecord = async (...args) => {
-                signalOpen();
-                await openGate;
-                return originalOpen(...args);
-              };
+              const originalDecryptDescriptor = Object.getOwnPropertyDescriptor(subtlePrototype, 'decrypt');
+              const originalDecrypt = subtlePrototype.decrypt;
+              Object.defineProperty(subtlePrototype, 'decrypt', {
+                configurable: true, writable: true,
+                value: async function(...args) {
+                  signalOpen();
+                  await openGate;
+                  return originalDecrypt.apply(this, args);
+                }
+              });
               const pendingUnlock = adapter.unlock(pass);
               await wait50('openStarted', openStarted);
               adapter.lock();
               releaseOpen();
               const unlockAfterLock = await wait50('pendingUnlock', pendingUnlock);
-              MeuHubVault.openRecord = originalOpen;
+              Object.defineProperty(subtlePrototype, 'decrypt', originalDecryptDescriptor);
               await wait50('close', adapter.close());
               await new Promise(resolve => {
                 const req = indexedDB.deleteDatabase(dbName);
@@ -1969,18 +1978,23 @@ async def run_tests():
               let signalSeal;
               const sealGate = new Promise(resolve => { releaseSeal = resolve; });
               const sealStarted = new Promise(resolve => { signalSeal = resolve; });
-              const originalSeal = MeuHubVault.sealRecord;
-              MeuHubVault.sealRecord = async (...args) => {
-                signalSeal();
-                await sealGate;
-                return originalSeal(...args);
-              };
+              const subtlePrototype = Object.getPrototypeOf(crypto.subtle);
+              const originalEncryptDescriptor = Object.getOwnPropertyDescriptor(subtlePrototype, 'encrypt');
+              const originalEncrypt = subtlePrototype.encrypt;
+              Object.defineProperty(subtlePrototype, 'encrypt', {
+                configurable: true, writable: true,
+                value: async function(...args) {
+                  signalSeal();
+                  await sealGate;
+                  return originalEncrypt.apply(this, args);
+                }
+              });
               const pendingInit = adapter.initialize(pass);
               await sealStarted;
               adapter.lock();
               releaseSeal();
               const initAfterLock = await pendingInit;
-              MeuHubVault.sealRecord = originalSeal;
+              Object.defineProperty(subtlePrototype, 'encrypt', originalEncryptDescriptor);
               const unlockAfterLock = await adapter.unlock(pass);
               await adapter.close();
               await new Promise(resolve => {
