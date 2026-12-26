@@ -103,6 +103,9 @@ O contexto criptográfico do manifesto usa a revisão lógica + 1, pois a primit
 - O CAS compara a revisão e o envelope do manifesto observado; concorrência continua protegida pela transação readwrite.
 - Falha na escrita do manifesto aborta o commit completo.
 
-**Testes E2E 75–78:** CI #293 passou; o log registra detecção de registro removido, linha órfã, abort atômico na falha de gravação do manifesto e rejeição de envelope adulterado. E2E 79–80 acrescentam validação de substituição e leitura da revisão; aguardam a execução CI #295.
+**Testes E2E 75–80:** CI #297 passou integralmente. Além dos cenários 75–78, E2E 79 confirma que um commit não substitui silenciosamente um registro corrompido; E2E 80 confirma que `getRevision` também detecta manifesto adulterado. O log do CI registra PASS explícito para os dois grupos.
 
 **Limitações:** o manifesto integral precisa ser recriptografado a cada commit e cresce com o número de IDs; 4.096 identidades/1 MiB são limites provisórios, ainda sem benchmark em Android. Não existe operação de exclusão/tombstone, compactação, migração, staging ou recuperação integrada. O catálogo detecta remoção isolada, mas não impede rollback de uma cópia antiga completa e válida do banco. O adaptador continua isolado e não pode receber dados reais.
+
+
+**Execução CI #297:** https://github.com/LGArakaki/meu-hub-testes/actions/runs/51916576166 — sucesso, incluindo E2E 75–80.
