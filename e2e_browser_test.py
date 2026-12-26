@@ -2224,6 +2224,78 @@ async def run_tests():
             assert res57["writeCode"] == "LOCKED", f"res57={res57}"
             print("PASS E2E 57: envelope de revisão adulterado impede desbloqueio e gravação")
 
+            print("START E2E 58: CAS entre duas instâncias independentes", flush=True)
+            res58 = await cdp_eval(ws, 455, """(async () => {
+              const dbName = 'mh_vault_test_e2e58';
+              const pass = 'frase-senha isolada para concorrência';
+              const first = MeuHubEncryptedStorage.create({ dbName });
+              const second = MeuHubEncryptedStorage.create({ dbName });
+              const init = await first.initialize(pass);
+              if (!init.ok) throw new Error('init58: ' + JSON.stringify(init));
+              const unlock = await second.initialize(pass);
+              if (!unlock.ok) throw new Error('second init58: ' + JSON.stringify(unlock));
+              const outcomes = await Promise.all([
+                first.commit('docs', 'instance-a', { from: 'a' }, 0),
+                second.commit('docs', 'instance-b', { from: 'b' }, 0)
+              ]);
+              const successes = outcomes.filter(item => item.ok).length;
+              const conflicts = outcomes.filter(item => item.code === "CONFLICT").length;
+              const finalRevision = await first.getRevision();
+              await first.close();
+              await second.close();
+              await new Promise(resolve => { const req = indexedDB.deleteDatabase(dbName); req.onsuccess = req.onerror = req.onblocked = resolve; });
+              return { successes, conflicts, revision: finalRevision.revision };
+            })()""")
+            assert res58["successes"] == 1 and res58["conflicts"] == 1, f"res58={res58}"
+            assert res58["revision"] == 1, f"res58={res58}"
+            print("PASS E2E 58: duas instâncias independentes não confirmam a mesma revisão")
+
+            print("START E2E 59: falha ao gravar envelope autenticado reverte toda a transação", flush=True)
+            res59 = await cdp_eval(ws, 456, """(async () => {
+              const dbName = 'mh_vault_test_e2e59';
+              const pass = 'frase-senha isolada para falha envelope';
+              const adapter = MeuHubEncryptedStorage.create({ dbName });
+              const init = await adapter.initialize(pass);
+              if (!init.ok) throw new Error('init59: ' + JSON.stringify(init));
+              const originalPut = IDBObjectStore.prototype.put;
+              let injected = false;
+              IDBObjectStore.prototype.put = function(value, ...args) {
+                if (!injected && this.name === 'meta' && value && value.key === 'revisionEnvelope') {
+                  injected = true;
+                  throw new DOMException('falha simulada ao gravar envelope autenticado', 'UnknownError');
+                }
+                return originalPut.call(this, value, ...args);
+              };
+              let failed;
+              try { failed = await adapter.commit("docs", "atomic-59", { value: "must-rollback" }, 0); }
+              finally { IDBObjectStore.prototype.put = originalPut; }
+              const revision = await adapter.getRevision();
+              const record = await adapter.read("docs", "atomic-59");
+              await adapter.close();
+              await new Promise(resolve => { const req = indexedDB.deleteDatabase(dbName); req.onsuccess = req.onerror = req.onblocked = resolve; });
+              return { injected, code: failed && failed.code, revision: revision.revision, found: record.found };
+            })()""")
+            assert res59["injected"] is True, f"res59={res59}"
+            assert res59["code"] == "STORAGE", f"res59={res59}"
+            assert res59["revision"] == 0 and res59["found"] is False, f"res59={res59}"
+            print("PASS E2E 59: falha no envelope aborta registro e contador atomicamente")
+
+            print("START E2E 60: inicialização simultânea do mesmo banco", flush=True)
+            res60 = await cdp_eval(ws, 457, """(async () => {
+              const dbName = 'mh_vault_test_e2e60';
+              const pass = 'frase-senha isolada para inicialização concorrente';
+              const first = MeuHubEncryptedStorage.create({ dbName });
+              const second = MeuHubEncryptedStorage.create({ dbName });
+              const results = await Promise.all([first.initialize(pass), second.initialize(pass)]);
+              const revisions = await Promise.all([first.getRevision(), second.getRevision()]);
+              await first.close();
+              await second.close();
+              await new Promise(resolve => { const req = indexedDB.deleteDatabase(dbName); req.onsuccess = req.onerror = req.onblocked = resolve; });
+              return { bothReady: results.every(item => item.ok), revisionsValid: revisions.every(item => item.ok && item.revision === 0) };
+            })()""")
+            assert res60["bothReady"] and res60["revisionsValid"], f"res60={res60}"
+            print("PASS E2E 60: inicialização concorrente converge para um único estado íntegro")
+
 
 
 
