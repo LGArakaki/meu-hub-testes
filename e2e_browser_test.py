@@ -3461,6 +3461,7 @@ async def run_tests():
                         " const r=await a.initialize('frase-senha para encerramento abrupto');"
                         " window.__mh88=a; return {ok:r.ok}; })()")
                     assert crash_setup["ok"], f"E88 owner setup: {crash_setup}"
+                    await second_ws.close()
                     await cdp_call(browser_ws, 8214, "Target.closeTarget", {"targetId": target_id})
                     crash_recovery = await cdp_eval(ws, 8215,
                         "(async () => { const a=MeuHubEncryptedStorage.create({dbName:'" + crash_db + "'});"
