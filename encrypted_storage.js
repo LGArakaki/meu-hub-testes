@@ -133,8 +133,8 @@
 
     function expireIdleSession(monitor) {
       if (!monitor || idleMonitor !== monitor || sessionGeneration !== monitor.generation) return;
-      dispatchIdleEvent('meuhub:vault-idle-expired', 0);
       lock();
+      dispatchIdleEvent('meuhub:vault-idle-expired', 0);
     }
 
     function startIdleMonitor(generation) {
@@ -158,6 +158,10 @@
         lastActivityMono: mono, hiddenWall: null, hiddenMono: null,
         warned: false, timer: null, listeners: []
       };
+      if (root.document.visibilityState === 'hidden') {
+        monitor.hiddenWall = wall;
+        monitor.hiddenMono = mono;
+      }
       idleMonitor = monitor;
 
       const check = () => {
@@ -200,7 +204,10 @@
         const nowWall = root.Date.now();
         const nowMono = root.performance.now();
         if (!Number.isFinite(nowWall) || !Number.isFinite(nowMono) ||
-            nowWall < monitor.lastWall || nowMono < monitor.lastMono) {
+            nowWall < monitor.lastWall || nowMono < monitor.lastMono ||
+            nowMono - monitor.lastActivityMono >= IDLE_TIMEOUT_MS ||
+            (monitor.hiddenWall !== null &&
+             (nowWall - monitor.hiddenWall < 0 || nowWall - monitor.hiddenWall >= HIDDEN_GRACE_MS))) {
           expireIdleSession(monitor);
           return;
         }
@@ -225,6 +232,7 @@
             monitor.hiddenWall = nowWall;
             monitor.hiddenMono = nowMono;
           }
+          check();
         } else {
           if (monitor.hiddenWall !== null &&
               (!Number.isFinite(nowWall - monitor.hiddenWall) ||
