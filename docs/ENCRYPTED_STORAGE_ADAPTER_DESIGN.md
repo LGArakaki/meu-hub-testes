@@ -53,7 +53,7 @@ Criar um banco dedicado e versionado, por exemplo `meu_hub_vault_db_v1`, com sto
 - `payslips`: envelopes de holerites e fotos;
 - opcionalmente `journal`: somente metadados de operação necessários à recuperação, sem conteúdo pessoal em claro.
 
-IDs, tipo do registro, schema e revisão devem ser autenticados como contexto criptográfico. A implementação atual autentica algoritmo/KDF/iterações/schema no AAD, mas ainda não oferece contexto por store/ID/revisão. Antes de cifrar registros individualmente, evoluir o envelope para autenticar contexto adicional, com versão de formato compatível e testes contra troca de ciphertext entre registros. Não reutilizar IV com a mesma chave.
+IDs, tipo do registro, schema e revisão devem ser autenticados como contexto criptográfico. `vault.js` agora oferece as APIs isoladas `sealRecord`/`openRecord` e `sealStructuredRecord`/`openStructuredRecord`, que vinculam `store`, `id` e `revision` ao AAD do AES-256-GCM. Os testes dedicados verificam a rejeição de troca de contexto. Essas primitives ainda não implementam persistência nem controle transacional de concorrência. Não reutilizar IV com a mesma chave.
 
 O banco legado permanece intacto. A nova camada não deve gravar dados pessoais em claro em stores auxiliares, logs, nomes de chaves ou mensagens de erro.
 
