@@ -240,6 +240,9 @@
       if (pendingSessionLock && (attempt === undefined || pendingSessionLock.attempt === attempt)) {
         pendingSessionLock.cancelled = true;
         if (pendingSessionLock.release) pendingSessionLock.release();
+        if (pendingSessionLock.requestPromise) {
+          releasingSessionLock = Promise.resolve(pendingSessionLock.requestPromise).catch(() => {});
+        }
       }
       if (heldSessionRelease && (attempt === undefined || heldSessionAttempt === attempt)) {
         const release = heldSessionRelease;
@@ -296,7 +299,8 @@
             resolveGrant({ acquired: true, cancelled: false });
             await hold;
           });
-        requestPromise.catch(error => resolveGrant({ error }));
+        pending.requestPromise = requestPromise;
+      requestPromise.catch(error => resolveGrant({ error }));
       } catch (error) {
         resolveGrant({ error });
       }
