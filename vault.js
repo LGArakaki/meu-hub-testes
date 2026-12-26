@@ -54,7 +54,8 @@
         envelope.algorithm !== ALGORITHM || envelope.kdf !== KDF ||
         !Number.isSafeInteger(envelope.iterations) ||
         envelope.iterations < MIN_ITERATIONS || envelope.iterations > MAX_ITERATIONS ||
-        !Number.isSafeInteger(envelope.schema) || envelope.schema < 1 ||
+        !(Number.isSafeInteger(envelope.schema) && envelope.schema >= 1) &&
+        !(typeof envelope.schema === 'string' && /^[0-9]+(?:\\.[0-9]+)?$/.test(envelope.schema)) ||
         typeof envelope.ciphertext !== 'string') {
       throw new Error('Formato do cofre incompatível ou inválido.');
     }
@@ -85,9 +86,10 @@
   }
 
   async function seal(value, passphrase, schema, iterations) {
-    const selectedSchema = schema === undefined ? 1 : schema;
+    const selectedSchema = schema === undefined ? '1' : schema;
     const selectedIterations = iterations === undefined ? DEFAULT_ITERATIONS : iterations;
-    if (!Number.isSafeInteger(selectedSchema) || selectedSchema < 1 ||
+    if (!(Number.isSafeInteger(selectedSchema) && selectedSchema >= 1) &&
+        !(typeof selectedSchema === 'string' && /^[0-9]+(?:\\.[0-9]+)?$/.test(selectedSchema)) ||
         !Number.isSafeInteger(selectedIterations) ||
         selectedIterations < MIN_ITERATIONS || selectedIterations > MAX_ITERATIONS) {
       throw new Error('Parâmetros do cofre inválidos.');
