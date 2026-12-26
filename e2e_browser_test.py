@@ -2057,6 +2057,38 @@ async def run_tests():
             assert res52["remainingMetaRows"] == 0, f"res52={res52}"
             print("PASS E2E 52: lock aborta a transação de inicialização e não deixa metadados parciais")
 
+            print("START E2E 53: conexão IndexedDB tardia após onblocked é fechada", flush=True)
+            # Test 53: uma abertura rejeitada por onblocked pode emitir onsuccess mais tarde.
+            res53 = await cdp_eval(ws, 450, """(async () => {
+              const adapter = MeuHubEncryptedStorage.create({ dbName: 'mh_vault_test_e2e53' });
+              const originalDescriptor = Object.getOwnPropertyDescriptor(indexedDB, 'open');
+              const originalOpen = indexedDB.open;
+              let request;
+              let closeCalled = false;
+              const lateDatabase = { close() { closeCalled = true; } };
+              indexedDB.open = function() {
+                request = {};
+                return request;
+              };
+              let rejected = false;
+              try {
+                const pending = adapter.initialize('frase-senha isolada para teste tardio');
+                await Promise.resolve();
+                request.onblocked();
+                request.result = lateDatabase;
+                request.onsuccess();
+                await pending.catch(() => { rejected = true; });
+              } finally {
+                if (originalDescriptor) Object.defineProperty(indexedDB, 'open', originalDescriptor);
+                else { delete indexedDB.open; }
+                await adapter.close();
+              }
+              return { rejected, closeCalled, originalOpenRestored: indexedDB.open === originalOpen };
+            })()""")
+            assert res53["rejected"] is True and res53["closeCalled"] is True, f"res53={res53}"
+            assert res53["originalOpenRestored"] is True, f"res53={res53}"
+            print("PASS E2E 53: conexão que conclui após onblocked é fechada e IndexedDB restaurado")
+
 
 
     finally:
