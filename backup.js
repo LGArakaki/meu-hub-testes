@@ -42,6 +42,7 @@ function stableBackupStringify(value) {
   return JSON.stringify(value);
 }
 
+// Confere os bytes persistidos, não apenas os identificadores dos registros.
 async function backupBlobsEqual(expected, actual) {
   if (expected === null || expected === undefined) return actual === expected || actual === null || actual === undefined;
   if (!(expected instanceof Blob) || !(actual instanceof Blob)) return false;
