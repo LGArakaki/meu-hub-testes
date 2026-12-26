@@ -63,7 +63,9 @@
 
   function isPlainObject(value) {
     const proto = Object.getPrototypeOf(value);
-    return proto === Object.prototype || proto === null;
+    if (proto === null) return true;
+    return Object.prototype.toString.call(value) === '[object Object]' &&
+      Object.getPrototypeOf(proto) === null;
   }
 
   async function encodeNode(value, state, depth) {
