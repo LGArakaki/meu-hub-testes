@@ -136,3 +136,16 @@ A restauração MHBK passou a executar `validateLegacyJsonBackup` sobre o estado
 **CodeQL:** https://github.com/LGArakaki/meu-hub-testes/actions/runs/51929997212 — sucesso.
 
 **Limite:** esta etapa não valida unicidade entre coleções diferentes nem a integridade das referências entre empresas, jornadas, contas, transações, investimentos, documentos e anexos. Também não substitui validadores semânticos específicos por domínio.
+
+
+## 7. Limite exato do payload binário MHBK — 2026-12-26
+
+A restauração agora exige que o cursor de leitura das páginas Blob termine exatamente no fim do conteúdo descriptografado. Arquivos com bytes excedentes ou regiões binárias não referenciadas pelos metadados são rejeitados antes da captura de snapshots e de qualquer gravação.
+
+**Teste de regressão:** foi criado um MHBK2 criptograficamente válido, com digest SHA-256 correto, mas com sete bytes extras após o payload esperado. A restauração rejeitou o arquivo e o teste confirmou que estado principal, documentos, holerites e assinatura permaneceram intactos.
+
+- CI #351: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51931819350 — sucesso.
+- CodeQL: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51931819349 — sucesso.
+- E2E 1–100: aprovados na mesma execução CI.
+
+**Limite remanescente:** após a restauração, documentos e holerites ainda são comparados principalmente por IDs/contagens. A conferência integral de metadados e bytes efetivamente persistidos continua pendente e permanece como próxima tarefa da auditoria.
