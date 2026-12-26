@@ -1973,6 +1973,56 @@ async def run_tests():
             assert res51["unlockCode"] == "NOT_INITIALIZED", f"res51={res51}"
             print("PASS E2E 51: lock impede inicialização pendente de criar ou desbloquear o cofre")
 
+            # Test 52: lock aborta a transação IndexedDB de inicialização em andamento
+            res52 = await cdp_eval(ws, 449, """(async () => {
+              const dbName = 'mh_vault_test_e2e52';
+              const pass = 'frase-senha isolada para teste de transação';
+              const adapter = MeuHubEncryptedStorage.create({ dbName });
+              const originalAdd = IDBObjectStore.prototype.add;
+              let triggered = false;
+              IDBObjectStore.prototype.add = function(value, ...args) {
+                const request = originalAdd.call(this, value, ...args);
+                if (!triggered && this.name === 'meta' && value && value.key === 'verifier') {
+                  triggered = true;
+                  adapter.lock();
+                }
+                return request;
+              };
+              let init;
+              try {
+                init = await adapter.initialize(pass);
+              } finally {
+                IDBObjectStore.prototype.add = originalAdd;
+              }
+              await adapter.close();
+              const db = await new Promise((resolve, reject) => {
+                const req = indexedDB.open(dbName);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+              });
+              const tx = db.transaction('meta', 'readonly');
+              const rows = await new Promise((resolve, reject) => {
+                const req = tx.objectStore('meta').getAll();
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+              });
+              await new Promise((resolve, reject) => {
+                tx.oncomplete = resolve;
+                tx.onerror = tx.onabort = () => reject(tx.error);
+              });
+              db.close();
+              await new Promise(resolve => {
+                const req = indexedDB.deleteDatabase(dbName);
+                req.onsuccess = req.onerror = req.onblocked = resolve;
+              });
+              return { triggered, initCode: init && init.code, remainingMetaRows: rows.length };
+            })()""")
+            assert res52["triggered"] is True, f"res52={res52}"
+            assert res52["initCode"] == "LOCKED", f"res52={res52}"
+            assert res52["remainingMetaRows"] == 0, f"res52={res52}"
+            print("PASS E2E 52: lock aborta a transação de inicialização e não deixa metadados parciais")
+
+
 
     finally:
         proc.terminate()
