@@ -51,6 +51,8 @@
 
     let db = null;
     let passphrase = null;
+    let sessionGeneration = 0;
+    const activeTransactions = new Set();
     let closed = false;
 
     async function ensureOpen() {
@@ -100,6 +102,8 @@
       if (typeof secret !== 'string' || secret.length < 12) {
         return { ok: false, code: 'INVALID_PASSPHRASE' };
       }
+      passphrase = null;
+      const attempt = ++sessionGeneration;
       try {
         const verifier = await readMeta('verifier');
         if (!verifier || !verifier.envelope) return { ok: false, code: 'NOT_INITIALIZED' };
@@ -109,22 +113,32 @@
         );
         if (!opened.value || opened.value.purpose !== 'MeuHubEncryptedStorageVerifier' ||
             opened.value.version !== 1) return { ok: false, code: 'CORRUPT' };
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
         passphrase = secret;
         const revision = await readMeta('revision');
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
         if (!revision || !Number.isSafeInteger(revision.value) || revision.value < 0) {
           passphrase = null;
           return { ok: false, code: 'CORRUPT' };
         }
         return { ok: true, revision: revision.value };
       } catch (error) {
-        passphrase = null;
-        return { ok: false, code: 'BAD_PASSPHRASE_OR_CORRUPT' };
+        if (sessionGeneration === attempt) passphrase = null;
+        return { ok: false, code: sessionGeneration === attempt ? 'BAD_PASSPHRASE_OR_CORRUPT' : 'LOCKED' };
       }
     }
 
     function lock() {
+      sessionGeneration += 1;
       passphrase = null;
+      for (const tx of activeTransactions) {
+        try { tx.abort(); } catch (_) {}
+      }
       return { ok: true };
+    }
+
+    function sessionIsCurrent(secret, generation) {
+      return !closed && passphrase === secret && sessionGeneration === generation;
     }
 
     async function getRevision() {
@@ -164,6 +178,7 @@
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         return { ok: true, found: true, value: opened.value, revision: row.revision };
       } catch (error) {
+        if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         return { ok: false, code: 'CORRUPT' };
       }
     }
