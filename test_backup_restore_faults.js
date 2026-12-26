@@ -35,6 +35,7 @@ function makeEnv() {
   const document = { getElementById() { return { classList: { contains: () => true, add: () => {}, remove: () => {} }, textContent: '' }; } };
   const ctx = vm.createContext({
     window: { isCriticalOpRunning: false, notifyCriticalOpFinished() {} }, localStorage, document,
+    CURRENT_SCHEMA_VERSION: '3.8',
     console: { log() {}, warn() {}, error() {} }, showToast() {},
     state: { companies: [{ id: 'company-original', name: 'Estado original' }], records: [{ id: 'record-original' }] },
     storageRecoveryState: { corrupted: false, rawBackup: null, reason: '' },
@@ -78,10 +79,10 @@ function makeEnv() {
   };
 }
 
-async function makeBackup(env) {
+async function makeBackup(env, stateOverride = null) {
   const payload = {
     version: 2,
-    state: { companies: [{ id: 'company-restored', name: 'Estado restaurado' }], records: [{ id: 'record-restored' }] },
+    state: stateOverride || { companies: [{ id: 'company-restored', name: 'Estado restaurado' }], records: [{ id: 'record-restored' }] },
     payslips: [{ id: 'pay-restored', companyId: 'company-restored', name: 'Holerite restaurado' }],
     docs: [], extras: { encryptedSignature: env.newSignature }
   };
@@ -114,6 +115,40 @@ async function assertOriginalDataRestored(env, label) {
 }
 
 async function run() {
+  {
+    const env = makeEnv();
+    const duplicateState = {
+      schemaVersion: '3.8',
+      companies: [{ id: 'company-1', name: 'Empresa' }],
+      records: [{ id: 'duplicate-record' }, { id: 'duplicate-record' }]
+    };
+    const backup = await makeBackup(env, duplicateState);
+    await assert.rejects(
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      /Estado do backup inválido: Identificador duplicado/
+    );
+    assert.ok(!env.events.some(event => event.startsWith('write-')),
+      'backup com IDs duplicados deve ser rejeitado antes de qualquer gravação');
+    await assertOriginalDataRestored(env, 'rejeição de IDs duplicados');
+    console.log('PASS: restauração MHBK rejeita IDs duplicados antes de alterar qualquer dado');
+  }
+  {
+    const env = makeEnv();
+    const emptyIdState = {
+      schemaVersion: '3.8',
+      companies: [{ id: 'company-1', name: 'Empresa' }],
+      finance: { transactions: [{ id: '   ' }] }
+    };
+    const backup = await makeBackup(env, emptyIdState);
+    await assert.rejects(
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      /Estado do backup inválido: Identificador vazio/
+    );
+    assert.ok(!env.events.some(event => event.startsWith('write-')),
+      'backup com ID vazio deve ser rejeitado antes de qualquer gravação');
+    await assertOriginalDataRestored(env, 'rejeição de ID vazio');
+    console.log('PASS: restauração MHBK rejeita IDs vazios antes de alterar qualquer dado');
+  }
   {
     const env = makeEnv(), backup = await makeBackup(env);
     env.failPayslipsWrite();
