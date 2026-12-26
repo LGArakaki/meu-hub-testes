@@ -39,8 +39,6 @@
       };
       request.onsuccess = () => {
         const database = request.result;
-        // Um pedido bloqueado pode concluir mais tarde. Se a Promise já foi
-        // rejeitada, a conexão tardia precisa ser fechada para não vazar handles.
         if (settled) {
           database.close();
           return;
@@ -66,6 +64,12 @@
     const name = config.dbName;
     if (typeof name !== 'string' || !/^mh_vault_test_[a-z0-9_-]{1,48}$/.test(name)) {
       throw new Error('Nome de banco isolado inválido.');
+    }
+    if (!root.MeuHubRevisionIntegrity ||
+        typeof root.MeuHubRevisionIntegrity.seal !== 'function' ||
+        typeof root.MeuHubRevisionIntegrity.open !== 'function' ||
+        typeof root.MeuHubRevisionIntegrity.equal !== 'function') {
+      throw new Error('Módulo de integridade autenticada da revisão indisponível.');
     }
 
     let db = null;
@@ -104,87 +108,152 @@
       return result;
     }
 
+    async function readRevisionRows() {
+      const database = await ensureOpen();
+      const tx = database.transaction(STORES.meta, 'readonly');
+      const done = transactionDone(tx);
+      const store = tx.objectStore(STORES.meta);
+      const revisionRequest = store.get('revision');
+      const envelopeRequest = store.get('revisionEnvelope');
+      const rows = await Promise.all([
+        requestResult(revisionRequest),
+        requestResult(envelopeRequest)
+      ]);
+      await done;
+      return { revisionRow: rows[0], envelopeRow: rows[1] };
+    }
+
+    async function authenticatedRevision(secret) {
+      let rows;
+      try {
+        rows = await readRevisionRows();
+      } catch (error) {
+        return { ok: false, code: 'STORAGE', error: error.message };
+      }
+      const row = rows.revisionRow;
+      const envelopeRow = rows.envelopeRow;
+      if (!row || !Number.isSafeInteger(row.value) || row.value < 0 ||
+          !envelopeRow || !envelopeRow.envelope) {
+        return { ok: false, code: 'CORRUPT' };
+      }
+      let authenticated;
+      try {
+        authenticated = await root.MeuHubRevisionIntegrity.open(envelopeRow.envelope, secret);
+      } catch (_) {
+        return { ok: false, code: 'CORRUPT' };
+      }
+      if (authenticated !== row.value) return { ok: false, code: 'CORRUPT' };
+      return {
+        ok: true,
+        revision: authenticated,
+        revisionRow: { key: 'revision', value: row.value },
+        envelope: root.MeuHubRevisionIntegrity.snapshot(envelopeRow.envelope)
+      };
+    }
+
+    function invalidateSession(secret, generation) {
+      if (passphrase === secret && sessionGeneration === generation) {
+        passphrase = null;
+        sessionGeneration += 1;
+      }
+    }
+
     async function initialize(secret) {
-      if (typeof secret !== 'string' || secret.length < 12) {
+      if (typeof secret !== 'string' || secret.length < 12 || secret.length > 1024) {
         return { ok: false, code: 'INVALID_PASSPHRASE' };
       }
       passphrase = null;
       const attempt = ++sessionGeneration;
       let database;
-      let existing;
+      let verifier;
+      let revisionRows;
       try {
         database = await ensureOpen();
         if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-        existing = await readMeta('verifier');
+        verifier = await readMeta('verifier');
+        revisionRows = await readRevisionRows();
         if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
       } catch (error) {
         if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
         return { ok: false, code: 'STORAGE', error: error.message };
       }
-      if (existing) return unlock(secret);
 
-      const envelope = await root.MeuHubVault.sealRecord(
-        { purpose: 'MeuHubEncryptedStorageVerifier', version: 1 },
-        secret, '1', undefined,
-        { store: 'meta', id: 'verifier', revision: 1 }
-      );
+      if (verifier || revisionRows.revisionRow || revisionRows.envelopeRow) {
+        if (!verifier || !revisionRows.revisionRow || !revisionRows.envelopeRow) {
+          return { ok: false, code: 'CORRUPT' };
+        }
+        return unlock(secret);
+      }
+
+      let verifierEnvelope;
+      let revisionEnvelope;
+      try {
+        verifierEnvelope = await root.MeuHubVault.sealRecord(
+          { purpose: 'MeuHubEncryptedStorageVerifier', version: 1 },
+          secret, '1', undefined,
+          { store: 'meta', id: 'verifier', revision: 1 }
+        );
+        revisionEnvelope = await root.MeuHubRevisionIntegrity.seal(0, secret);
+      } catch (error) {
+        return { ok: false, code: 'ENCODING_OR_CRYPTO', error: error.message };
+      }
       if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+
       const tx = database.transaction(STORES.meta, 'readwrite');
       activeTransactions.add(tx);
       const done = transactionDone(tx);
       try {
         const store = tx.objectStore(STORES.meta);
-        store.add({ key: 'verifier', envelope });
+        store.add({ key: 'verifier', envelope: verifierEnvelope });
         store.add({ key: 'revision', value: 0 });
+        store.add({ key: 'revisionEnvelope', envelope: revisionEnvelope });
         await done;
       } catch (error) {
-        if (closed || sessionGeneration !== attempt) {
-          try { await done; } catch (_) {}
-          return { ok: false, code: 'LOCKED' };
-        }
-        const current = await readMeta('verifier');
+        try { await done; } catch (_) {}
+        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+        let current;
+        try { current = await readMeta('verifier'); } catch (_) {}
         if (!current) return { ok: false, code: 'STORAGE', error: error.message };
       } finally {
         activeTransactions.delete(tx);
       }
       if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
       const result = await unlock(secret);
-      return result.ok ? { ok: true, revision: 0, created: !existing } : result;
+      return result.ok ? { ok: true, revision: 0, created: true } : result;
     }
 
     async function unlock(secret) {
-      if (typeof secret !== 'string' || secret.length < 12) {
+      if (typeof secret !== 'string' || secret.length < 12 || secret.length > 1024) {
         return { ok: false, code: 'INVALID_PASSPHRASE' };
       }
       passphrase = null;
       const attempt = ++sessionGeneration;
-      let stage = 'storage';
+      let verifier;
       try {
-        const verifier = await readMeta('verifier');
-        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-        if (!verifier || !verifier.envelope) return { ok: false, code: 'NOT_INITIALIZED' };
-        stage = 'authentication';
+        verifier = await readMeta('verifier');
+      } catch (error) {
+        return { ok: false, code: 'STORAGE', error: error.message };
+      }
+      if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+      if (!verifier || !verifier.envelope) return { ok: false, code: 'NOT_INITIALIZED' };
+
+      try {
         const opened = await root.MeuHubVault.openRecord(
           verifier.envelope, secret,
           { store: 'meta', id: 'verifier', revision: 1 }
         );
         if (!opened.value || opened.value.purpose !== 'MeuHubEncryptedStorageVerifier' ||
             opened.value.version !== 1) return { ok: false, code: 'CORRUPT' };
-        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-        passphrase = secret;
-        stage = 'storage';
-        const revision = await readMeta('revision');
-        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-        if (!revision || !Number.isSafeInteger(revision.value) || revision.value < 0) {
-          passphrase = null;
-          return { ok: false, code: 'CORRUPT' };
-        }
-        return { ok: true, revision: revision.value };
-      } catch (error) {
-        if (sessionGeneration === attempt) passphrase = null;
-        if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-        return { ok: false, code: stage === 'authentication' ? 'BAD_PASSPHRASE_OR_CORRUPT' : 'STORAGE' };
+      } catch (_) {
+        return { ok: false, code: 'BAD_PASSPHRASE_OR_CORRUPT' };
       }
+      if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+
+      const state = await authenticatedRevision(secret);
+      if (!state.ok) return state;
+      if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
+      passphrase = secret;
+      return { ok: true, revision: state.revision };
     }
 
     function lock() {
@@ -204,18 +273,13 @@
       if (!passphrase) return { ok: false, code: 'LOCKED' };
       const secret = passphrase;
       const generation = sessionGeneration;
-      let row;
-      try {
-        row = await readMeta('revision');
-      } catch (error) {
-        if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
-        return { ok: false, code: 'STORAGE', error: error.message };
-      }
+      const state = await authenticatedRevision(secret);
       if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
-      if (!row || !Number.isSafeInteger(row.value) || row.value < 0) {
-        return { ok: false, code: 'CORRUPT' };
+      if (!state.ok) {
+        if (state.code === 'CORRUPT') invalidateSession(secret, generation);
+        return state;
       }
-      return { ok: true, revision: row.value };
+      return { ok: true, revision: state.revision };
     }
 
     async function read(storeName, id) {
@@ -258,24 +322,34 @@
           !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
         return { ok: false, code: 'INVALID_ARGUMENT' };
       }
-
       const nextRevision = expectedRevision + 1;
       if (!Number.isSafeInteger(nextRevision)) return { ok: false, code: 'INVALID_ARGUMENT' };
 
-      // A operação criptográfica ocorre antes da transação IndexedDB.
-      let envelope;
+      const snapshot = await authenticatedRevision(secret);
+      if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
+      if (!snapshot.ok) {
+        if (snapshot.code === 'CORRUPT') invalidateSession(secret, generation);
+        return snapshot;
+      }
+      if (snapshot.revision !== expectedRevision) {
+        return { ok: false, code: 'CONFLICT', revision: snapshot.revision };
+      }
+
+      let recordEnvelope;
+      let nextRevisionEnvelope;
       try {
-        envelope = await root.MeuHubVault.sealStructuredRecord(
+        recordEnvelope = await root.MeuHubVault.sealStructuredRecord(
           value, secret, '1',
           { store: storeName, id, revision: nextRevision }
         );
+        nextRevisionEnvelope = await root.MeuHubRevisionIntegrity.seal(nextRevision, secret);
       } catch (error) {
         return { ok: false, code: 'ENCODING_OR_CRYPTO', error: error.message };
       }
-
       if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
-      let conflict = false;
+
       let tx = null;
+      let conflict = false;
       try {
         const database = await ensureOpen();
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
@@ -285,13 +359,21 @@
         const meta = tx.objectStore(STORES.meta);
         const records = tx.objectStore(STORES.records);
         const revisionRequest = meta.get('revision');
-        revisionRequest.onsuccess = () => {
+        const envelopeRequest = meta.get('revisionEnvelope');
+        let revisionReady = false;
+        let envelopeReady = false;
+        let currentRevision;
+        let currentEnvelope;
+
+        const compareAndWrite = () => {
+          if (!revisionReady || !envelopeReady) return;
           if (!sessionIsCurrent(secret, generation)) {
             try { tx.abort(); } catch (_) {}
             return;
           }
-          const current = revisionRequest.result;
-          if (!current || current.value !== expectedRevision) {
+          if (!currentRevision || currentRevision.value !== snapshot.revision ||
+              !currentEnvelope || !currentEnvelope.envelope ||
+              !root.MeuHubRevisionIntegrity.equal(currentEnvelope.envelope, snapshot.envelope)) {
             conflict = true;
             try { tx.abort(); } catch (_) {}
             return;
@@ -301,17 +383,31 @@
             store: storeName,
             id,
             revision: nextRevision,
-            envelope
+            envelope: recordEnvelope
           });
           meta.put({ key: 'revision', value: nextRevision });
+          meta.put({ key: 'revisionEnvelope', envelope: nextRevisionEnvelope });
         };
-        try { await done; } finally { activeTransactions.delete(tx); }
+
+        revisionRequest.onsuccess = () => {
+          currentRevision = revisionRequest.result;
+          revisionReady = true;
+          compareAndWrite();
+        };
+        envelopeRequest.onsuccess = () => {
+          currentEnvelope = envelopeRequest.result;
+          envelopeReady = true;
+          compareAndWrite();
+        };
+        await done;
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         return { ok: true, revision: nextRevision };
       } catch (error) {
-        if (tx) activeTransactions.delete(tx);
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
-        return { ok: false, code: conflict ? 'CONFLICT' : 'STORAGE', error: conflict ? undefined : error.message };
+        if (conflict) return { ok: false, code: 'CONFLICT' };
+        return { ok: false, code: 'STORAGE', error: error.message };
+      } finally {
+        if (tx) activeTransactions.delete(tx);
       }
     }
 
