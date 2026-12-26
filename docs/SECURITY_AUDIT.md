@@ -203,3 +203,16 @@ Os testes de falha confirmam que payloads MHBK com IDs duplicados em `records` o
 - CodeQL: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51929997212 — sucesso.
 
 **Limite:** validação de IDs entre coleções e referências cruzadas ainda pendente; esta correção não equivale a validação semântica integral de todos os domínios.
+
+
+### Atualização SEC-06 — rejeição de bytes excedentes em MHBK (2026-12-26)
+
+O parser de restauração agora exige consumo exato do payload descriptografado. Depois de reconstruir todas as páginas Blob descritas no cabeçalho JSON, a posição de leitura deve coincidir com o tamanho total do buffer. Qualquer sobra é rejeitada como dado excedente/não referenciado antes de qualquer snapshot ou gravação.
+
+**Teste adversarial:** gerado MHBK2 com cabeçalho e conteúdo autenticados corretamente, hash SHA-256 recalculado e sete bytes adicionais não referenciados. A restauração falhou antes de qualquer gravação; o teste verificou a preservação do estado, documentos, holerites e assinatura anteriores.
+
+- CI #351 — https://github.com/LGArakaki/meu-hub-testes/actions/runs/51931819350 — sucesso.
+- CodeQL — https://github.com/LGArakaki/meu-hub-testes/actions/runs/51931819349 — sucesso.
+- Suíte Chromium E2E 1–100 — aprovada, inclusive testes do adaptador, concorrência, recuperação, inatividade e compatibilidade.
+
+**Próxima lacuna confirmada:** a verificação pós-gravação da restauração ainda compara documentos/holerites sobretudo por IDs e contagens; não comprova de modo geral a igualdade byte a byte de todas as páginas e anexos persistidos. A etapa seguinte deverá fortalecer essa verificação com testes de falha que simulem armazenamento alterando conteúdo sem alterar IDs.
