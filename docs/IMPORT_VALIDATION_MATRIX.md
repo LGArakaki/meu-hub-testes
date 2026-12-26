@@ -157,3 +157,21 @@ A restauração agora exige que o cursor de leitura das páginas Blob termine ex
 ### Confirmação de execução — revisão de continuidade (2026-12-27)
 
 CI #352 (`51932405375`) e CodeQL (`51932405430`) foram consultados e concluíram com sucesso. O CI executou a suíte Chromium E2E 1–100, incluindo os cenários de adulteração pós-gravação de documentos/holerites e rollback. Esta confirmação não altera a lista de lacunas semânticas ainda abertas nas seções anteriores.
+
+## 8. Auditoria de limites e consumo de memória — 2026-12-27
+
+A leitura dos caminhos de importação, anexação e restauração confirmou os seguintes limites já existentes e lacunas:
+
+| Caminho | Controle observado | Lacuna / consequência |
+|---|---|---|
+| Importação JSON legada | Arquivo limitado a 25 MiB antes de `FileReader`; árvore limitada a 500.000 objetos visitados, profundidade 50, arrays de 100.000 itens e chaves de 256 caracteres | Os limites estruturais não substituem medição de memória durante parse e validação |
+| Restauração MHBK1/MHBK2 | AES-GCM; MHBK2 verifica SHA-256; árvore JSON usa os limites estruturais comuns; páginas são conferidas contra o tamanho restante do buffer e bytes excedentes são rejeitados | O seletor MHBK não aplica limite de tamanho ao arquivo; a rotina materializa o arquivo e o conteúdo descriptografado integralmente em buffers |
+| Criação MHBK | Páginas Blob são concatenadas ao payload e o conteúdo é autenticado/cifrado | A operação ainda forma buffers integrais para digest e AES-GCM; a remoção da leitura Blob descartável reduz uma cópia, mas não torna o fluxo streaming |
+| Anexos de holerites | MIME declarado é comparado ao tipo binário detectado; PDF e imagens passam por verificações de conteúdo | Não foi identificado limite explícito por arquivo nem soma agregada antes de `readAsDataURL` |
+| Documentos digitalizados | Páginas Blob são persistidas no IndexedDB; geração de PDF/ZIP usa buffers e imagens decodificadas | Não foi identificado limite agregado persistido de páginas/bytes nem política global de tamanho por documento |
+
+**Decisão desta auditoria:** não introduzir ainda um teto numérico para MHBK, páginas ou anexos. Um limite sem medição poderia rejeitar backups legítimos já existentes e comprometer a recuperação de dados. A prioridade é coletar evidência em dispositivos Android de referência e medir pico de memória, tempo de processamento e comportamento próximo aos limites reais do navegador.
+
+**Próxima implementação candidata, condicionada a testes:** validação antecipada de tamanho por arquivo antes de conversões Base64/decodificação, com mensagens claras e limites derivados de medições. Para MHBK, projetar leitura/decifragem incremental somente se a compatibilidade criptográfica e os navegadores suportarem uma estratégia testável; WebCrypto AES-GCM atual opera sobre buffers integrais neste fluxo.
+
+**Não alterado:** formato MHBK1/MHBK2, parâmetros criptográficos, dados existentes, armazenamento IndexedDB, importação JSON, limites atuais ou comportamento de restauração. Nenhum limite novo foi imposto nesta revisão.
