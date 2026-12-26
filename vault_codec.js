@@ -97,17 +97,17 @@
         return ['date', value.toISOString()];
       }
 
-      if (typeof root.Blob === 'function' && value instanceof root.Blob) {
-        if (value.size > MAX_BINARY_BYTES) throw new Error('Anexo excede o limite permitido.');
-        const bytes = await value.arrayBuffer();
-        return ['blob', value.type, value.size, bytesToBase64(new Uint8Array(bytes), state)];
-      }
-
       if (typeof root.File === 'function' && value instanceof root.File) {
         if (value.size > MAX_BINARY_BYTES) throw new Error('Arquivo excede o limite permitido.');
         const bytes = await value.arrayBuffer();
         return ['file', value.name, value.type, value.lastModified, value.size,
           bytesToBase64(new Uint8Array(bytes), state)];
+      }
+
+      if (typeof root.Blob === 'function' && value instanceof root.Blob) {
+        if (value.size > MAX_BINARY_BYTES) throw new Error('Anexo excede o limite permitido.');
+        const bytes = await value.arrayBuffer();
+        return ['blob', value.type, value.size, bytesToBase64(new Uint8Array(bytes), state)];
       }
 
       if (value instanceof ArrayBuffer) {
@@ -234,12 +234,8 @@
 
   async function encode(value) {
     const state = { seen: new WeakSet(), nodes: 0, binaryBytes: 0 };
-    return {
-      format: FORMAT,
-      version: VERSION,
-      binaryBytes: (await encodeNode(value, state, 0), state.binaryBytes),
-      node: await encodeNode(value, { seen: new WeakSet(), nodes: 0, binaryBytes: 0 }, 0)
-    };
+    const node = await encodeNode(value, state, 0);
+    return { format: FORMAT, version: VERSION, binaryBytes: state.binaryBytes, node };
   }
 
   async function decode(packageValue) {
