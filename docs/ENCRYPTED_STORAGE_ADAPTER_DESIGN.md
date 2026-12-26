@@ -151,7 +151,7 @@ O cofre só poderá ser ativado quando:
 - testes manuais em Android e desktop forem concluídos;
 - o usuário tiver feito backup válido e confirmado explicitamente a ativação.
 
-**Situação atual:** somente especificação. Nenhum banco novo, adaptador, migração ou ativação foi implementado por este documento.
+**Situação atual:** este documento permanece a especificação arquitetural. Um protótipo isolado de adaptador foi iniciado em `encrypted_storage.js` e está descrito em `docs/ENCRYPTED_STORAGE_ADAPTER_IMPLEMENTATION.md`; ele ainda não está integrado ao app e não implementa migração, restauração ou ativação.
 
 
 ## 13. Contexto autenticado por registro — implementação isolada
