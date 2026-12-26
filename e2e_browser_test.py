@@ -2070,22 +2070,22 @@ async def run_tests():
                 request = {};
                 return request;
               };
-              let rejected = false;
+              let outcome;
               try {
                 const pending = adapter.initialize('frase-senha isolada para teste tardio');
                 await Promise.resolve();
                 request.onblocked();
                 request.result = lateDatabase;
                 request.onsuccess();
-                await pending.catch(() => { rejected = true; });
+                outcome = await pending;
               } finally {
                 if (originalDescriptor) Object.defineProperty(indexedDB, 'open', originalDescriptor);
                 else { delete indexedDB.open; }
                 await adapter.close();
               }
-              return { rejected, closeCalled, originalOpenRestored: indexedDB.open === originalOpen };
+              return { code: outcome && outcome.code, closeCalled, originalOpenRestored: indexedDB.open === originalOpen };
             })()""")
-            assert res53["rejected"] is True and res53["closeCalled"] is True, f"res53={res53}"
+            assert res53["code"] == "STORAGE" and res53["closeCalled"] is True, f"res53={res53}"
             assert res53["originalOpenRestored"] is True, f"res53={res53}"
             print("PASS E2E 53: conexão que conclui após onblocked é fechada e IndexedDB restaurado")
 
