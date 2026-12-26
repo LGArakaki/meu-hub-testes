@@ -478,6 +478,24 @@ async function run() {
     assert.strictEqual(evalIn('idbDocsTemporary'), true);
   });
 
+  test('S19. docsTx aborta a transação quando o callback lança erro síncrono', async () => {
+    const { sandbox } = createStorageSandbox({ getItem: () => null, setItem: () => {} });
+    let abortCount = 0;
+    sandbox.openDocsDB = async () => ({
+      transaction() {
+        return {
+          objectStore: () => ({ put: () => ({}) }),
+          abort: () => { abortCount++; }
+        };
+      }
+    });
+    await assert.rejects(
+      () => sandbox.docsTx('readwrite', () => { throw new Error('callback failure'); }),
+      /callback failure/
+    );
+    assert.strictEqual(abortCount, 1, 'A transação aberta deve ser abortada exatamente uma vez.');
+  });
+
   for (const t of tests) {
     try {
       await t.fn();
