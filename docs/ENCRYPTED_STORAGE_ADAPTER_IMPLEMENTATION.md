@@ -67,3 +67,22 @@ O teste E2E isolado no Chromium cobre:
 ### E2E 67 — persistência após reload real
 
 O teste grava um registro criptografado no IndexedDB, fecha o adaptador, executa `Page.reload` no Chromium para descartar o contexto JavaScript, carrega novamente os módulos criptográficos e desbloqueia o mesmo banco. Confirma conteúdo, array e revisão autenticada. É um teste de reload da página em Chromium headless; não equivale a encerramento do processo/navegador nem a ensaio físico em Android.
+
+
+### Validação posterior — E2E 68 a 72 (2026-12-26)
+
+O commit `2bacae41d08404c16b7ce7f7583da714dc5fadb3` passou na execução CI #280 e no CodeQL #230. O log da suíte Chromium registra PASS explícito para E2E 68, 69, 70, 71 e 72. O E2E 67 também foi executado novamente e passou na mesma suíte.
+
+- E2E 68: concorrência entre duas abas reais; apenas um commit com a mesma revisão vence.
+- E2E 69: recuperação em nova aba após encerramento abrupto da aba anterior.
+- E2E 70: interrupção do renderer durante a primeira escrita.
+- E2E 71: interrupção após a gravação do contador auxiliar.
+- E2E 72: interrupção após a gravação do envelope autenticado.
+
+Nos três cenários de crash, a recuperação verificou revisão zero e ausência do registro parcial, confirmando o abort transacional nos pontos simulados.
+
+Execuções:
+- CI #280: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51914844595
+- CodeQL #230: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51914844636
+
+**Limites:** os ensaios são automatizados em Chromium headless. E2E 69 encerra abruptamente uma aba, não o processo inteiro do navegador. Ainda são necessários testes em Android físico, cenários de armazenamento realmente esgotado, política de inatividade, coordenação de lock entre abas, migração e recuperação integrada. O adaptador permanece isolado e não deve receber dados reais.
