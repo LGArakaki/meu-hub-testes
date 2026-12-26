@@ -67,6 +67,14 @@ for (const path of duplicatePaths) {
   );
 }
 
+// Numeric and string IDs are distinct in the import validator and diagnostics.
+const typedIds = {
+  companies: [{ id: 1 }, { id: '1' }],
+  finance: { cards: [], cardPurchases: [], cardInvoicePayments: [], investments: [], investmentEvents: [] }
+};
+assert.deepStrictEqual(validateStateRelationships(typedIds), [],
+  'IDs numéricos e textuais com a mesma representação não devem ser confundidos como duplicados.');
+
 // The three high-confidence active child-to-parent links remain warnings only.
 const orphanChildren = JSON.parse(JSON.stringify(clean));
 orphanChildren.finance.cardPurchases[0].cardId = 'missing-card';
