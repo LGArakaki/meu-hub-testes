@@ -4,9 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { File } = require('buffer');
+const { webcrypto } = require('crypto');
 
 const context = vm.createContext({
-  Blob, File, ArrayBuffer, DataView,
+  Blob, File, crypto: webcrypto, ArrayBuffer, DataView,
   Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array,
   Int32Array, Uint32Array, Float32Array, Float64Array,
   ...(typeof BigInt64Array !== 'undefined' ? { BigInt64Array } : {}),
@@ -18,7 +19,9 @@ const context = vm.createContext({
 });
 context.window = context;
 vm.runInContext(fs.readFileSync(path.join(__dirname, 'vault_codec.js'), 'utf8'), context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, 'vault.js'), 'utf8'), context);
 const codec = context.MeuHubVaultCodec;
+const vault = context.MeuHubVault;
 
 function bytes(buffer) {
   return Array.from(new Uint8Array(buffer));
@@ -72,6 +75,17 @@ async function run() {
   assert.strictEqual(restored.empty.byteLength, 0);
   assert.strictEqual(restored.nullable, null);
   console.log('PASS: Blob, File, ArrayBuffer, DataView e TypedArray preservam bytes e metadados.');
+
+  const passphrase = 'frase-senha binária longa e exclusiva';
+  const encrypted = await vault.sealStructured(source, passphrase, '3.8');
+  const decrypted = await vault.openStructured(encrypted, passphrase);
+  assert.strictEqual(decrypted.schema, '3.8');
+  assert(decrypted.value.pages[0] instanceof Blob);
+  assert(decrypted.value.file instanceof File);
+  assert.deepStrictEqual(bytes(await decrypted.value.pages[0].arrayBuffer()), bytes(await blob.arrayBuffer()));
+  assert.deepStrictEqual(bytes(await decrypted.value.file.arrayBuffer()), bytes(await file.arrayBuffer()));
+  await assert.rejects(() => vault.openStructured(encrypted, 'frase-senha errada e suficientemente longa'), /autenticar o cofre/);
+  console.log('PASS: payload binário completo é autenticado e cifrado no envelope AES-GCM.');
 
   const empty = await codec.decode(await codec.encode({ value: '', list: [], object: {} }));
   assert.strictEqual(empty.value, '');
