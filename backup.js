@@ -292,6 +292,7 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
       restoredDocs.push({ ...d, pages });
     }
   }
+  // O payload binário deve ser consumido integralmente; sobras indicam estrutura inconsistente.
   if (pos !== plainBuf.byteLength) {
     throw new Error('Arquivo de backup contém bytes excedentes ou dados não referenciados pelos metadados.');
   }
