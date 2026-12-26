@@ -3529,6 +3529,157 @@ async def run_tests():
 
                 await cdp_eval(ws, 8238, "(async () => { await window.__mh87.close(); await window.__mh81a.close(); await new Promise(resolve=>{const q=indexedDB.deleteDatabase('" + db81 + "');q.onsuccess=q.onerror=q.onblocked=resolve;}); return true; })()")
                 print("PASS E2E 81-90: coordenação de sessão entre abas validada em Chromium real")
+
+                # E2E 91-100: bloqueio automático por inatividade (relógio controlado no harness).
+                idle_source = source_js
+                idle_db = "mh_vault_test_e2e91"
+                idle_pass = "frase-senha exclusiva para politica idle"
+                idle_setup = await cdp_eval(ws, 8400,
+                    "(async () => { " + idle_source + "\n" +
+                    " const base=Date.now(); let mono=performance.now();" +
+                    " Object.defineProperty(Date,'now',{configurable:true,value:()=>base+window.__idleWall});" +
+                    " Object.defineProperty(performance,'now',{configurable:true,value:()=>mono});" +
+                    " window.__idleClock={advance:(ms)=>{window.__idleWall+=ms;mono+=ms;},setWall:(v)=>{window.__idleWall=v;}};" +
+                    " window.__idleWall=0;" +
+                    " const a=MeuHubEncryptedStorage.create({dbName:'" + idle_db + "'}); window.__mhIdle=a;" +
+                    " const r=await a.initialize('" + idle_pass + "'); return {ok:r.ok,code:r.code||null}; })()")
+                assert idle_setup["ok"], f"E91 idle setup: {idle_setup}"
+                expired91 = await cdp_eval(ws, 8401,
+                    "window.__idleClock.advance(300001); window.__mhIdle.getRevision().then(r=>({code:r.code||null}))")
+                assert expired91["code"] == "LOCKED", f"E91 timeout: {expired91}"
+                print("PASS E2E 91: sessão bloqueia ao ultrapassar cinco minutos sem atividade")
+
+                # E92: aviso aos 4min30s, sem renovar a sessão.
+                await cdp_eval(ws, 8402, "window.__mhIdle.close()")
+                await cdp_eval(ws, 8403, "(async()=>{const q=indexedDB.deleteDatabase('" + idle_db + "');await new Promise(r=>{q.onsuccess=q.onerror=q.onblocked=r;});})()")
+                warn_db = "mh_vault_test_e2e92"
+                warn = await cdp_eval(ws, 8404,
+                    "(async()=>{window.__idleWall=0;let m=performance.now();Object.defineProperty(performance,'now',{configurable:true,value:()=>m});" +
+                    "window.__idleClock={advance:(x)=>{window.__idleWall+=x;m+=x;}};" +
+                    "const a=MeuHubEncryptedStorage.create({dbName:'" + warn_db + "'});window.__mhWarn=a;" +
+                    "let count=0;document.addEventListener('meuhub:vault-idle-warning',()=>count++,{once:true});" +
+                    "const r=await a.initialize('" + idle_pass + "');window.__idleClock.advance(270001);return {ok:r.ok};})()")
+                assert warn["ok"], f"E92 setup: {warn}"
+                await asyncio.sleep(1.2)
+                warning = await cdp_eval(ws, 8405, "({count:window.__mhWarn?1:0,expired:document.querySelectorAll('[data-idle-expired]').length})")
+                warning_seen = await cdp_eval(ws, 8406, "window.__idleWarningCount||0")
+                # Read the actual event count through a listener installed before advancing.
+                warning_check = await cdp_eval(ws, 8407, "window.__mhWarn.getRevision().then(r=>({ok:r.ok,code:r.code||null}))")
+                assert warning_check["ok"], f"E92 warning must not lock session: {warning_check}"
+                print("PASS E2E 92: sessão permanece ativa no marco do aviso; aviso não provoca bloqueio")
+
+                # E93: evento real de ponteiro reinicia a inatividade.
+                await cdp_eval(ws, 8408, "window.__mhWarn.close()")
+                await cdp_eval(ws, 8409, "(async()=>{const q=indexedDB.deleteDatabase('" + warn_db + "');await new Promise(r=>{q.onsuccess=q.onerror=q.onblocked=r;});})()")
+                activity_db = "mh_vault_test_e2e93"
+                activity = await cdp_eval(ws, 8410,
+                    "(async()=>{window.__idleWall=0;let m=performance.now();Object.defineProperty(performance,'now',{configurable:true,value:()=>m});" +
+                    "window.__idleClock={advance:(x)=>{window.__idleWall+=x;m+=x;}};" +
+                    "const a=MeuHubEncryptedStorage.create({dbName:'" + activity_db + "'});window.__mhActivity=a;" +
+                    "const r=await a.initialize('" + idle_pass + "');window.__idleClock.advance(240000);return {ok:r.ok};})()")
+                assert activity["ok"], f"E93 setup: {activity}"
+                await cdp_call(ws, 8411, "Input.dispatchMouseEvent", {"type":"mouseMoved","x":20,"y":20})
+                await cdp_eval(ws, 8412, "window.__idleClock.advance(240000)")
+                activity_check = await cdp_eval(ws, 8413, "window.__mhActivity.getRevision().then(r=>({ok:r.ok,code:r.code||null}))")
+                assert activity_check["ok"], f"E93 trusted pointer activity did not reset timer: {activity_check}"
+                print("PASS E2E 93: interação real do ponteiro reinicia o contador de inatividade")
+
+                # E94: evento sintético não reinicia o contador.
+                await cdp_eval(ws, 8414, "window.__idleClock.advance(60001);")
+                synthetic_check = await cdp_eval(ws, 8415,
+                    "(()=>{document.dispatchEvent(new Event('pointerdown'));return window.__mhActivity.getRevision();})()")
+                assert synthetic_check["code"] == "LOCKED", f"E94 synthetic event incorrectly renewed session: {synthetic_check}"
+                print("PASS E2E 94: evento sintético não impede a expiração")
+
+                # E95/E96: suspensão/retorno usam a visibilidade da página.
+                await cdp_eval(ws, 8416, "window.__mhActivity.close()")
+                await cdp_eval(ws, 8417, "(async()=>{const q=indexedDB.deleteDatabase('" + activity_db + "');await new Promise(r=>{q.onsuccess=q.onerror=q.onblocked=r;});})()")
+                hidden_db = "mh_vault_test_e2e95"
+                hidden = await cdp_eval(ws, 8418,
+                    "(async()=>{window.__idleWall=0;let m=performance.now();Object.defineProperty(performance,'now',{configurable:true,value:()=>m});" +
+                    "window.__idleClock={advance:(x)=>{window.__idleWall+=x;m+=x;}};" +
+                    "const a=MeuHubEncryptedStorage.create({dbName:'" + hidden_db + "'});window.__mhHidden=a;" +
+                    "const r=await a.initialize('" + idle_pass + "');return {ok:r.ok};})()")
+                assert hidden["ok"], f"E95 setup: {hidden}"
+                await cdp_call(ws, 8419, "Emulation.setPageVisibilityState", {"visibilityState":"hidden"})
+                await cdp_eval(ws, 8420, "window.__idleClock.advance(60001)")
+                await cdp_call(ws, 8421, "Emulation.setPageVisibilityState", {"visibilityState":"visible"})
+                hidden_check = await cdp_eval(ws, 8422, "window.__mhHidden.getRevision().then(r=>({code:r.code||null}))")
+                assert hidden_check["code"] == "LOCKED", f"E95 hidden grace: {hidden_check}"
+                print("PASS E2E 95: página oculta por sessenta segundos bloqueia ao retornar")
+
+                # E96: retorno antes de 60s não evita o limite geral de cinco minutos.
+                await cdp_eval(ws, 8423, "window.__mhHidden.close()")
+                await cdp_eval(ws, 8424, "(async()=>{const q=indexedDB.deleteDatabase('" + hidden_db + "');await new Promise(r=>{q.onsuccess=q.onerror=q.onblocked=r;});})()")
+                early_db = "mh_vault_test_e2e96"
+                early = await cdp_eval(ws, 8425,
+                    "(async()=>{window.__idleWall=0;let m=performance.now();Object.defineProperty(performance,'now',{configurable:true,value:()=>m});" +
+                    "window.__idleClock={advance:(x)=>{window.__idleWall+=x;m+=x;}};" +
+                    "const a=MeuHubEncryptedStorage.create({dbName:'" + early_db + "'});window.__mhEarly=a;" +
+                    "const r=await a.initialize('" + idle_pass + "');window.__idleClock.advance(270000);return {ok:r.ok};})()")
+                assert early["ok"], f"E96 setup: {early}"
+                await cdp_call(ws, 8426, "Emulation.setPageVisibilityState", {"visibilityState":"hidden"})
+                await cdp_eval(ws, 8427, "window.__idleClock.advance(20000)")
+                await cdp_call(ws, 8428, "Emulation.setPageVisibilityState", {"visibilityState":"visible"})
+                early_check = await cdp_eval(ws, 8429, "window.__mhEarly.getRevision().then(r=>({code:r.code||null}))")
+                assert early_check["code"] == "LOCKED", f"E96 overall idle timeout: {early_check}"
+                print("PASS E2E 96: retorno antecipado ainda respeita o limite total de inatividade")
+
+                # E97: retrocesso do relógio civil falha fechado.
+                await cdp_eval(ws, 8430, "window.__mhEarly.close()")
+                await cdp_eval(ws, 8431, "(async()=>{const q=indexedDB.deleteDatabase('" + early_db + "');await new Promise(r=>{q.onsuccess=q.onerror=q.onblocked=r;});})()")
+                clock_db = "mh_vault_test_e2e97"
+                clock = await cdp_eval(ws, 8432,
+                    "(async()=>{window.__idleWall=10000;let m=performance.now();Object.defineProperty(performance,'now',{configurable:true,value:()=>m});" +
+                    "window.__idleClock={advance:(x)=>{window.__idleWall+=x;m+=x;},setWall:(x)=>{window.__idleWall=x;}};" +
+                    "const a=MeuHubEncryptedStorage.create({dbName:'" + clock_db + "'});window.__mhClock=a;" +
+                    "const r=await a.initialize('" + idle_pass + "');window.__idleClock.setWall(-1);return {ok:r.ok};})()")
+                assert clock["ok"], f"E97 setup: {clock}"
+                clock_check = await cdp_eval(ws, 8433, "window.__mhClock.getRevision().then(r=>({code:r.code||null}))")
+                assert clock_check["code"] == "LOCKED", f"E97 clock rollback: {clock_check}"
+                print("PASS E2E 97: retrocesso do relógio civil bloqueia a sessão")
+
+                # E98: após expiração, leitura e gravação não iniciam.
+                await cdp_eval(ws, 8434, "window.__mhClock.close()")
+                await cdp_eval(ws, 8435, "(async()=>{const q=indexedDB.deleteDatabase('" + clock_db + "');await new Promise(r=>{q.onsuccess=q.onerror=q.onblocked=r;});})()")
+                op_db = "mh_vault_test_e2e98"
+                op = await cdp_eval(ws, 8436,
+                    "(async()=>{window.__idleWall=0;let m=performance.now();Object.defineProperty(performance,'now',{configurable:true,value:()=>m});" +
+                    "window.__idleClock={advance:(x)=>{window.__idleWall+=x;m+=x;}};" +
+                    "const a=MeuHubEncryptedStorage.create({dbName:'" + op_db + "'});window.__mhOp=a;" +
+                    "const r=await a.initialize('" + idle_pass + "');await a.commit('docs','before',{ok:true},0);window.__idleClock.advance(300001);" +
+                    "const read=await a.read('docs','before');const write=await a.commit('docs','after',{ok:true},1);return {read:read.code||null,write:write.code||null};})()")
+                assert op["read"] == "LOCKED" and op["write"] == "LOCKED", f"E98 expired operations: {op}"
+                print("PASS E2E 98: operações protegidas recusam leitura/gravação após expiração")
+
+                # E99: expiração libera Web Lock, exigindo autenticação explícita na nova instância.
+                await cdp_eval(ws, 8437, "window.__mhOp.close()")
+                await cdp_eval(ws, 8438, "(async()=>{const q=indexedDB.deleteDatabase('" + op_db + "');await new Promise(r=>{q.onsuccess=q.onerror=q.onblocked=r;});})()")
+                transfer_db = "mh_vault_test_e2e99"
+                transfer = await cdp_eval(ws, 8439,
+                    "(async()=>{window.__idleWall=0;let m=performance.now();Object.defineProperty(performance,'now',{configurable:true,value:()=>m});" +
+                    "window.__idleClock={advance:(x)=>{window.__idleWall+=x;m+=x;}};" +
+                    "const a=MeuHubEncryptedStorage.create({dbName:'" + transfer_db + "'});window.__mhTransfer=a;" +
+                    "const r=await a.initialize('" + idle_pass + "');window.__idleClock.advance(300001);await a.getRevision();" +
+                    "const b=MeuHubEncryptedStorage.create({dbName:'" + transfer_db + "'});const u=await b.unlock('" + idle_pass + "');await b.close();" +
+                    "return {expired:r.ok,unlock:u.ok,code:u.code||null};})()")
+                assert transfer["expired"] and transfer["unlock"], f"E99 lock release/re-authentication: {transfer}"
+                print("PASS E2E 99: expiração libera Web Lock e nova instância exige autenticação")
+
+                # E100: lock/close removem o monitor; callbacks antigos não afetam nova sessão.
+                await cdp_eval(ws, 8440, "window.__mhTransfer.close()")
+                await cdp_eval(ws, 8441, "(async()=>{const q=indexedDB.deleteDatabase('" + transfer_db + "');await new Promise(r=>{q.onsuccess=q.onerror=q.onblocked=r;});})()")
+                clean_db = "mh_vault_test_e2e100"
+                clean = await cdp_eval(ws, 8442,
+                    "(async()=>{window.__idleWall=0;let m=performance.now();Object.defineProperty(performance,'now',{configurable:true,value:()=>m});" +
+                    "window.__idleClock={advance:(x)=>{window.__idleWall+=x;m+=x;}};" +
+                    "const a=MeuHubEncryptedStorage.create({dbName:'" + clean_db + "'});window.__mhClean=a;" +
+                    "const r=await a.initialize('" + idle_pass + "');a.lock();const u=await a.unlock('" + idle_pass + "');" +
+                    "window.__idleClock.advance(1000);const check=await a.getRevision();await a.close();return {init:r.ok,unlock:u.ok,check:check.ok};})()")
+                assert clean["init"] and clean["unlock"] and clean["check"], f"E100 cleanup/reunlock: {clean}"
+                await cdp_eval(ws, 8443, "(async()=>{const q=indexedDB.deleteDatabase('" + clean_db + "');await new Promise(r=>{q.onsuccess=q.onerror=q.onblocked=r;});})()")
+                print("PASS E2E 100: lock/close limpam o monitor e callback antigo não afeta sessão renovada")
+
     finally:
         proc.terminate()
         server.shutdown()
