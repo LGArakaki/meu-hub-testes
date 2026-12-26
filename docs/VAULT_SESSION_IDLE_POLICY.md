@@ -1,6 +1,6 @@
 # Política de bloqueio automático por inatividade do cofre
 
-**Status:** especificação técnica; ainda não implementada.  
+**Status:** implementada no adaptador experimental; E2E 91–100 e CodeQL aprovados em Chromium headless. Validação de visibilidade em segundo plano foi simulada no harness; ensaio real em Android/aba suspensa permanece pendente.  
 **Branch:** `audit/consolidacao-documentacao-2026-12-25`  
 **Escopo:** adaptador experimental `encrypted_storage.js`; nenhuma integração com o aplicativo ou dados reais.
 
@@ -81,7 +81,7 @@ Requisitos:
 9. **E2E 99 — liberação Web Lock:** outra aba recebe acesso somente após a sessão expirada liberar o lock e a nova autenticação ocorrer.
 10. **E2E 100 — limpeza:** `close()` e `lock()` removem listeners/timers; callbacks atrasados não afetam uma sessão posterior.
 
-Testes de tempo devem usar relógio injetável interno ou mecanismo controlado no harness, sem adicionar parâmetro público que permita desabilitar o timeout em produção. Incluir pelo menos um ensaio com Chromium em segundo plano para avaliar suspensão real de timers.
+Testes de tempo devem usar relógio injetável interno ou mecanismo controlado no harness, sem adicionar parâmetro público que permita desabilitar o timeout em produção. Os E2E 95–96 exercitam o handler de visibilidade com estado simulado no harness; não comprovam suspensão real de timers por aba em segundo plano. Incluir ensaio com Chromium em segundo plano e Android físico antes de integração.
 
 ## 8. Critérios de aceitação
 
@@ -91,10 +91,33 @@ Testes de tempo devem usar relógio injetável interno ou mecanismo controlado n
 - Eventos sintéticos e atividade não humana não mantêm sessão aberta.
 - Não há persistência de histórico de atividade.
 - Callbacks antigos não afetam sessões novas.
-- Todos os E2E 91–100 e CI/CodeQL passam antes de considerar a política apta a seguir.
+- Todos os E2E 91–100 e CI/CodeQL passam antes de considerar a política apta a seguir. O resultado atual atende à validação automatizada em Chromium headless, não à validação em dispositivos físicos.
 
 ## 9. Limites residuais
 
 O navegador não garante apagamento físico de strings da memória. Um dispositivo comprometido, extensão maliciosa, XSS ou depurador com acesso ao contexto pode comprometer uma sessão ainda desbloqueada. Os tempos definidos reduzem exposição, mas não substituem proteção do dispositivo, CSP, segurança da origem, criptografia dos dados e backups íntegros.
 
-A política ainda não foi implementada. O adaptador continua isolado e não deve receber dados pessoais reais.
+A política foi implementada no adaptador experimental e validada nos E2E 91–100. O adaptador continua isolado e não deve receber dados pessoais reais. A simulação de visibilidade não substitui testes de suspensão real do navegador/Android.
+
+
+## 10. Resultado da implementação — 2026-12-26
+
+A política de inatividade foi implementada em `encrypted_storage.js` no adaptador isolado. Os E2E 91–100 passaram na execução CI #51927835236, e o CodeQL #51927835124 também foi concluído com sucesso.
+
+Resultados explícitos registrados no log:
+- E2E 91: bloqueio após cinco minutos sem atividade.
+- E2E 92: aviso no marco previsto sem bloqueio antecipado.
+- E2E 93: interação real de ponteiro reinicia o contador.
+- E2E 94: evento sintético não impede a expiração.
+- E2E 95: estado oculto por sessenta segundos bloqueia ao retornar.
+- E2E 96: retorno antecipado recalcula o limite total de inatividade.
+- E2E 97: retrocesso do relógio civil bloqueia a sessão.
+- E2E 98: operações de leitura/gravação são recusadas após expiração.
+- E2E 99: expiração libera Web Lock e exige autenticação explícita em nova instância.
+- E2E 100: `lock()`/`close()` limpam o monitor e callbacks antigos não afetam nova sessão.
+
+Execuções:
+- CI: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51927835236
+- CodeQL: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51927835124
+
+**Limitação importante de teste:** E2E 95–96 substituem `document.visibilityState` por estado controlado no harness e disparam `visibilitychange`. Portanto, validam a lógica do handler, mas não o comportamento do navegador ao suspender uma aba real. Ainda são necessários testes em Android físico e com aba Chromium realmente em segundo plano. A política não foi integrada à interface; os eventos de aviso/expiração são eventos de domínio para futura integração.
