@@ -2834,7 +2834,7 @@ async def run_tests():
                 pass_71 = "frase-senha isolada para crash apos contador revision"
                 source_71 = codec_source + "\n" + vault_source + "\n" + revision_source + "\n" + adapter_source
                 crash_target_id, crash_ws_url = await open_test_target(1130)
-                async with websockets.connect(crash_ws_url, max_size=20 * 1224 * 1224) as crash_ws:
+                async with websockets.connect(crash_ws_url, max_size=20 * 1024 * 1024) as crash_ws:
                     await cdp_call(crash_ws, 1131, "Runtime.enable")
                     await cdp_call(crash_ws, 1132, "Page.enable")
                     await cdp_call(crash_ws, 1133, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
@@ -2890,7 +2890,7 @@ async def run_tests():
                     assert paused71, "Renderer did not pause after queuing the auxiliary revision write"
                     await crash_ws.send(json.dumps({"id": 1223, "method": "Page.crash", "params": {}}))
                 recovery71_target_id, recovery71_ws_url = await open_test_target(1224)
-                async with websockets.connect(recovery71_ws_url, max_size=20 * 1224 * 1224) as recovery71_ws:
+                async with websockets.connect(recovery71_ws_url, max_size=20 * 1024 * 1024) as recovery71_ws:
                     await cdp_call(recovery71_ws, 1225, "Runtime.enable")
                     await cdp_call(recovery71_ws, 1226, "Page.enable")
                     await cdp_call(recovery71_ws, 1227, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
