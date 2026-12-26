@@ -1933,6 +1933,41 @@ async def run_tests():
             assert res50["unlockCode"] == "LOCKED", f"res50={res50}"
             print("PASS E2E 50: lock invalida commit e unlock pendentes; nenhuma gravação ocorre após bloqueio")
 
+            
+            # Test 51: lock invalida inicialização criptográfica pendente
+            res51 = await cdp_eval(ws, 448, """(async () => {
+              const dbName = 'mh_vault_test_e2e51';
+              const pass = 'frase-senha isolada para teste de inicialização';
+              const adapter = MeuHubEncryptedStorage.create({ dbName });
+              let releaseSeal;
+              let signalSeal;
+              const sealGate = new Promise(resolve => { releaseSeal = resolve; });
+              const sealStarted = new Promise(resolve => { signalSeal = resolve; });
+              const originalSeal = MeuHubVault.sealRecord;
+              MeuHubVault.sealRecord = async (...args) => {
+                signalSeal();
+                await sealGate;
+                return originalSeal(...args);
+              };
+              const pendingInit = adapter.initialize(pass);
+              await sealStarted;
+              adapter.lock();
+              releaseSeal();
+              const initAfterLock = await pendingInit;
+              MeuHubVault.sealRecord = originalSeal;
+              const unlockAfterLock = await adapter.unlock(pass);
+              await adapter.close();
+              await new Promise(resolve => {
+                const req = indexedDB.deleteDatabase(dbName);
+                req.onsuccess = req.onerror = req.onblocked = resolve;
+              });
+              return { initCode: initAfterLock.code, unlockCode: unlockAfterLock.code };
+            })()""")
+            assert res51["initCode"] == "LOCKED", f"res51={res51}"
+            assert res51["unlockCode"] == "NOT_INITIALIZED", f"res51={res51}"
+            print("PASS E2E 51: lock impede inicialização pendente de criar ou desbloquear o cofre")
+
+
     finally:
         proc.terminate()
         server.shutdown()
