@@ -1,15 +1,13 @@
 # Coordenação de sessão do cofre entre abas
 
-**Status:** especificação de implementação e testes; ainda não implementada.  
+**Status:** implementada no adaptador experimental e validada nos E2E 81–90 em Chromium real.  
 **Branch:** `audit/consolidacao-documentacao-2026-12-25`  
 **Escopo:** somente o protótipo isolado `encrypted_storage.js`.  
 **Não autorizado por este documento:** integração com o aplicativo, migração, alteração de dados reais ou modificação da branch principal.
 
 ## 1. Problema comprovado
 
-O E2E 68 abre duas abas Chromium reais no mesmo banco IndexedDB. As duas instâncias conseguem desbloquear o mesmo cofre. O teste também comprova que o `lock()` de uma instância não invalida a sessão da outra.
-
-O CAS transacional do IndexedDB impede que duas gravações baseadas na mesma revisão sejam confirmadas simultaneamente, mas não coordena o estado de sessão nem a retenção da frase-senha em memória entre abas.
+O E2E 68 demonstrou que duas abas Chromium podiam desbloquear o mesmo banco, e que o `lock()` de uma instância não bloqueava a outra. O CAS do IndexedDB já impedia commits duplicados, mas não coordenava sessões nem a retenção da frase-senha.
 
 ## 2. Decisão arquitetural proposta
 
@@ -60,7 +58,7 @@ Usar a **Web Locks API** como exclusão mútua de sessão, com um lock exclusivo
 | `CORRUPT` | Estrutura ou dado autenticado inconsistente; sessão invalidada e lock liberado. |
 | `STORAGE` | Falha de armazenamento; tentativa encerrada e lock liberado. |
 
-## 5. Plano mínimo de testes E2E
+## 5. Testes E2E executados
 
 1. **E2E 81 — exclusividade:** aba A desbloqueia; aba B tenta desbloquear o mesmo banco e recebe `SESSION_IN_USE`. B não pode ler nem gravar.
 2. **E2E 82 — transferência:** A executa `lock()`; B consegue desbloquear depois da liberação e autentica os dados persistidos.
@@ -73,7 +71,7 @@ Usar a **Web Locks API** como exclusão mútua de sessão, com um lock exclusivo
 9. **E2E 89 — inicialização concorrente:** duas abas tentam inicializar o mesmo banco vazio; apenas uma mantém a sessão e não há metadados parciais.
 10. **E2E 90 — regressão de concorrência:** manter o E2E 68 de CAS e confirmar que a exclusão de sessão não remove a proteção transacional.
 
-## 6. Critérios de aceitação
+## 6. Critérios de aceitação — resultado
 
 - Nenhuma instância mantém frase-senha ativa sem possuir o lock de sessão.
 - Uma segunda aba não consegue desbloquear o mesmo cofre enquanto o lock estiver retido.
@@ -87,3 +85,38 @@ Usar a **Web Locks API** como exclusão mútua de sessão, com um lock exclusivo
 ## 7. Limites residuais
 
 Web Locks não resolve sessão compartilhada entre perfis/dispositivos, rollback de cópia antiga do IndexedDB, comprometimento da origem, extração de memória pelo próprio navegador, nem política de inatividade. O lock também não apaga fisicamente a frase-senha da memória JavaScript. Esses riscos permanecem explicitamente fora da garantia desta etapa.
+
+
+## 8. Resultado da implementação — 2026-12-26
+
+A coordenação foi implementada em `encrypted_storage.js` e os dez cenários E2E foram executados com sucesso na suíte Chromium do CI.
+
+- O adaptador exige contexto seguro e `navigator.locks.request`; ausência ou indisponibilidade resulta em `COORDINATION_UNAVAILABLE`, sem fallback concorrente.
+- O lock exclusivo é namespaced por nome de banco e solicitado com `ifAvailable: true`.
+- O lock permanece retido durante a sessão desbloqueada.
+- `initialize()` e `unlock()` obtêm o lock antes de consultar/autenticar metadados; inicialização de banco existente reutiliza a rotina interna autenticada, sem reacquirir o lock.
+- `lock()`, `close()`, falha de autenticação e falhas/cancelamentos da tentativa liberam o lock; tentativas canceladas aguardam a conclusão efetiva do callback Web Locks antes de retornar.
+- O CAS transacional continua ativo e foi revalidado após a mudança.
+
+Resultados confirmados nos logs:
+- E2E 81: segunda aba recebe `SESSION_IN_USE` e não lê o cofre.
+- E2E 82: `lock()` libera a sessão e permite transferência.
+- E2E 83: bancos distintos mantêm sessões simultâneas.
+- E2E 84: ausência da API falha fechada.
+- E2E 85: cancelamento durante aquisição não retém lock.
+- E2E 86: falha de autenticação libera lock.
+- E2E 87: `close()` libera lock.
+- E2E 88: reload do documento libera o lock da sessão anterior.
+- E2E 89: inicializações concorrentes não mantêm sessões simultâneas nem criam metadados parciais.
+- E2E 90: CAS ainda permite exatamente um commit e um conflito para operações concorrentes com a mesma revisão.
+
+**CI:** https://github.com/LGArakaki/meu-hub-testes/actions/runs/51919912598 — sucesso, incluindo todos os E2E 81–90.  
+**CodeQL:** https://github.com/LGArakaki/meu-hub-testes/actions/runs/51919912494 — sucesso.
+
+**Precisão do escopo:** E2E 88 valida reload do documento; encerramento abrupto de aba e crash de renderer são cobertos separadamente pelos E2E 69–72. Estes testes são automatizados em Chromium, não ensaios em Android físico.
+
+## 9. Limitações e próximos requisitos
+
+A coordenação resolve apenas sessões concorrentes entre contextos da mesma origem e perfil de navegador. Não fornece bloqueio entre dispositivos, perfis ou origens, nem impede rollback de uma cópia antiga completa do IndexedDB. O lock não apaga fisicamente a frase-senha da memória JavaScript. Não há política automática de inatividade/visibilidade nesta etapa.
+
+A implementação continua isolada: não alterar HTML, módulos de produção, bancos reais, migração ou branch principal. Antes de qualquer integração ainda são necessários, entre outros, testes em Android físico, política de bloqueio por inatividade, migração com staging/rollback, recuperação integrada, ensaios de quota real e auditoria de compatibilidade.
