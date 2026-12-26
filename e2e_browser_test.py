@@ -2089,6 +2089,35 @@ async def run_tests():
             assert res53["originalOpenRestored"] is True, f"res53={res53}"
             print("PASS E2E 53: conexão que conclui após onblocked é fechada e IndexedDB restaurado")
 
+            print("START E2E 54: falha de leitura IndexedDB é classificada como STORAGE", flush=True)
+            res54 = await cdp_eval(ws, 451, """(async () => {
+              const dbName = 'mh_vault_test_e2e54';
+              const adapter = MeuHubEncryptedStorage.create({ dbName });
+              const pass = 'frase-senha isolada para classificar falha';
+              const initialized = await adapter.initialize(pass);
+              if (!initialized.ok) throw new Error('initialize failed: ' + initialized.code);
+              const committed = await adapter.commit('records', 'fault-case', { value: 'safe' }, 0);
+              if (!committed.ok) throw new Error('commit failed: ' + committed.code);
+              const originalGet = IDBObjectStore.prototype.get;
+              IDBObjectStore.prototype.get = function(key) {
+                if (this.name === 'records') throw new DOMException('falha simulada de leitura', 'UnknownError');
+                return originalGet.call(this, key);
+              };
+              let result;
+              try { result = await adapter.read('records', 'fault-case'); }
+              finally {
+                IDBObjectStore.prototype.get = originalGet;
+                await adapter.close();
+                await new Promise(resolve => {
+                  const req = indexedDB.deleteDatabase(dbName);
+                  req.onsuccess = req.onerror = req.onblocked = resolve;
+                });
+              }
+              return { code: result && result.code };
+            })()""")
+            assert res54["code"] == "STORAGE", f"res54={res54}"
+            print("PASS E2E 54: falha de leitura é diferenciada de corrupção criptográfica")
+
 
 
     finally:
