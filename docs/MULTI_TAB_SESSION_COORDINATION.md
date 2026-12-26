@@ -9,7 +9,7 @@
 
 O E2E 68 demonstrou que duas abas Chromium podiam desbloquear o mesmo banco, e que o `lock()` de uma instância não bloqueava a outra. O CAS do IndexedDB já impedia commits duplicados, mas não coordenava sessões nem a retenção da frase-senha.
 
-## 2. Decisão arquitetural proposta
+## 2. Decisão arquitetural implementada
 
 Usar a **Web Locks API** como exclusão mútua de sessão, com um lock exclusivo e não enfileirado por banco de cofre.
 
@@ -59,6 +59,8 @@ Usar a **Web Locks API** como exclusão mútua de sessão, com um lock exclusivo
 | `STORAGE` | Falha de armazenamento; tentativa encerrada e lock liberado. |
 
 ## 5. Testes E2E executados
+
+Os casos abaixo foram executados e aprovados no CI, conforme o resultado registrado na seção 8.
 
 1. **E2E 81 — exclusividade:** aba A desbloqueia; aba B tenta desbloquear o mesmo banco e recebe `SESSION_IN_USE`. B não pode ler nem gravar.
 2. **E2E 82 — transferência:** A executa `lock()`; B consegue desbloquear depois da liberação e autentica os dados persistidos.
