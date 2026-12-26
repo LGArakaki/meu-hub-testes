@@ -161,6 +161,7 @@
       idleMonitor = monitor;
 
       const check = () => {
+        if (monitor.timer !== null) { root.clearTimeout(monitor.timer); monitor.timer = null; }
         if (idleMonitor !== monitor || sessionGeneration !== generation || !passphrase) return;
         const nowWall = root.Date.now();
         const nowMono = root.performance.now();
@@ -169,8 +170,6 @@
           expireIdleSession(monitor);
           return;
         }
-        const wallDelta = nowWall - monitor.lastWall;
-        const monoDelta = nowMono - monitor.lastMono;
         monitor.lastWall = nowWall;
         monitor.lastMono = nowMono;
         if (monitor.hiddenWall !== null) {
@@ -372,6 +371,7 @@
 
     function invalidateSession(secret, generation) {
       if (passphrase === secret && sessionGeneration === generation) {
+        clearIdleMonitor();
         passphrase = null;
         sessionGeneration += 1;
         releaseSessionLock(generation);
