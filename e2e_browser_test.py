@@ -2778,7 +2778,7 @@ async def run_tests():
                             break
                         await asyncio.sleep(0.15)
                     assert ready70, "Crash-test tab failed to initialize"
-                    setup70_expr = "(async () => { " + source_70 + "\n const a = MeuHubEncryptedStorage.create({dbName:" + json.dumps(db_name_70) + "}); const init = await a.initialize(" + json.dumps(pass_70) + "); if (!init.ok) throw new Error('init70: ' + JSON.stringify(init)); window.__mh70 = a; return {ok:init.ok,revision:init.revision}; })()"
+                    setup70_expr = "(async () => { " + source_70 + "\n Object.defineProperty(navigator,'locks',{configurable:true,value:{request(name,options,callback){return Promise.resolve().then(()=>callback({name}));}}); const a = MeuHubEncryptedStorage.create({dbName:" + json.dumps(db_name_70) + "}); const init = await a.initialize(" + json.dumps(pass_70) + "); if (!init.ok) throw new Error('init70: ' + JSON.stringify(init)); window.__mh70 = a; return {ok:init.ok,revision:init.revision}; })()"
                     setup70 = await cdp_eval(crash_ws, 1020, setup70_expr)
                     assert setup70["ok"] and setup70["revision"] == 0, f"setup70={setup70}"
                     patch70 = """
@@ -2858,7 +2858,7 @@ async def run_tests():
                             break
                         await asyncio.sleep(0.15)
                     assert ready71, "Crash-test tab failed to initialize"
-                    setup71_expr = "(async () => { " + source_71 + "\n const a = MeuHubEncryptedStorage.create({dbName:" + json.dumps(db_name_71) + "}); const init = await a.initialize(" + json.dumps(pass_71) + "); if (!init.ok) throw new Error('init71: ' + JSON.stringify(init)); window.__mh71 = a; return {ok:init.ok,revision:init.revision}; })()"
+                    setup71_expr = "(async () => { " + source_71 + "\n Object.defineProperty(navigator,'locks',{configurable:true,value:{request(name,options,callback){return Promise.resolve().then(()=>callback({name}));}}); const a = MeuHubEncryptedStorage.create({dbName:" + json.dumps(db_name_71) + "}); const init = await a.initialize(" + json.dumps(pass_71) + "); if (!init.ok) throw new Error('init71: ' + JSON.stringify(init)); window.__mh71 = a; return {ok:init.ok,revision:init.revision}; })()"
                     setup71 = await cdp_eval(crash_ws, 1220, setup71_expr)
                     assert setup71["ok"] and setup71["revision"] == 0, f"setup71={setup71}"
                     patch71 = """
@@ -2938,7 +2938,7 @@ async def run_tests():
                             break
                         await asyncio.sleep(0.15)
                     assert ready72, "Crash-test tab failed to initialize"
-                    setup72_expr = "(async () => { " + source_72 + "\n const a = MeuHubEncryptedStorage.create({dbName:" + json.dumps(db_name_72) + "}); const init = await a.initialize(" + json.dumps(pass_72) + "); if (!init.ok) throw new Error('init72: ' + JSON.stringify(init)); window.__mh72 = a; return {ok:init.ok,revision:init.revision}; })()"
+                    setup72_expr = "(async () => { " + source_72 + "\n Object.defineProperty(navigator,'locks',{configurable:true,value:{request(name,options,callback){return Promise.resolve().then(()=>callback({name}));}}); const a = MeuHubEncryptedStorage.create({dbName:" + json.dumps(db_name_72) + "}); const init = await a.initialize(" + json.dumps(pass_72) + "); if (!init.ok) throw new Error('init72: ' + JSON.stringify(init)); window.__mh72 = a; return {ok:init.ok,revision:init.revision}; })()"
                     setup72 = await cdp_eval(crash_ws, 1520, setup72_expr)
                     assert setup72["ok"] and setup72["revision"] == 0, f"setup72={setup72}"
                     patch72 = """
