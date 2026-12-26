@@ -77,8 +77,33 @@ Portanto, o objetivo realista é detectar adulteração inconsistente e concorr�
 - revisão ausente, inválida ou incompatível não pode ser reinterpretada como zero;
 - inicialização concorrente em duas instâncias precisa produzir um único estado inicial válido.
 
-## 6. Decisão desta auditoria
+## 6. Implementação experimental atual
 
-Não alterar o protocolo atual apenas para adicionar um campo sem testes de migração e concorrência. Primeiro implementar o envelope autenticado em um novo banco de teste, manter compatibilidade isolada com o protótipo anterior e executar toda a matriz acima. O banco legado do Meu Hub e os dados reais permanecem fora do escopo.
+O módulo `revision_integrity.js` implementa o envelope autenticado `MHREV`, usando o contexto reservado `meta/revision/1` e os primitives autenticados do cofre. O valor lógico da revisão fica dentro do plaintext autenticado; o inteiro em claro permanece apenas como índice/CAS auxiliar.
 
-**Estado:** achado confirmado; desenho candidato documentado; implementação pendente de testes.
+O adaptador `encrypted_storage.js`:
+
+- cria atomicamente o verificador, o contador auxiliar e o envelope autenticado inicial;
+- autentica a revisão durante o desbloqueio, em `getRevision`, antes de ler e antes de gravar;
+- compara, dentro da transação readwrite, o contador e o envelope completo com o snapshot previamente autenticado;
+- grava registro, contador e envelope na mesma transação;
+- invalida a sessão quando identifica adulteração ou divergência;
+- agora lê o contador, o envelope autenticado e o registro na mesma transação readonly, evitando combinar estados observados em instantes diferentes;
+- rejeita registros cuja revisão individual seja maior que a revisão global autenticada.
+
+Os E2E 56 e 57 cobrem adulteração isolada do contador e do envelope. O E2E 58 cobre concorrência entre duas instâncias independentes. O E2E 59 injeta falha na gravação do envelope e verifica rollback completo. O E2E 60 cobre inicialização simultânea.
+
+## 7. Limites e critérios ainda pendentes
+
+Mesmo com CI e CodeQL aprovados para a rodada anterior, a alteração mais recente da leitura atômica precisa passar novamente pela suíte completa. Permanecem pendentes:
+
+- testes direcionados para a leitura consistente do snapshot e metadados de registro inválidos;
+- falhas em cada um dos três writes da inicialização;
+- conflitos e lock/close em mais combinações de concorrência;
+- quota, encerramento abrupto, múltiplas conexões e desempenho em Android físico;
+- política de bloqueio por inatividade e coordenação entre abas;
+- plano de compatibilidade/migração para bancos experimentais antigos sem `revisionEnvelope`; esses bancos devem falhar fechados, nunca virar revisão zero.
+
+A autenticação do contador e envelope detecta adulteração inconsistente, mas não detecta rollback integral para uma cópia antiga e internamente autêntica do banco. Isso continua sendo uma limitação de armazenamento puramente local sem âncora monotônica externa confiável.
+
+**Estado:** implementação experimental em branch de auditoria e banco de teste; não integrada ao aplicativo, não migra dados reais e não autoriza ativação.
