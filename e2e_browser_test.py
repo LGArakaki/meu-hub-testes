@@ -3552,7 +3552,6 @@ async def run_tests():
                 # E92: aviso aos 4min30s, sem renovar a sessão.
                 await cdp_eval(ws, 8402, "window.__mhIdle.close()")
                 await cdp_eval(ws, 8403, "(async()=>{const q=indexedDB.deleteDatabase('" + idle_db + "');await new Promise(r=>{q.onsuccess=q.onerror=q.onblocked=r;});})()")
-                await cdp_call(ws, 84031, "Emulation.setPageVisibilityState", {"visibilityState":"visible"})
                 visible_state = await cdp_eval(ws, 84032, "document.visibilityState")
                 assert visible_state == "visible", f"E92 page must be visible: {visible_state}"
                 warn_db = "mh_vault_test_e2e92"
