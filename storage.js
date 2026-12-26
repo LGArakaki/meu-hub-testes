@@ -914,6 +914,11 @@ async function docsTx(modeStr, fn) {
       try {
         request = fn(store);
       } catch (error) {
+        // A transação já foi aberta; abortá-la evita que operações enfileiradas
+        // antes da exceção sejam confirmadas parcialmente.
+        try { tx.abort(); } catch (abortError) {
+          // A transação pode já estar inativa; preservar o erro original.
+        }
         reject(error);
         return;
       }
