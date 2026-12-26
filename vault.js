@@ -27,9 +27,12 @@
     return root.btoa(binary);
   }
 
-  function fromBase64(value, expectedLength) {
+  function fromBase64(value, expectedLength, maxLength) {
     if (typeof value !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
       throw new Error('Envelope criptográfico inválido.');
+    }
+    if (maxLength !== undefined && value.length > Math.ceil(maxLength / 3) * 4) {
+      throw new Error('Conteúdo criptografado fora dos limites permitidos.');
     }
     let binary;
     try { binary = root.atob(value); } catch (error) { throw new Error('Envelope criptográfico inválido.'); }
@@ -61,7 +64,7 @@
     }
     const salt = fromBase64(envelope.salt, 16);
     const iv = fromBase64(envelope.iv, 12);
-    const ciphertext = fromBase64(envelope.ciphertext);
+    const ciphertext = fromBase64(envelope.ciphertext, undefined, MAX_CIPHERTEXT_BYTES);
     if (ciphertext.length < 16 || ciphertext.length > MAX_CIPHERTEXT_BYTES) {
       throw new Error('Conteúdo criptografado fora dos limites permitidos.');
     }
@@ -72,9 +75,10 @@
     if (typeof passphrase !== 'string' || passphrase.length < 12 || passphrase.length > 1024) {
       throw new Error('A frase-senha deve ter entre 12 e 1024 caracteres.');
     }
+    const normalizedPassphrase = passphrase.normalize('NFKC');
     const crypto = cryptoApi();
     const material = await crypto.subtle.importKey(
-      'raw', encoder.encode(passphrase), 'PBKDF2', false, ['deriveKey']
+      'raw', encoder.encode(normalizedPassphrase), 'PBKDF2', false, ['deriveKey']
     );
     return crypto.subtle.deriveKey(
       { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
