@@ -2991,7 +2991,7 @@ async def run_tests():
                 print("START E2E 73: validação estrita do schema de registros", flush=True)
                 db_name_73 = "mh_vault_test_e2e73"
                 pass_73 = "frase-senha isolada para schema estrito"
-                source_73 = codec_source + "\\n" + vault_source + "\\n" + revision_source + "\\n" + adapter_source
+                source_73 = codec_source + "\n" + vault_source + "\n" + revision_source + "\n" + adapter_source
                 strict73_target_id, strict73_ws_url = await open_test_target(1730)
                 async with websockets.connect(strict73_ws_url, max_size=20 * 1024 * 1024) as strict73_ws:
                     await cdp_call(strict73_ws, 1731, "Runtime.enable")
