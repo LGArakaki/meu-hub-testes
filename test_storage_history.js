@@ -491,7 +491,7 @@ async function run() {
     });
     await assert.rejects(
       () => sandbox.docsTx('readwrite', () => { throw new Error('callback failure'); }),
-      /callback failure/
+      /Não foi possível confirmar a gravação permanente dos documentos no IndexedDB/
     );
     assert.strictEqual(abortCount, 1, 'A transação aberta deve ser abortada exatamente uma vez.');
   });
