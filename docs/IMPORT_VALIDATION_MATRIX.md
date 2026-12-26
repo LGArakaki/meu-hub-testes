@@ -2,7 +2,7 @@
 
 **Escopo:** estado local do Meu Hub (schema 3.8), importação JSON legado e restauração MHBK1/MHBK2.
 **Branch:** `audit/consolidacao-documentacao-2026-12-25`.
-**Status:** inventário técnico inicial; não representa validação integral implementada.
+**Status:** validação parcial implementada; IDs presentes agora são verificados quanto a vazio, tipo, tamanho e duplicidade por coleção. Validação semântica completa dos domínios permanece pendente.
 **Regra de segurança:** validar antes de qualquer gravação. Rejeições devem preservar o estado atual e os dados de origem. Compatibilidade com backups antigos é obrigatória.
 
 ## 1. Estrutura atualmente identificada
@@ -57,7 +57,7 @@ A validação dos registros IndexedDB não pode depender apenas da validação d
 
 - Limite de 25 MiB para importação JSON legada.
 - Validação da árvore JSON: profundidade, quantidade de nós, tamanho máximo de listas e rejeição de chaves reservadas/protótipos inesperados.
-- Verificação superficial de objetos e tipos básicos de identificadores nas listas.
+- Verificação de objetos, tipo/tamanho dos IDs, rejeição de IDs vazios e detecção de IDs duplicados dentro de cada coleção validada; IDs ausentes continuam permitidos para compatibilidade com registros legados.
 - Validação de domínio para `payslipStatements`, incluindo linhas, valores e soma de proventos/descontos.
 - Validação estrutural antes de salvar o estado, cobrindo todas as coleções raiz e financeiras, mapa de orçamentos e entradas da reserva de emergência.
 - Backup MHBK usa AES-GCM; MHBK2 também verifica SHA-256 do conteúdo.
@@ -68,7 +68,7 @@ Esses controles são parciais: estrutura válida não significa que os dados de 
 ## 3. Lacunas confirmadas nesta leitura
 
 1. **Datas reais:** a data de pagamento dos holerites agora usa validação de calendário real, incluindo anos bissextos. Outros campos de data nos demais domínios ainda precisam de inventário e validação específica.
-2. **Identificadores:** listas verificam tipo e tamanho básico de ID, mas não verificam sistematicamente ID vazio, duplicidade na mesma coleção ou referências cruzadas.
+2. **Identificadores:** IDs presentes em coleções validadas agora precisam ser não vazios, string/número válido, dentro do limite e únicos dentro da própria coleção. IDs ausentes continuam aceitos para preservar compatibilidade legada. Referências cruzadas entre coleções ainda não são verificadas sistematicamente.
 3. **Domínios:** Ponto, empresas, dependentes, pagamentos, despesas e a maioria das coleções financeiras ainda não possuem validação semântica completa por domínio.
 4. **Moedas e números:** falta validar códigos de moeda por allowlist, valores finitos, limites razoáveis e regras específicas de cada tipo de registro.
 5. **Referências:** transações/lançamentos ligados a contas, eventos ligados a investimentos, registros ligados a empresas e documentos ligados a entidades precisam de regras compatíveis com registros legados.
@@ -88,7 +88,7 @@ Esses controles são parciais: estrutura válida não significa que os dados de 
 
 ### Fase B — coleções e referências
 
-- Validar IDs vazios e duplicados por coleção, depois de confirmar exceções históricas.
+- [x] Rejeitar IDs vazios e duplicados quando presentes nas coleções validadas; IDs ausentes permanecem aceitos por compatibilidade.\n- [ ] Validar referências cruzadas por domínio, depois de confirmar exceções históricas.
 - Validar referências apenas quando o modelo exige vínculo; não rejeitar snapshots históricos legítimos.
 - Validar números finitos, intervalos e moedas conforme cada entidade.
 - Criar fixtures de backup legado representativas e testes negativos por domínio.
@@ -118,3 +118,21 @@ Esses controles são parciais: estrutura válida não significa que os dados de 
 - Não aplicar regras tributárias ou legais na validação de holerites; os valores são informados manualmente pelo usuário.
 - Em caso de ambiguidade estrutural, interromper a restauração com mensagem clara, sem alterar os dados atuais.
 
+
+
+## 6. Validação de identificadores em restauração MHBK — 2026-12-26
+
+O validador comum `validateBackupObjectArray` agora:
+- rejeita identificadores string vazios ou compostos apenas por espaços;
+- rejeita IDs numéricos não finitos;
+- rejeita IDs duplicados dentro da mesma coleção, preservando distinção entre IDs string e numéricos;
+- mantém IDs ausentes permitidos para não quebrar automaticamente registros antigos sem identificador.
+
+A restauração MHBK passou a executar `validateLegacyJsonBackup` sobre o estado completo do payload antes de capturar snapshots ou iniciar qualquer gravação. Assim, as mesmas validações das coleções raiz e financeiras também são aplicadas ao estado contido no backup criptografado.
+
+**Testes adicionados:** backup MHBK com IDs duplicados em `records` e ID vazio em `finance.transactions` são rejeitados antes de qualquer gravação. O teste confirma preservação integral do estado anterior, documentos, holerites e assinatura.
+
+**CI:** https://github.com/LGArakaki/meu-hub-testes/actions/runs/51929997197 — sucesso.  
+**CodeQL:** https://github.com/LGArakaki/meu-hub-testes/actions/runs/51929997212 — sucesso.
+
+**Limite:** esta etapa não valida unicidade entre coleções diferentes nem a integridade das referências entre empresas, jornadas, contas, transações, investimentos, documentos e anexos. Também não substitui validadores semânticos específicos por domínio.
