@@ -2632,6 +2632,60 @@ async def run_tests():
             assert res67b["revision"] == 1, f"res67b={res67b}"
             print("PASS E2E 67: cofre IndexedDB recupera registro íntegro após reload real do navegador")
 
+            # Test 68: duas abas Chromium reais compartilham o mesmo IndexedDB e coordenam commits
+            print("START E2E 68: concorrência e isolamento de sessão entre abas reais", flush=True)
+            browser_ws_url = None
+            with urllib.request.urlopen(f"http://127.0.0.1:{chrome_port}/json/version") as resp:
+                browser_ws_url = json.loads(resp.read().decode()).get("webSocketDebuggerUrl")
+            assert browser_ws_url, "Browser-level CDP endpoint unavailable"
+            second_target_id = None
+            second_ws = None
+            async with websockets.connect(browser_ws_url, max_size=20 * 1024 * 1024) as browser_ws:
+                created = await cdp_call(browser_ws, 680, "Target.createTarget", {"url": "about:blank"})
+                second_target_id = created.get("targetId")
+                assert second_target_id, f"Target.createTarget failed: {created}"
+                second_ws_url = None
+                for _ in range(80):
+                    with urllib.request.urlopen(f"http://127.0.0.1:{chrome_port}/json") as resp:
+                        targets = json.loads(resp.read().decode())
+                    target = next((item for item in targets if item.get("id") == second_target_id), None)
+                    if target and target.get("webSocketDebuggerUrl"):
+                        second_ws_url = target["webSocketDebuggerUrl"]
+                        break
+                    await asyncio.sleep(0.1)
+                assert second_ws_url, "Second Chromium tab did not expose a CDP endpoint"
+                async with websockets.connect(second_ws_url, max_size=20 * 1024 * 1024) as second_ws:
+                    second_ws = second_ws
+                    await cdp_call(second_ws, 681, "Runtime.enable")
+                    await cdp_call(second_ws, 682, "Page.enable")
+                    await cdp_call(second_ws, 683, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
+                    ready68 = False
+                    for i in range(80):
+                        ready68 = await cdp_eval(second_ws, 684 + i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                        if ready68:
+                            break
+                        await asyncio.sleep(0.15)
+                    assert ready68, "Second tab failed to initialize"
+                    db_name_68 = "mh_vault_test_e2e68"
+                    pass_68 = "frase-senha isolada para concorrencia entre abas"
+                    source_68 = codec_source + "\\n" + vault_source + "\\n" + revision_source + "\\n" + adapter_source
+                    setup_first = await cdp_eval(ws, 770, "(async () => { " + " + json.dumps(source_68) + " + " const dbName = '" + db_name_68 + "'; const a = MeuHubEncryptedStorage.create({dbName}); const init = await a.initialize('" + pass_68 + "'); if (!init.ok) throw new Error('init68a: ' + JSON.stringify(init)); window.__mh68a = a; return {ok:init.ok, revision:init.revision}; })()")
+                    setup_second = await cdp_eval(second_ws, 771, "(async () => { " + " + json.dumps(source_68) + " + " const dbName = '" + db_name_68 + "'; const b = MeuHubEncryptedStorage.create({dbName}); const unlocked = await b.unlock('" + pass_68 + "'); if (!unlocked.ok) throw new Error('unlock68b: ' + JSON.stringify(unlocked)); window.__mh68b = b; return {ok:unlocked.ok, revision:unlocked.revision}; })()")
+                    assert setup_first["ok"] and setup_second["ok"] and setup_first["revision"] == setup_second["revision"] == 0, f"setup68: {setup_first}, {setup_second}"
+                    result_a, result_b = await asyncio.gather(
+                        cdp_eval(ws, 772, "window.__mh68a.commit('docs','tab-a',{writer:'tab-a'},0)"),
+                        cdp_eval(second_ws, 773, "window.__mh68b.commit('docs','tab-b',{writer:'tab-b'},0)")
+                    )
+                    assert sum(1 for item in (result_a, result_b) if item.get("ok")) == 1, f"Expected exactly one winning commit: {result_a}, {result_b}"
+                    assert sum(1 for item in (result_a, result_b) if item.get("code") == "CONFLICT") == 1, f"Expected one conflict: {result_a}, {result_b}"
+                    await cdp_eval(ws, 774, "window.__mh68a.lock()")
+                    cross_read = await cdp_eval(second_ws, 775, "(async () => { const rev = await window.__mh68b.getRevision(); const a = await window.__mh68b.read('docs','tab-a'); const b = await window.__mh68b.read('docs','tab-b'); return {rev:rev.revision, a:!!(a && a.found), b:!!(b && b.found), writer:(a && a.found ? a.value.writer : (b && b.found ? b.value.writer : null))}; })()")
+                    assert cross_read["rev"] == 1 and (cross_read["a"] != cross_read["b"]), f"Cross-tab state mismatch: {cross_read}"
+                    await cdp_eval(second_ws, 776, "window.__mh68b.close()")
+                    await cdp_eval(ws, 777, "(async () => { await window.__mh68a.close(); await new Promise(resolve => { const req = indexedDB.deleteDatabase('" + db_name_68 + "'); req.onsuccess = req.onerror = req.onblocked = resolve; }); return true; })()")
+                await cdp_call(browser_ws, 778, "Target.closeTarget", {"targetId": second_target_id})
+            print("PASS E2E 68: abas reais compartilham revisão; um commit vence, outro conflita e lock local não bloqueia a outra aba")
+
     finally:
         proc.terminate()
         server.shutdown()
