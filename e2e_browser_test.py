@@ -2597,9 +2597,9 @@ async def run_tests():
                 ? await second.read('docs', 'persisted-66')
                 : { ok: false, code: 'UNLOCK_FAILED' };
               const revision = unlocked.ok ? await second.getRevision() : null;
+              await second.close();
               const wrong = MeuHubEncryptedStorage.create({ dbName });
               const wrongUnlock = await wrong.unlock('frase-senha incorreta para teste');
-              await second.close();
               await wrong.close();
               await new Promise(resolve => {
                 const req = indexedDB.deleteDatabase(dbName);
