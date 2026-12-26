@@ -52,7 +52,7 @@ A revisão estática não confirmou um caminho explorável de XSS nesta rodada. 
 ### SEC-05 — Validação de backups e importações
 **Gravidade:** alta; correção parcial aplicada.
 
-A validação agora percorre a árvore JSON, rejeita chaves reservadas (`__proto__`, `constructor`, `prototype`), limita profundidade, quantidade de nós, tamanho de listas e importação JSON legada a 25 MB. Listas de entidades exigem objetos e identificadores com tipos/limites básicos. Holerites manuais têm validação específica de mês, linhas, valores e coerência dos totais, tanto em JSON legado quanto em payload MHBK. Ainda falta validar todos os campos dos demais domínios, datas reais, unicidade de IDs, MIME real dos anexos e limites de páginas/arquivos.
+A validação agora percorre a árvore JSON, rejeita chaves reservadas (`__proto__`, `constructor`, `prototype`), limita profundidade, quantidade de nós, tamanho de listas e importação JSON legada a 25 MB. Listas de entidades exigem objetos e validam IDs presentes quanto a tipo, tamanho, vazio e duplicidade dentro da própria coleção; IDs ausentes continuam permitidos por compatibilidade legada. A restauração MHBK agora aplica a validação comum ao estado inteiro antes de gravar. Holerites manuais têm validação específica de mês, linhas, valores e coerência dos totais, tanto em JSON legado quanto em payload MHBK. Ainda falta validar campos semânticos dos demais domínios, unicidade entre coleções, referências cruzadas, MIME real dos anexos e limites de páginas/arquivos.
 
 ### SEC-06 — Parâmetros criptográficos do backup
 **Gravidade:** média/alta.
@@ -186,3 +186,20 @@ Commit verificado: `f8b6dab835fdff73cff98c1abaad391a3ac8fc6d`.
 - As demais suítes de sintaxe, cálculos, persistência/histórico, backup/Service Worker e regressões de segurança também passaram.
 
 **Conclusão:** a etapa de auditoria estática contextual e regressão automatizada de XSS está concluída na branch de auditoria. Isso não equivale a uma certificação de segurança nem prova ausência absoluta de vulnerabilidades. Permanecem como validação pré-publicação os testes manuais em Android/desktop e eventual avaliação independente. A proteção criptográfica integral dos dados locais e a validação semântica completa das importações continuam sendo itens separados e ainda não implementados/concluídos.
+
+
+### Atualização SEC-05 — identificadores e validação do estado MHBK (2026-12-26)
+
+Foi endurecida a validação antes da restauração:
+- IDs string vazios ou compostos apenas por espaços são rejeitados;
+- IDs numéricos não finitos são rejeitados;
+- IDs duplicados dentro da mesma coleção são rejeitados;
+- IDs ausentes continuam aceitos para compatibilidade com registros legados;
+- o estado completo do payload MHBK passa pelo validador comum de estado/coleções antes de qualquer snapshot ou gravação.
+
+Os testes de falha confirmam que payloads MHBK com IDs duplicados em `records` ou ID vazio em `finance.transactions` são recusados sem modificar estado, documentos, holerites ou assinatura.
+
+- CI #349: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51929997197 — sucesso, incluindo E2E 91–100 e novos testes de rejeição antes da gravação.
+- CodeQL: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51929997212 — sucesso.
+
+**Limite:** validação de IDs entre coleções e referências cruzadas ainda pendente; esta correção não equivale a validação semântica integral de todos os domínios.
