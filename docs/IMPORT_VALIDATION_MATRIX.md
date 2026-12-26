@@ -153,3 +153,7 @@ A restauração agora exige que o cursor de leitura das páginas Blob termine ex
 - CodeQL: https://github.com/LGArakaki/meu-hub-testes/actions/runs/51932405430 — sucesso.
 
 **Limite:** isso fecha a conferência pós-gravação dos documentos e holerites cobertos pelos verificadores, mas não valida semanticamente todos os demais domínios, referências cruzadas, assinaturas binárias/MIME permitido ou limites agregados do MHBK. Compatibilidade legada e testes em dispositivos físicos continuam como critérios separados.
+
+### Confirmação de execução — revisão de continuidade (2026-12-27)
+
+CI #352 (`51932405375`) e CodeQL (`51932405430`) foram consultados e concluíram com sucesso. O CI executou a suíte Chromium E2E 1–100, incluindo os cenários de adulteração pós-gravação de documentos/holerites e rollback. Esta confirmação não altera a lista de lacunas semânticas ainda abertas nas seções anteriores.
