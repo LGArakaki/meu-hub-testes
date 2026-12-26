@@ -2822,6 +2822,7 @@ async def run_tests():
                     assert eval70_response or paused70, "Crash injection expression did not start"
                     assert paused70, "Renderer did not pause after queuing the first record write"
                     await crash_ws.send(json.dumps({"id": 1023, "method": "Page.crash", "params": {}}))
+                await cdp_call(browser_ws, 1023, "Target.closeTarget", {"targetId": crash_target_id})
                 recovery70_target_id, recovery70_ws_url = await open_test_target(1024)
                 async with websockets.connect(recovery70_ws_url, max_size=20 * 1024 * 1024) as recovery70_ws:
                     await cdp_call(recovery70_ws, 1025, "Runtime.enable")
@@ -2901,6 +2902,7 @@ async def run_tests():
                     assert eval71_response or paused71, "Crash injection expression did not start"
                     assert paused71, "Renderer did not pause after queuing the auxiliary revision write"
                     await crash_ws.send(json.dumps({"id": 1223, "method": "Page.crash", "params": {}}))
+                await cdp_call(browser_ws, 1223, "Target.closeTarget", {"targetId": crash_target_id})
                 recovery71_target_id, recovery71_ws_url = await open_test_target(1224)
                 async with websockets.connect(recovery71_ws_url, max_size=20 * 1024 * 1024) as recovery71_ws:
                     await cdp_call(recovery71_ws, 1225, "Runtime.enable")
@@ -2980,6 +2982,7 @@ async def run_tests():
                     assert eval72_response or paused72, "Crash injection expression did not start"
                     assert paused72, "Renderer did not pause after queuing the authenticated revision envelope write"
                     await crash_ws.send(json.dumps({"id": 1523, "method": "Page.crash", "params": {}}))
+                await cdp_call(browser_ws, 1523, "Target.closeTarget", {"targetId": crash_target_id})
                 recovery72_target_id, recovery72_ws_url = await open_test_target(1524)
                 async with websockets.connect(recovery72_ws_url, max_size=20 * 1024 * 1024) as recovery72_ws:
                     await cdp_call(recovery72_ws, 1525, "Runtime.enable")
