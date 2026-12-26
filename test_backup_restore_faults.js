@@ -17,6 +17,7 @@ function makeEnv() {
   let docs = [{ id: 'doc-original', name: 'Documento original', pages: [new Blob(['original'], { type: 'text/plain' })] }];
   let payslips = [{ id: 'pay-original', companyId: 'company-original', name: 'Holerite original' }];
   let failNextDocsWrite = false, failNextPayslipsWrite = false, failNextSignatureWrite = false;
+  let corruptDocsAfterNextWrite = false, corruptPayslipsAfterNextWrite = false;
   let docsWriteCount = 0, payslipsWriteCount = 0;
   let failDocsWriteOnCall = 0, failPayslipsWriteOnCall = 0;
   let failDocsReadAt = 0, docsReadCount = 0, failPayslipsRead = false;
@@ -58,13 +59,26 @@ function makeEnv() {
     events.push('write-docs');
     docsWriteCount++;
     if (failNextDocsWrite || docsWriteCount === failDocsWriteOnCall) { failNextDocsWrite = false; throw new Error('injected docs write failure'); }
-    docs = items.slice(); return docs.length;
+    docs = items.slice();
+    if (corruptDocsAfterNextWrite && docs.length) {
+      corruptDocsAfterNextWrite = false;
+      const first = docs[0];
+      const pages = Array.isArray(first.pages) ? first.pages.slice() : [];
+      if (pages.length) pages[0] = new Blob(['altered-after-write'], { type: pages[0] instanceof Blob ? pages[0].type : 'text/plain' });
+      docs[0] = { ...first, pages, name: String(first.name || 'Documento') + ' adulterado' };
+    }
+    return docs.length;
   };
   ctx.replaceAllPayslipsTransactional = async (items) => {
     events.push('write-payslips');
     payslipsWriteCount++;
     if (failNextPayslipsWrite || payslipsWriteCount === failPayslipsWriteOnCall) { failNextPayslipsWrite = false; throw new Error('injected payslips write failure'); }
-    payslips = items.slice(); return payslips.length;
+    payslips = items.slice();
+    if (corruptPayslipsAfterNextWrite && payslips.length) {
+      corruptPayslipsAfterNextWrite = false;
+      payslips[0] = { ...payslips[0], name: String(payslips[0].name || 'Holerite') + ' adulterado' };
+    }
+    return payslips.length;
   };
   vm.runInContext(backupCode, ctx);
   return {
@@ -74,20 +88,34 @@ function makeEnv() {
     failPayslipsWriteOnCall(call) { failPayslipsWriteOnCall = call; },
     failPayslipsWrite() { failNextPayslipsWrite = true; },
     failSignatureWrite() { failNextSignatureWrite = true; },
+    corruptDocsAfterNextWrite() { corruptDocsAfterNextWrite = true; },
+    corruptPayslipsAfterNextWrite() { corruptPayslipsAfterNextWrite = true; },
     failDocsReadDuringVerification() { failDocsReadAt = docsReadCount + 1; },
     failPayslipsReadDuringSnapshot() { failPayslipsRead = true; }
   };
 }
 
-async function makeBackup(env, stateOverride = null, trailingBytes = 0) {
+async function makeBackup(env, stateOverride = null, trailingBytes = 0, docsFixture = [], payslipsFixture = null) {
+  const encoder = new TextEncoder();
+  const docBinaryParts = [];
+  const docMetadata = docsFixture.map(({ record, pages }) => ({
+    ...record,
+    pages: pages.map(page => {
+      if (!page) return 0;
+      const bytes = encoder.encode(page.bytes);
+      docBinaryParts.push(bytes);
+      return bytes.byteLength;
+    }),
+    pageTypes: pages.map(page => page ? page.type : null)
+  }));
   const payload = {
     version: 2,
     state: stateOverride || { companies: [{ id: 'company-restored', name: 'Estado restaurado' }], records: [{ id: 'record-restored' }] },
-    payslips: [{ id: 'pay-restored', companyId: 'company-restored', name: 'Holerite restaurado' }],
-    docs: [], extras: { encryptedSignature: env.newSignature }
+    payslips: payslipsFixture || [{ id: 'pay-restored', companyId: 'company-restored', name: 'Holerite restaurado' }],
+    docs: docMetadata, extras: { encryptedSignature: env.newSignature }
   };
-  const json = new TextEncoder().encode(JSON.stringify(payload));
-  const body = await new Blob([new Uint32Array([json.length]), json]).arrayBuffer();
+  const json = encoder.encode(JSON.stringify(payload));
+  const body = await new Blob([new Uint32Array([json.length]), json, ...docBinaryParts]).arrayBuffer();
   const bodyWithTrailing = trailingBytes > 0
     ? await new Blob([body, new Uint8Array(trailingBytes).fill(0xA5)]).arrayBuffer()
     : body;
@@ -118,6 +146,36 @@ async function assertOriginalDataRestored(env, label) {
 }
 
 async function run() {
+  {
+    const env = makeEnv();
+    const docsFixture = [{
+      record: { id: 'doc-restored', name: 'Documento restaurado', category: 'Pessoais' },
+      pages: [{ bytes: 'conteudo original do anexo', type: 'text/plain' }]
+    }];
+    const backup = await makeBackup(env, null, 0, docsFixture);
+    env.corruptDocsAfterNextWrite();
+    await assert.rejects(
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      /Conferência integral de metadados e bytes dos documentos/
+    );
+    await assertOriginalDataRestored(env, 'detecção de adulteração de bytes após gravação de documentos');
+    console.log('PASS: restauração detecta alteração de metadados/bytes de documento após gravação e executa rollback');
+  }
+  {
+    const env = makeEnv();
+    const payslipsFixture = [{
+      id: 'pay-restored', companyId: 'company-restored', name: 'Holerite restaurado',
+      dataUrl: 'data:image/png;base64,AAECAw==', type: 'image/png', size: 4
+    }];
+    const backup = await makeBackup(env, null, 0, [], payslipsFixture);
+    env.corruptPayslipsAfterNextWrite();
+    await assert.rejects(
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      /Conferência integral do conteúdo dos holerites/
+    );
+    await assertOriginalDataRestored(env, 'detecção de adulteração de conteúdo de holerite após gravação');
+    console.log('PASS: restauração detecta alteração de metadados/conteúdo de holerite após gravação e executa rollback');
+  }
   {
     const env = makeEnv(), backup = await makeBackup(env, null, 7);
     await assert.rejects(
