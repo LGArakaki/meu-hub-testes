@@ -32,18 +32,18 @@ async function run() {
     records: [{ id: 'record-test', hours: 8 }],
     documents: [{ id: 'doc-test', mime: 'image/png', bytes: [1, 2, 3, 4] }]
   };
-  const envelope = await vault.seal(sample, phrase, 38);
+  const envelope = await vault.seal(sample, phrase, '3.8');
   assert.strictEqual(envelope.format, 'MHBV');
   assert.strictEqual(envelope.version, 1);
   assert.strictEqual(envelope.algorithm, 'AES-256-GCM');
   assert.strictEqual(envelope.kdf, 'PBKDF2-SHA-256');
   assert.strictEqual(envelope.iterations, 310000);
   const opened = await vault.open(envelope, phrase);
-  assert.strictEqual(opened.schema, 38);
+  assert.strictEqual(opened.schema, '3.8');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(opened.value)), sample);
   console.log('PASS: V1 round-trip mantém estrutura e schema.');
 
-  const second = await vault.seal(sample, phrase, 38);
+  const second = await vault.seal(sample, phrase, '3.8');
   assert.notStrictEqual(envelope.salt, second.salt, 'salt deve ser novo por cofre');
   assert.notStrictEqual(envelope.iv, second.iv, 'IV deve ser novo por operação');
   assert.notStrictEqual(envelope.ciphertext, second.ciphertext, 'ciphertext deve variar com salt/IV');
