@@ -2072,7 +2072,8 @@ async def run_tests():
               let outcome;
               try {
                 const pending = adapter.initialize('frase-senha isolada para teste tardio');
-                await Promise.resolve();
+                for (let i = 0; i < 20 && !request; i++) await new Promise(resolve => setTimeout(resolve, 0));
+                if (!request) throw new Error('IndexedDB open was not requested after acquiring the session lock');
                 request.onblocked();
                 request.result = lateDatabase;
                 request.onsuccess();
