@@ -100,3 +100,10 @@ O codec impõe limites de profundidade, quantidade de nós e volume binário; re
 O teste `test_vault_codec.js` cobre round-trip com Blob/File reais, anexos vazios, Unicode, tipos binários, adulteração de metadados e entradas inválidas. O CI executa esse teste e verifica a sintaxe de `vault_codec.js`.
 
 **Limite:** o codec ainda é um módulo independente. Não está conectado a `vault.js`, IndexedDB, localStorage, documentos, holerites ou backups. Os testes não demonstram migração nem criptografia em repouso.
+
+
+### Integração criptográfica isolada do codec
+
+O módulo `vault.js` agora expõe `sealStructured()` e `openStructured()`, que encadeiam o codec binário ao envelope AES-GCM: primeiro codificam a estrutura tipada, depois autenticam e cifram o pacote; na abertura, autenticam/decifram antes de reconstruir os tipos binários. O teste do codec também executa esse percurso com Blob e File reais e rejeição de frase-senha incorreta.
+
+Essa integração permanece apenas entre módulos de infraestrutura isolados. O aplicativo ainda não carrega o codec nem chama essas funções; IndexedDB, localStorage, documentos, holerites e backups não foram migrados.
