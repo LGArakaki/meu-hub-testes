@@ -147,7 +147,6 @@ Foram consultadas diretamente as execuções de workflow associadas ao commit `f
 As duas execuções terminaram com sucesso para o commit documentado nesta branch. Isso confirma o resultado dos workflows, mas não permite concluir que não existam vulnerabilidades, alertas não consultados ou problemas fora da cobertura automatizada. Permanecem válidas as limitações e pendências registradas nas seções anteriores.
 
 ## 8. Triagem de validação de importação — 2026-12-26
-
 Foi feita leitura contextual das rotinas de validação em `backup.js` e da validação estrutural em `storage.js`. A revisão confirma controles úteis já existentes, mas também delimita lacunas que precisam de testes e correção antes de considerar a validação completa:
 
 - `validateJsonBackupTree` limita profundidade, quantidade de objetos visitados, tamanho de listas e rejeita propriedades reservadas/protótipos inesperados.
@@ -215,4 +214,23 @@ O parser de restauração agora exige consumo exato do payload descriptografado.
 - CodeQL — https://github.com/LGArakaki/meu-hub-testes/actions/runs/51931819349 — sucesso.
 - Suíte Chromium E2E 1–100 — aprovada, inclusive testes do adaptador, concorrência, recuperação, inatividade e compatibilidade.
 
-**Próxima lacuna confirmada:** a verificação pós-gravação da restauração ainda compara documentos/holerites sobretudo por IDs e contagens; não comprova de modo geral a igualdade byte a byte de todas as páginas e anexos persistidos. A etapa seguinte deverá fortalecer essa verificação com testes de falha que simulem armazenamento alterando conteúdo sem alterar IDs.
+**Situação após SEC-07:** a lacuna de conferência pós-gravação de documentos e holerites foi fechada para os componentes cobertos pelos verificadores descritos na atualização seguinte. Permanecem pendentes a validação semântica dos demais domínios, limites agregados e validação de MIME/assinatura binária; esta correção não deve ser interpretada como validação integral de todo o backup.
+
+
+
+### Atualização SEC-07 — conferência integral após restauração (2026-12-26)
+
+A rotina de restauração agora verifica o conteúdo efetivamente persistido, não apenas IDs e contagens:
+
+- Documentos: exige mesma contagem e IDs válidos/únicos; compara metadados canônicos excluindo o campo binário de páginas; confere quantidade, MIME, tamanho e bytes de cada Blob.
+- Comparação de Blob em blocos de 1 MiB, evitando carregar duas cópias integrais do arquivo na memória.
+- Holerites: compara o conteúdo integral por serialização determinística, com ordenação estável.
+- Qualquer divergência interrompe a restauração e aciona o fluxo de rollback já existente.
+
+**Testes de injeção de falhas:** o armazenamento de teste altera metadados e bytes de um documento após a gravação, incluindo alteração de bit sem mudar o tamanho em uma fixture de 1 MiB + 17 bytes que atravessa a fronteira entre blocos. Outro cenário altera o conteúdo de um holerite após a gravação. Ambos confirmam a detecção da divergência e o rollback.
+
+- CI #352 — https://github.com/LGArakaki/meu-hub-testes/actions/runs/51932405375 — sucesso.
+- CodeQL — https://github.com/LGArakaki/meu-hub-testes/actions/runs/51932405430 — sucesso.
+- A suíte Chromium E2E 1–100 passou na mesma execução do CI.
+
+**Escopo e limites:** a verificação integral foi comprovada para metadados/páginas de documentos e conteúdo de holerites tratados por essa rotina. Não conclui a validação semântica de todas as coleções, referências cruzadas, allowlist de MIME, assinatura de formatos ou limites agregados do arquivo. A validação em Android físico continua pendente. Nenhuma integração do cofre ao aplicativo, migração de dados reais, alteração da `main` ou publicação foi realizada.
