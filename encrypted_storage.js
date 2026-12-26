@@ -9,6 +9,13 @@
       store !== 'meta' && store !== 'records';
   }
 
+  function hasExactKeys(value, expected) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const actual = Object.keys(value).sort();
+    const keys = expected.slice().sort();
+    return actual.length === keys.length && actual.every((key, index) => key === keys[index]);
+  }
+
   function validId(id) {
     return (typeof id === 'string' && id.length > 0 && id.length <= 256) ||
       Number.isSafeInteger(id);
@@ -132,8 +139,10 @@
       }
       const row = rows.revisionRow;
       const envelopeRow = rows.envelopeRow;
-      if (!row || !Number.isSafeInteger(row.value) || row.value < 0 ||
-          !envelopeRow || !envelopeRow.envelope) {
+      if (!hasExactKeys(row, ['key', 'value']) || row.key !== 'revision' ||
+          !Number.isSafeInteger(row.value) || row.value < 0 ||
+          !hasExactKeys(envelopeRow, ['key', 'envelope']) || envelopeRow.key !== 'revisionEnvelope' ||
+          !envelopeRow.envelope) {
         return { ok: false, code: 'CORRUPT' };
       }
       let authenticated;
@@ -239,7 +248,10 @@
         return { ok: false, code: 'STORAGE', error: error.message };
       }
       if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
-      if (!verifier || !verifier.envelope) return { ok: false, code: 'NOT_INITIALIZED' };
+      if (!verifier) return { ok: false, code: 'NOT_INITIALIZED' };
+      if (!hasExactKeys(verifier, ['key', 'envelope']) || verifier.key !== 'verifier' || !verifier.envelope) {
+        return { ok: false, code: 'CORRUPT' };
+      }
 
       try {
         const opened = await root.MeuHubVault.openRecord(
@@ -315,8 +327,10 @@
         const revisionRow = rows[0];
         const envelopeRow = rows[1];
         const row = rows[2];
-        if (!revisionRow || !Number.isSafeInteger(revisionRow.value) || revisionRow.value < 0 ||
-            !envelopeRow || !envelopeRow.envelope) {
+        if (!hasExactKeys(revisionRow, ['key', 'value']) || revisionRow.key !== 'revision' ||
+            !Number.isSafeInteger(revisionRow.value) || revisionRow.value < 0 ||
+            !hasExactKeys(envelopeRow, ['key', 'envelope']) || envelopeRow.key !== 'revisionEnvelope' ||
+            !envelopeRow.envelope) {
           invalidateSession(secret, generation);
           return { ok: false, code: 'CORRUPT' };
         }
@@ -336,7 +350,8 @@
         }
 
         if (!row) return { ok: true, found: false, value: null, revision: authenticatedRevision };
-        if (row.store !== storeName || row.id !== id ||
+        if (!hasExactKeys(row, ['key', 'store', 'id', 'revision', 'envelope']) ||
+            row.key !== key || row.store !== storeName || row.id !== id ||
             !Number.isSafeInteger(row.revision) || row.revision < 1 ||
             row.revision > authenticatedRevision) {
           invalidateSession(secret, generation);
