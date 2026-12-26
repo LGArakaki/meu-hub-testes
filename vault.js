@@ -115,11 +115,12 @@
   }
 
   async function sealStructuredWithContext(value, passphrase, schema, context, iterations) {
+    const boundContext = normalizeRecordContext(context);
     if (!root.MeuHubVaultCodec || typeof root.MeuHubVaultCodec.encode !== 'function') {
       throw new Error('Codec binário do cofre indisponível.');
     }
     const encoded = await root.MeuHubVaultCodec.encode(value);
-    return sealWithContext(encoded, passphrase, schema, iterations, context);
+    return sealWithContext(encoded, passphrase, schema, iterations, boundContext);
   }
 
   async function openStructuredWithContext(envelope, passphrase, expectedContext) {
