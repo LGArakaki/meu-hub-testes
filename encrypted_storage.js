@@ -287,36 +287,78 @@
       const secret = passphrase;
       const generation = sessionGeneration;
       if (!validStore(storeName) || !validId(id)) return { ok: false, code: 'INVALID_ARGUMENT' };
-      const revisionState = await authenticatedRevision(secret);
-      if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
-      if (!revisionState.ok) {
-        if (revisionState.code === 'CORRUPT') invalidateSession(secret, generation);
-        return revisionState;
-      }
+
       let stage = 'storage';
       try {
         const database = await ensureOpen();
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         const key = JSON.stringify([storeName, id]);
-        const tx = database.transaction(STORES.records, 'readonly');
+        const tx = database.transaction([STORES.meta, STORES.records], 'readonly');
         const done = transactionDone(tx);
-        const row = await requestResult(tx.objectStore(STORES.records).get(key));
+        const meta = tx.objectStore(STORES.meta);
+        const recordStore = tx.objectStore(STORES.records);
+        const revisionRequest = meta.get('revision');
+        const envelopeRequest = meta.get('revisionEnvelope');
+        const recordRequest = recordStore.get(key);
+        const rows = await Promise.all([
+          requestResult(revisionRequest),
+          requestResult(envelopeRequest),
+          requestResult(recordRequest)
+        ]);
         await done;
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
-        if (!row) return { ok: true, found: false, value: null };
-        if (row.store !== storeName || row.id !== id || !Number.isSafeInteger(row.revision) || row.revision < 1) {
+
+        const revisionRow = rows[0];
+        const envelopeRow = rows[1];
+        const row = rows[2];
+        if (!revisionRow || !Number.isSafeInteger(revisionRow.value) || revisionRow.value < 0 ||
+            !envelopeRow || !envelopeRow.envelope) {
+          invalidateSession(secret, generation);
           return { ok: false, code: 'CORRUPT' };
         }
-        stage = 'authentication';
+
+        stage = 'revision-authentication';
+        let authenticatedRevision;
+        try {
+          authenticatedRevision = await root.MeuHubRevisionIntegrity.open(envelopeRow.envelope, secret);
+        } catch (_) {
+          invalidateSession(secret, generation);
+          return { ok: false, code: 'CORRUPT' };
+        }
+        if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
+        if (authenticatedRevision !== revisionRow.value) {
+          invalidateSession(secret, generation);
+          return { ok: false, code: 'CORRUPT' };
+        }
+
+        if (!row) return { ok: true, found: false, value: null, revision: authenticatedRevision };
+        if (row.store !== storeName || row.id !== id ||
+            !Number.isSafeInteger(row.revision) || row.revision < 1 ||
+            row.revision > authenticatedRevision) {
+          invalidateSession(secret, generation);
+          return { ok: false, code: 'CORRUPT' };
+        }
+
+        stage = 'record-authentication';
         const opened = await root.MeuHubVault.openStructuredRecord(
           row.envelope, secret,
           { store: storeName, id, revision: row.revision }
         );
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
-        return { ok: true, found: true, value: opened.value, revision: row.revision };
+        return {
+          ok: true,
+          found: true,
+          value: opened.value,
+          revision: row.revision,
+          globalRevision: authenticatedRevision
+        };
       } catch (error) {
         if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
-        return { ok: false, code: stage === 'authentication' ? 'CORRUPT' : 'STORAGE' };
+        if (stage === 'revision-authentication' || stage === 'record-authentication') {
+          invalidateSession(secret, generation);
+          return { ok: false, code: 'CORRUPT' };
+        }
+        return { ok: false, code: 'STORAGE', error: error.message };
       }
     }
 
