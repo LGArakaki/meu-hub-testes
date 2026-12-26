@@ -2565,6 +2565,55 @@ async def run_tests():
             assert res65["revision"] == 0 and res65["recordExists"] is False, f"res65={res65}"
             print("PASS E2E 65: close durante commit aborta a transação sem persistência parcial")
 
+            
+            print("START E2E 66: nova instância desbloqueia e recupera registros após close", flush=True)
+            res66 = await cdp_eval(ws, 463, """(async () => {
+              const dbName = 'mh_vault_test_e2e66';
+              const pass = 'frase-senha isolada para recuperação após close';
+              const first = MeuHubEncryptedStorage.create({ dbName });
+              const init = await first.initialize(pass);
+              if (!init.ok) throw new Error('init66: ' + JSON.stringify(init));
+              const committed = await first.commit('docs', 'persisted-66', {
+                label: 'registro persistente',
+                values: [3, 7, 11]
+              }, 0);
+              if (!committed.ok) throw new Error('commit66: ' + JSON.stringify(committed));
+              const closed = await first.close();
+              const lockedOld = await first.read('docs', 'persisted-66');
+              const second = MeuHubEncryptedStorage.create({ dbName });
+              const unlocked = await second.unlock(pass);
+              const recovered = unlocked.ok
+                ? await second.read('docs', 'persisted-66')
+                : { ok: false, code: 'UNLOCK_FAILED' };
+              const revision = unlocked.ok ? await second.getRevision() : null;
+              const wrong = MeuHubEncryptedStorage.create({ dbName });
+              const wrongUnlock = await wrong.unlock('frase-senha incorreta para teste');
+              await second.close();
+              await wrong.close();
+              await new Promise(resolve => {
+                const req = indexedDB.deleteDatabase(dbName);
+                req.onsuccess = req.onerror = req.onblocked = resolve;
+              });
+              return {
+                initOk: init.ok,
+                commitOk: committed.ok,
+                closeOk: closed.ok,
+                oldInstanceCode: lockedOld && lockedOld.code,
+                unlockOk: unlocked.ok,
+                recovered: recovered && recovered.found,
+                recoveredLabel: recovered && recovered.value && recovered.value.label,
+                recoveredValues: recovered && recovered.value && recovered.value.values,
+                revision: revision && revision.revision,
+                wrongUnlockCode: wrongUnlock && wrongUnlock.code
+              };
+            })()""")
+            assert res66["initOk"] is True and res66["commitOk"] is True and res66["closeOk"] is True, f"res66={res66}"
+            assert res66["oldInstanceCode"] == "LOCKED", f"res66={res66}"
+            assert res66["unlockOk"] is True and res66["recovered"] is True, f"res66={res66}"
+            assert res66["recoveredLabel"] == "registro persistente" and res66["recoveredValues"] == [3, 7, 11], f"res66={res66}"
+            assert res66["revision"] == 1 and res66["wrongUnlockCode"] == "BAD_PASSPHRASE_OR_CORRUPT", f"res66={res66}"
+            print("PASS E2E 66: nova instância recupera dados íntegros após close e rejeita senha incorreta")
+
     finally:
         proc.terminate()
         server.shutdown()
