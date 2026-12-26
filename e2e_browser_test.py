@@ -2753,7 +2753,7 @@ async def run_tests():
                 print("START E2E 70: interrupção do renderer durante gravação IndexedDB", flush=True)
                 db_name_70 = "mh_vault_test_e2e70"
                 pass_70 = "frase-senha isolada para crash durante gravacao"
-                source_70 = codec_source + "\\n" + vault_source + "\\n" + revision_source + "\\n" + adapter_source
+                source_70 = codec_source + "\n" + vault_source + "\n" + revision_source + "\n" + adapter_source
                 crash_target_id, crash_ws_url = await open_test_target(930)
                 async with websockets.connect(crash_ws_url, max_size=20 * 1024 * 1024) as crash_ws:
                     await cdp_call(crash_ws, 931, "Runtime.enable")
@@ -2766,7 +2766,7 @@ async def run_tests():
                             break
                         await asyncio.sleep(0.15)
                     assert ready70, "Crash-test tab failed to initialize"
-                    setup70_expr = "(async () => { " + source_70 + "\\n const a = MeuHubEncryptedStorage.create({dbName:" + json.dumps(db_name_70) + "}); const init = await a.initialize(" + json.dumps(pass_70) + "); if (!init.ok) throw new Error('init70: ' + JSON.stringify(init)); window.__mh70 = a; return {ok:init.ok,revision:init.revision}; })()"
+                    setup70_expr = "(async () => { " + source_70 + "\n const a = MeuHubEncryptedStorage.create({dbName:" + json.dumps(db_name_70) + "}); const init = await a.initialize(" + json.dumps(pass_70) + "); if (!init.ok) throw new Error('init70: ' + JSON.stringify(init)); window.__mh70 = a; return {ok:init.ok,revision:init.revision}; })()"
                     setup70 = await cdp_eval(crash_ws, 1020, setup70_expr)
                     assert setup70["ok"] and setup70["revision"] == 0, f"setup70={setup70}"
                     patch70 = """
@@ -2823,7 +2823,7 @@ async def run_tests():
                             break
                         await asyncio.sleep(0.15)
                     assert ready70b, "Post-crash recovery tab failed to initialize"
-                    recover70_expr = "(async () => { " + source_70 + "\\n const a = MeuHubEncryptedStorage.create({dbName:" + json.dumps(db_name_70) + "}); const unlocked = await a.unlock(" + json.dumps(pass_70) + "); if (!unlocked.ok) throw new Error('unlock70: ' + JSON.stringify(unlocked)); const rev = await a.getRevision(); const record = await a.read('crash','interrupted'); await a.close(); await new Promise(resolve => { const req=indexedDB.deleteDatabase(" + json.dumps(db_name_70) + "); req.onsuccess=req.onerror=req.onblocked=resolve; }); return {revision:rev.revision,found:record.found,code:record.code || null}; })()"
+                    recover70_expr = "(async () => { " + source_70 + "\n const a = MeuHubEncryptedStorage.create({dbName:" + json.dumps(db_name_70) + "}); const unlocked = await a.unlock(" + json.dumps(pass_70) + "); if (!unlocked.ok) throw new Error('unlock70: ' + JSON.stringify(unlocked)); const rev = await a.getRevision(); const record = await a.read('crash','interrupted'); await a.close(); await new Promise(resolve => { const req=indexedDB.deleteDatabase(" + json.dumps(db_name_70) + "); req.onsuccess=req.onerror=req.onblocked=resolve; }); return {revision:rev.revision,found:record.found,code:record.code || null}; })()"
                     recovered70 = await cdp_eval(recovery70_ws, 1120, recover70_expr)
                     assert recovered70["revision"] == 0 and recovered70["found"] is False, f"Interrupted transaction left unexpected persisted state: {recovered70}"
                 await cdp_call(browser_ws, 1121, "Target.closeTarget", {"targetId": recovery70_target_id})
