@@ -107,6 +107,14 @@ Esses controles são mitigação de falhas, não substituem a futura camada ass�
 6. **Quota e indisponibilidade:** erros de IndexedDB, quota, fechamento da aba e perda de contexto devem preservar a última versão confirmada.
 7. **Compatibilidade de backup:** MHBK2 e JSON legado devem continuar restauráveis; o envelope do cofre não deve substituir silenciosamente o formato de backup existente.
 
+## Progresso da implementação isolada
+
+- `vault.js` e `test_local_vault.js` foram adicionados sem ativação no aplicativo.
+- O workflow CI executa os testes do envelope MHBV e valida a sintaxe do módulo.
+- O formato aceita a versão de schema `3.8`, autentica os metadados com AAD e limita parâmetros de KDF e tamanho do payload.
+- Nenhuma função `saveState` ou `atomicStateUpdate` foi convertida ainda; todos os chamadores síncronos continuam dependendo do contrato atual.
+- A camada criptográfica não deve ser conectada a `localStorage` ou IndexedDB antes de existir um repositório assíncrono com transação, concorrência, recuperação e rollback testados.
+
 ## Sequência recomendada antes de implementar criptografia
 
 1. Criar uma camada de persistência assíncrona isolada, sem ativá-la por padrão.
