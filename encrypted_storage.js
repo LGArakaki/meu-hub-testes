@@ -131,6 +131,20 @@
       } catch (_) {}
     }
 
+    function idleElapsedMs(monitor, nowWall, nowMono) {
+      let elapsed = nowMono - monitor.lastActivityMono;
+      if (!Number.isFinite(elapsed) || elapsed < 0) return Infinity;
+      let correction = monitor.hiddenCompensation;
+      if (monitor.hiddenWall !== null) {
+        const hiddenWallElapsed = nowWall - monitor.hiddenWall;
+        const hiddenMonoElapsed = nowMono - monitor.hiddenMono;
+        if (!Number.isFinite(hiddenWallElapsed) || !Number.isFinite(hiddenMonoElapsed) ||
+            hiddenWallElapsed < 0 || hiddenMonoElapsed < 0) return Infinity;
+        correction += Math.max(0, hiddenWallElapsed - hiddenMonoElapsed);
+      }
+      return elapsed + correction;
+    }
+
     function expireIdleSession(monitor) {
       if (!monitor || idleMonitor !== monitor || sessionGeneration !== monitor.generation) return;
       lock();
@@ -156,7 +170,7 @@
       const monitor = {
         generation, lastWall: wall, lastMono: mono,
         lastActivityMono: mono, hiddenWall: null, hiddenMono: null,
-        warned: false, timer: null, listeners: []
+        hiddenCompensation: 0, warned: false, timer: null, listeners: []
       };
       if (root.document.visibilityState === 'hidden') {
         monitor.hiddenWall = wall;
@@ -183,7 +197,7 @@
             return;
           }
         }
-        const elapsed = nowMono - monitor.lastActivityMono;
+        const elapsed = idleElapsedMs(monitor, nowWall, nowMono);
         if (!Number.isFinite(elapsed) || elapsed >= IDLE_TIMEOUT_MS) {
           expireIdleSession(monitor);
           return;
@@ -214,6 +228,7 @@
         monitor.lastWall = nowWall;
         monitor.lastMono = nowMono;
         monitor.lastActivityMono = nowMono;
+        monitor.hiddenCompensation = 0;
         monitor.warned = false;
       };
       const visibility = () => {
@@ -241,6 +256,9 @@
             expireIdleSession(monitor);
             return;
           }
+          const hiddenWallElapsed = nowWall - monitor.hiddenWall;
+          const hiddenMonoElapsed = nowMono - monitor.hiddenMono;
+          monitor.hiddenCompensation += Math.max(0, hiddenWallElapsed - hiddenMonoElapsed);
           monitor.hiddenWall = null;
           monitor.hiddenMono = null;
           check();
@@ -646,7 +664,7 @@
       const nowMono = root.performance.now();
       if (!Number.isFinite(nowWall) || !Number.isFinite(nowMono) ||
           nowWall < monitor.lastWall || nowMono < monitor.lastMono ||
-          nowMono - monitor.lastActivityMono >= IDLE_TIMEOUT_MS ||
+          idleElapsedMs(monitor, nowWall, nowMono) >= IDLE_TIMEOUT_MS ||
           (monitor.hiddenWall !== null &&
            (nowWall - monitor.hiddenWall < 0 || nowWall - monitor.hiddenWall >= HIDDEN_GRACE_MS))) {
         expireIdleSession(monitor);
