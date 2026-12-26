@@ -129,7 +129,10 @@
 
     async function getRevision() {
       if (!passphrase) return { ok: false, code: 'LOCKED' };
+      const secret = passphrase;
+      const generation = sessionGeneration;
       const row = await readMeta('revision');
+      if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
       if (!row || !Number.isSafeInteger(row.value) || row.value < 0) {
         return { ok: false, code: 'CORRUPT' };
       }
@@ -138,22 +141,27 @@
 
     async function read(storeName, id) {
       if (!passphrase) return { ok: false, code: 'LOCKED' };
+      const secret = passphrase;
+      const generation = sessionGeneration;
       if (!validStore(storeName) || !validId(id)) return { ok: false, code: 'INVALID_ARGUMENT' };
       try {
         const database = await ensureOpen();
+        if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         const key = JSON.stringify([storeName, id]);
         const tx = database.transaction(STORES.records, 'readonly');
         const done = transactionDone(tx);
         const row = await requestResult(tx.objectStore(STORES.records).get(key));
         await done;
+        if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         if (!row) return { ok: true, found: false, value: null };
         if (row.store !== storeName || row.id !== id || !Number.isSafeInteger(row.revision) || row.revision < 1) {
           return { ok: false, code: 'CORRUPT' };
         }
         const opened = await root.MeuHubVault.openStructuredRecord(
-          row.envelope, passphrase,
+          row.envelope, secret,
           { store: storeName, id, revision: row.revision }
         );
+        if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         return { ok: true, found: true, value: opened.value, revision: row.revision };
       } catch (error) {
         return { ok: false, code: 'CORRUPT' };
@@ -162,6 +170,8 @@
 
     async function commit(storeName, id, value, expectedRevision) {
       if (!passphrase) return { ok: false, code: 'LOCKED' };
+      const secret = passphrase;
+      const generation = sessionGeneration;
       if (!validStore(storeName) || !validId(id) ||
           !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
         return { ok: false, code: 'INVALID_ARGUMENT' };
@@ -174,22 +184,30 @@
       let envelope;
       try {
         envelope = await root.MeuHubVault.sealStructuredRecord(
-          value, passphrase, '1',
+          value, secret, '1',
           { store: storeName, id, revision: nextRevision }
         );
       } catch (error) {
         return { ok: false, code: 'ENCODING_OR_CRYPTO', error: error.message };
       }
 
+      if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
       let conflict = false;
+      let tx = null;
       try {
         const database = await ensureOpen();
-        const tx = database.transaction([STORES.meta, STORES.records], 'readwrite');
+        if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
+        tx = database.transaction([STORES.meta, STORES.records], 'readwrite');
         const done = transactionDone(tx);
+        activeTransactions.add(tx);
         const meta = tx.objectStore(STORES.meta);
         const records = tx.objectStore(STORES.records);
         const revisionRequest = meta.get('revision');
         revisionRequest.onsuccess = () => {
+          if (!sessionIsCurrent(secret, generation)) {
+            try { tx.abort(); } catch (_) {}
+            return;
+          }
           const current = revisionRequest.result;
           if (!current || current.value !== expectedRevision) {
             conflict = true;
@@ -205,9 +223,12 @@
           });
           meta.put({ key: 'revision', value: nextRevision });
         };
-        await done;
+        try { await done; } finally { activeTransactions.delete(tx); }
+        if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         return { ok: true, revision: nextRevision };
       } catch (error) {
+        if (tx) activeTransactions.delete(tx);
+        if (!sessionIsCurrent(secret, generation)) return { ok: false, code: 'LOCKED' };
         return { ok: false, code: conflict ? 'CONFLICT' : 'STORAGE', error: conflict ? undefined : error.message };
       }
     }
