@@ -1,5 +1,5 @@
 name: Meu Hub CI
-# Binary vault codec is validated as an isolated module; activation remains gated.
+# Binary vault codec and revision integrity are validated as isolated modules; activation remains gated.
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
       - name: Validate JavaScript syntax
         run: |
           set -eu
-          for file in app.js backup.js calculations.js dashboard.js documentos.js financas.js ponto.js storage.js vault.js vault_codec.js encrypted_storage.js relationship_validation.js; do
+          for file in app.js backup.js calculations.js dashboard.js documentos.js financas.js ponto.js storage.js vault.js vault_codec.js encrypted_storage.js revision_integrity.js relationship_validation.js; do
             node --check "$file"
           done
 
@@ -41,6 +41,9 @@ jobs:
 
       - name: Run authenticated vault record tests
         run: node test_vault_records.js
+
+      - name: Run authenticated revision integrity tests
+        run: node test_revision_integrity.js
 
       - name: Run calculation tests
         run: node test_calculations.js
