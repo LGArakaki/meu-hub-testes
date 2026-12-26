@@ -74,9 +74,9 @@ Foi adicionado `vault.js` como módulo independente, ainda não carregado pelo a
 - 310.000 iterações como parâmetro inicial compatível com a referência já usada nos backups; a calibração em dispositivos móveis continua pendente antes de qualquer ativação.
 - Metadados de algoritmo, KDF, parâmetros e schema autenticados por AAD.
 - Envelope `MHBV` versionado, serialização JSON UTF-8 e limite de payload.
-- Validação de parâmetros e rejeição de frase-senha incorreta, ciphertext adulterado e metadados alterados.
+- Normalização Unicode NFKC da frase-senha, limite de tamanho verificado antes da decodificação Base64 e rejeição de frase-senha incorreta, ciphertext adulterado e metadados alterados.
 
-O teste `test_local_vault.js` cobre round-trip, schema atual `3.8`, renovação de salt/IV, autenticação, adulteração e parâmetros inválidos. O workflow CI agora valida a sintaxe do módulo e executa esses testes.
+O teste `test_local_vault.js` cobre round-trip, schema atual `3.8`, renovação de salt/IV, autenticação, normalização Unicode, adulteração e parâmetros inválidos. O workflow CI agora valida a sintaxe do módulo e executa esses testes.
 
 **Limite desta etapa:** isto ainda não é o cofre integrado nem criptografia em repouso ativa. `storage.js`, documentos, holerites e o estado principal continuam usando os armazenamentos atuais. Nenhum dado existente foi migrado, cifrado, removido ou regravado por `vault.js`.
 
