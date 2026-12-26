@@ -209,6 +209,10 @@
         store.add({ key: 'revisionEnvelope', envelope: revisionEnvelope });
         await done;
       } catch (error) {
+        // A synchronous IndexedDB request error does not guarantee transaction abort.
+        // Explicitly abort so a failure on any initialization write cannot persist a
+        // partially-created verifier/revision state.
+        try { tx.abort(); } catch (_) {}
         try { await done; } catch (_) {}
         if (closed || sessionGeneration !== attempt) return { ok: false, code: 'LOCKED' };
         let current;
