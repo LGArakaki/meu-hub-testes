@@ -910,6 +910,23 @@ function computeInvestmentEventAmounts({ kind, amount, fxRate = 1, feeAmount = 0
 }
 
 
+// Divide um total em parcelas monetárias sem perder unidades mínimas por arredondamento.
+// Função isolada: ainda não conectada ao formulário de lançamentos.
+function splitMoneyIntoInstallments(total, count, currency = 'JPY') {
+  const amount = Number(total);
+  const n = Number(count);
+  if (!Number.isFinite(amount) || amount <= 0) throw new RangeError('O valor total deve ser finito e positivo.');
+  if (!Number.isInteger(n) || n < 1 || n > 48) throw new RangeError('A quantidade de parcelas deve ser um inteiro entre 1 e 48.');
+  const code = normalizeCurrencyCode(currency);
+  const decimals = (CURRENCY_META[code] && CURRENCY_META[code].decimals) || 0;
+  const factor = 10 ** decimals;
+  const totalUnits = Math.round(amount * factor);
+  if (!Number.isSafeInteger(totalUnits) || totalUnits <= 0) throw new RangeError('O valor não é representável com precisão segura para a moeda.');
+  const baseUnits = Math.floor(totalUnits / n);
+  const remainder = totalUnits % n;
+  return Array.from({ length: n }, (_, index) => (baseUnits + (index < remainder ? 1 : 0)) / factor);
+}
+
 function classifyFinancialTransaction(t, invEventsById = null) {
   if (!t || typeof t !== 'object') return 'other';
   if (t.type === 'investment_contribution') return 'investment_contribution';
@@ -1097,7 +1114,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getInvestmentCurrentValue,
     computeInvestmentPortfolioSummary,
   computeInvestmentEventAmounts,
-    classifyFinancialTransaction,
+    splitMoneyIntoInstallments,\n    classifyFinancialTransaction,
     computeFinancialResultSummary,
     computeEmergencyReserveSummary,
     computeNetWorthEvolution,
