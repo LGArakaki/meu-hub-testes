@@ -62,3 +62,8 @@ O teste E2E isolado no Chromium cobre:
 - Esta implementação não substitui backups e não deve receber dados pessoais reais.
 
 **Conclusão:** esta etapa fornece um protótipo transacional com revisão global autenticada e cobertura automatizada ampliada. CI e CodeQL passaram no commit indicado acima, mas isso não substitui testes em dispositivos reais nem cobre todos os cenários de interrupção e múltiplas abas. Ela não conclui a criptografia integral do Meu Hub e não autoriza ativação ou migração.
+
+
+### E2E 67 — persistência após reload real
+
+O teste grava um registro criptografado no IndexedDB, fecha o adaptador, executa `Page.reload` no Chromium para descartar o contexto JavaScript, carrega novamente os módulos criptográficos e desbloqueia o mesmo banco. Confirma conteúdo, array e revisão autenticada. É um teste de reload da página em Chromium headless; não equivale a encerramento do processo/navegador nem a ensaio físico em Android.
