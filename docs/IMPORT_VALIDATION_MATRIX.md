@@ -207,3 +207,11 @@ Inspeção de `financas.js`, `index.html` e `backup.js` (formulário de lançame
 **Riscos priorizados para a próxima etapa:** (1) divisão/arredondamento de parcelas com perda de centavos; (2) valores zero, negativos ou não finitos em dados importados; (3) datas inválidas em transações; (4) referências a contas removidas/arquivadas; (5) precisão monetária por moeda, sem presumir que todas usam duas casas.
 
 **Não alterado:** formulário, cálculos, registros financeiros, importação, restauração ou schema. Nenhuma regra nova foi aplicada a dados existentes. A próxima implementação deve começar com testes reproduzíveis e estratégia compatível com transações legadas.
+
+
+## 11. Estratégia isolada para precisão de parcelamento — 2026-12-27
+
+- Foi adicionada a função pura `splitMoneyIntoInstallments(total, count, currency)` em `calculations.js`, com testes de unidade para BRL/USD (duas casas) e JPY (zero casas). O total é convertido em unidades mínimas inteiras e o resíduo é distribuído deterministicamente entre as primeiras parcelas, preservando exatamente a soma representável.
+- A função rejeita valor não finito/não positivo, quantidade não inteira ou fora de 1–48 e total que não possa ser representado com inteiro seguro. O limite superior coincide com o limite observado no formulário atual.
+- **Isolamento deliberado:** a função ainda não foi conectada ao fluxo de lançamentos nem ao fluxo de compras de cartão. Nenhum registro novo ou legado é recalculado; a integração exige auditoria dos dois formulários e decisão sobre valores menores que a quantidade de parcelas.
+- Exemplo: R$ 100,00 em três parcelas resulta em R$ 33,34 + R$ 33,33 + R$ 33,33, em vez de R$ 33,33 × 3 = R$ 99,99.
