@@ -1890,7 +1890,18 @@ async def run_tests():
               const dbName = 'mh_vault_test_e2e50';
               const pass = 'frase-senha isolada para teste de bloqueio';
               const adapter = MeuHubEncryptedStorage.create({ dbName });
-              const init = await adapter.initialize(pass);
+              const wait50 = async (label, promise) => {
+                let timer;
+                try {
+                  return await Promise.race([
+                    promise,
+                    new Promise((_, reject) => {
+                      timer = setTimeout(() => reject(new Error('E2E50_WAIT_TIMEOUT:' + label)), 12000);
+                    })
+                  ]);
+                } finally { clearTimeout(timer); }
+              };
+              const init = await wait50('initialize', adapter.initialize(pass));
               if (!init.ok) throw new Error('init50: ' + JSON.stringify(init));
 
               let releaseSeal;
@@ -1904,13 +1915,13 @@ async def run_tests():
                 return originalSeal(...args);
               };
               const pendingCommit = adapter.commit('docs', 'pending-50', { secret: 'não gravar após lock' }, 0);
-              await sealStarted;
+              await wait50('sealStarted', sealStarted);
               adapter.lock();
               releaseSeal();
-              const commitAfterLock = await pendingCommit;
+              const commitAfterLock = await wait50('pendingCommit', pendingCommit);
               MeuHubVault.sealStructuredRecord = originalSeal;
-              const relock = await adapter.unlock(pass);
-              const absent = await adapter.read('docs', 'pending-50');
+              const relock = await wait50('relock', adapter.unlock(pass));
+              const absent = await wait50('readAfterCommit', adapter.read('docs', 'pending-50'));
 
               adapter.lock();
               let releaseOpen;
@@ -1924,12 +1935,12 @@ async def run_tests():
                 return originalOpen(...args);
               };
               const pendingUnlock = adapter.unlock(pass);
-              await openStarted;
+              await wait50('openStarted', openStarted);
               adapter.lock();
               releaseOpen();
-              const unlockAfterLock = await pendingUnlock;
+              const unlockAfterLock = await wait50('pendingUnlock', pendingUnlock);
               MeuHubVault.openRecord = originalOpen;
-              await adapter.close();
+              await wait50('close', adapter.close());
               await new Promise(resolve => {
                 const req = indexedDB.deleteDatabase(dbName);
                 req.onsuccess = req.onerror = req.onblocked = resolve;
