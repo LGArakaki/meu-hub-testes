@@ -2118,6 +2118,49 @@ async def run_tests():
             assert res54["code"] == "STORAGE", f"res54={res54}"
             print("PASS E2E 54: falha de leitura é diferenciada de corrupção criptográfica")
 
+            print("START E2E 55: falha na atualização da revisão aborta gravação atômica", flush=True)
+            res55 = await cdp_eval(ws, 452, \"\"\"(async () => {
+              const dbName = 'mh_vault_test_e2e55';
+              const adapter = MeuHubEncryptedStorage.create({ dbName });
+              const pass = 'frase-senha isolada para testar atomicidade';
+              const initialized = await adapter.initialize(pass);
+              if (!initialized.ok) throw new Error('initialize failed: ' + initialized.code);
+              const originalPut = IDBObjectStore.prototype.put;
+              let injected = false;
+              IDBObjectStore.prototype.put = function(value, ...args) {
+                if (!injected && this.name === 'meta' && value && value.key === 'revision') {
+                  injected = true;
+                  throw new DOMException('falha simulada ao atualizar revisão', 'UnknownError');
+                }
+                return originalPut.call(this, value, ...args);
+              };
+              let failedCommit;
+              try {
+                failedCommit = await adapter.commit('docs', 'atomic-55', { value: 'must-not-partially-write' }, 0);
+              } finally {
+                IDBObjectStore.prototype.put = originalPut;
+              }
+              const revision = await adapter.getRevision();
+              const record = await adapter.read('docs', 'atomic-55');
+              await adapter.close();
+              await new Promise(resolve => {
+                const req = indexedDB.deleteDatabase(dbName);
+                req.onsuccess = req.onerror = req.onblocked = resolve;
+              });
+              return {
+                injected,
+                commitCode: failedCommit && failedCommit.code,
+                revision: revision && revision.revision,
+                recordFound: record && record.found
+              };
+            })()\"\"\")
+            assert res55["injected"] is True, f"res55={res55}"
+            assert res55["commitCode"] == "STORAGE", f"res55={res55}"
+            assert res55["revision"] == 0, f"res55={res55}"
+            assert res55["recordFound"] is False, f"res55={res55}"
+            print("PASS E2E 55: falha na revisão aborta transação sem registro parcial nem avanço de revisão")
+
+
 
 
     finally:
