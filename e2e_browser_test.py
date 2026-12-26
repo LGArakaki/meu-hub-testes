@@ -2987,6 +2987,68 @@ async def run_tests():
                 print("PASS E2E 72: crash do renderer após gravar o envelope autenticado aborta a transação sem registro parcial nem avanço de revisão")
 
 
+                # E2E 73: rejeita campos inesperados em linhas persistidas do cofre.
+                print("START E2E 73: validação estrita do schema de registros", flush=True)
+                db_name_73 = "mh_vault_test_e2e73"
+                pass_73 = "frase-senha isolada para schema estrito"
+                source_73 = codec_source + "\\n" + vault_source + "\\n" + revision_source + "\\n" + adapter_source
+                strict73_target_id, strict73_ws_url = await open_test_target(1730)
+                async with websockets.connect(strict73_ws_url, max_size=20 * 1024 * 1024) as strict73_ws:
+                    await cdp_call(strict73_ws, 1731, "Runtime.enable")
+                    await cdp_call(strict73_ws, 1732, "Page.enable")
+                    await cdp_call(strict73_ws, 1733, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
+                    ready73 = False
+                    for i in range(80):
+                        ready73 = await cdp_eval(strict73_ws, 1734 + i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                        if ready73:
+                            break
+                        await asyncio.sleep(0.15)
+                    assert ready73, "Strict-schema test tab failed to initialize"
+                    test73_expr = "(async () => { " + source_73 + """
+                      const name = """ + json.dumps(db_name_73) + """;
+                      const pass = """ + json.dumps(pass_73) + """;
+                      const a = MeuHubEncryptedStorage.create({dbName:name});
+                      const init = await a.initialize(pass);
+                      if (!init.ok) throw new Error('init73: ' + JSON.stringify(init));
+                      const saved = await a.commit('strict','record',{safe:true},0);
+                      if (!saved.ok) throw new Error('commit73: ' + JSON.stringify(saved));
+                      await a.close();
+                      const db = await new Promise((resolve,reject) => {
+                        const req = indexedDB.open(name);
+                        req.onsuccess = () => resolve(req.result);
+                        req.onerror = () => reject(req.error);
+                      });
+                      await new Promise((resolve,reject) => {
+                        const tx = db.transaction('records','readwrite');
+                        const store = tx.objectStore('records');
+                        const key = JSON.stringify(['strict','record']);
+                        const get = store.get(key);
+                        get.onsuccess = () => {
+                          const row = get.result;
+                          row.unexpected = 'must-be-rejected';
+                          store.put(row);
+                        };
+                        tx.oncomplete = resolve;
+                        tx.onabort = tx.onerror = () => reject(tx.error || new Error('mutation failed'));
+                      });
+                      db.close();
+                      const b = MeuHubEncryptedStorage.create({dbName:name});
+                      const unlocked = await b.unlock(pass);
+                      if (!unlocked.ok) throw new Error('unlock73: ' + JSON.stringify(unlocked));
+                      const result = await b.read('strict','record');
+                      await b.close();
+                      await new Promise(resolve => {
+                        const req = indexedDB.deleteDatabase(name);
+                        req.onsuccess = req.onerror = req.onblocked = resolve;
+                      });
+                      return {code:result.code || null, ok:result.ok};
+                    })()"""
+                    result73 = await cdp_eval(strict73_ws, 1820, test73_expr)
+                    assert result73["ok"] is False and result73["code"] == "CORRUPT", f"Unexpected result for unknown record field: {result73}"
+                await cdp_call(browser_ws, 1821, "Target.closeTarget", {"targetId": strict73_target_id})
+                print("PASS E2E 73: campos adicionais inesperados em registros persistidos são tratados como corrupção")
+
+
     finally:
         proc.terminate()
         server.shutdown()
