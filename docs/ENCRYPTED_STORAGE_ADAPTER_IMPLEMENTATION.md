@@ -42,7 +42,11 @@ O teste E2E isolado no Chromium cobre:
 - lock/unlock e rejeição de frase-senha incorreta;
 - rejeição de adulteração do contexto autenticado;
 - rejeição de gravação com revisão obsoleta;
-- concorrência de duas gravações com a mesma revisão: somente uma pode confirmar;\n- adulteração do contador auxiliar e do envelope de revisão (E2E 56/57);\n- concorrência entre duas instâncias independentes (E2E 58);\n- falha ao gravar o envelope autenticado com rollback integral (E2E 59);\n- inicialização simultânea em duas instâncias (E2E 60).
+- concorrência de duas gravações com a mesma revisão: somente uma pode confirmar;\n- adulteração do contador auxiliar e do envelope de revisão (E2E 56/57);\n- concorrência entre duas instâncias independentes (E2E 58);\n- falha ao gravar o envelope autenticado com rollback integral (E2E 59);\n- inicialização simultânea em duas instâncias (E2E 60);
+- falha individual em cada gravação da inicialização, sem metadados parciais (E2E 61);
+- falha individual nas três gravações do commit, com rollback atômico (E2E 62);
+- adulteração dos metadados de roteamento `store`, `id` e `revision`, com invalidação da sessão (E2E 63);
+- quota excedida simulada, rollback atômico e nova gravação válida após a falha (E2E 64).
 
 ## Limites conhecidos — não liberar para uso real
 
@@ -51,8 +55,8 @@ O teste E2E isolado no Chromium cobre:
 - O adaptador experimental aceita somente bancos com prefixo `mh_vault_test_`; essa restrição é intencional.
 - A frase-senha permanece como string em memória enquanto desbloqueado; `lock()` remove a referência do módulo, mas JavaScript não garante apagamento físico da memória.
 - Os metadados de roteamento (store, ID e revisão) ficam visíveis; conteúdo do registro e anexos ficam no envelope autenticado.
-- Ainda faltam testes de quota, interrupção, falhas em cada um dos três writes iniciais, mais cenários de múltiplas conexões, recuperação de banco e desempenho em Android físico. A alteração mais recente de leitura por snapshot único precisa passar novamente pelo CI e CodeQL.
+- A suíte automatizada atual cobre quota excedida por injeção de falha (não uma condição real de armazenamento cheio), falhas em cada um dos três writes iniciais e em cada um dos três writes do commit. CI e CodeQL concluíram com sucesso para o commit `816810b79e77f4b00c2de861caa9fb118a753f8c`. Ainda faltam testes de encerramento abrupto, recuperação após fechamento inesperado, múltiplas conexões/abas e desempenho em Android físico.
 - Não há política automática de bloqueio por inatividade nem coordenação de lock entre abas.
 - Esta implementação não substitui backups e não deve receber dados pessoais reais.
 
-**Conclusão:** esta etapa fornece um protótipo transacional com revisão global autenticada, ainda sujeito à validação da alteração mais recente, revisão adicional de falhas e validação em dispositivos reais. Ela não conclui a criptografia integral do Meu Hub e não autoriza ativação ou migração.
+**Conclusão:** esta etapa fornece um protótipo transacional com revisão global autenticada e cobertura automatizada ampliada. CI e CodeQL passaram no commit indicado acima, mas isso não substitui testes em dispositivos reais nem cobre todos os cenários de interrupção e múltiplas abas. Ela não conclui a criptografia integral do Meu Hub e não autoriza ativação ou migração.
