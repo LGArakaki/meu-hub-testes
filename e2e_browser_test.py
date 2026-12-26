@@ -3049,6 +3049,68 @@ async def run_tests():
                 print("PASS E2E 73: campos adicionais inesperados em registros persistidos são tratados como corrupção")
 
 
+                # E2E 74: rejeita payload autenticado do verificador com campos extras.
+                print("START E2E 74: validação estrita do payload do verificador", flush=True)
+                db_name_74 = "mh_vault_test_e2e74"
+                pass_74 = "frase-senha isolada para verificador"
+                source_74 = codec_source + "\n" + vault_source + "\n" + revision_source + "\n" + adapter_source
+                strict74_target_id, strict74_ws_url = await open_test_target(1740)
+                async with websockets.connect(strict74_ws_url, max_size=20 * 1024 * 1024) as strict74_ws:
+                    await cdp_call(strict74_ws, 1741, "Runtime.enable")
+                    await cdp_call(strict74_ws, 1742, "Page.enable")
+                    await cdp_call(strict74_ws, 1743, "Page.navigate", {"url": f"file://{ROOT_DIR}/index.html"})
+                    ready74 = False
+                    for i in range(80):
+                        ready74 = await cdp_eval(strict74_ws, 1744 + i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                        if ready74:
+                            break
+                        await asyncio.sleep(0.15)
+                    assert ready74, "Verifier-schema test tab failed to initialize"
+                    test74_expr = "(async () => { " + source_74 + """
+                      const name = """ + json.dumps(db_name_74) + """;
+                      const pass = """ + json.dumps(pass_74) + """;
+                      const a = MeuHubEncryptedStorage.create({dbName:name});
+                      const init = await a.initialize(pass);
+                      if (!init.ok) throw new Error('init74: ' + JSON.stringify(init));
+                      await a.close();
+                      const db = await new Promise((resolve,reject) => {
+                        const req = indexedDB.open(name);
+                        req.onsuccess = () => resolve(req.result);
+                        req.onerror = () => reject(req.error);
+                      });
+                      const forgedEnvelope = await MeuHubVault.sealRecord(
+                        {purpose:'MeuHubEncryptedStorageVerifier',version:1,unexpected:true},
+                        pass, '1', undefined,
+                        {store:'meta',id:'verifier',revision:1}
+                      );
+                      await new Promise((resolve,reject) => {
+                        const tx = db.transaction('meta','readwrite');
+                        const store = tx.objectStore('meta');
+                        const get = store.get('verifier');
+                        get.onsuccess = () => {
+                          const row = get.result;
+                          row.envelope = forgedEnvelope;
+                          store.put(row);
+                        };
+                        tx.oncomplete = resolve;
+                        tx.onabort = tx.onerror = () => reject(tx.error || new Error('mutation failed'));
+                      });
+                      db.close();
+                      const b = MeuHubEncryptedStorage.create({dbName:name});
+                      const result = await b.unlock(pass);
+                      await b.close();
+                      await new Promise(resolve => {
+                        const req = indexedDB.deleteDatabase(name);
+                        req.onsuccess = req.onerror = req.onblocked = resolve;
+                      });
+                      return {code:result.code || null, ok:result.ok};
+                    })()"""
+                    result74 = await cdp_eval(strict74_ws, 1840, test74_expr)
+                    assert result74["ok"] is False and result74["code"] == "CORRUPT", f"Unexpected result for extra verifier payload field: {result74}"
+                await cdp_call(browser_ws, 1841, "Target.closeTarget", {"targetId": strict74_target_id})
+                print("PASS E2E 74: payload autenticado do verificador com campo extra é rejeitado como corrupção")
+
+
     finally:
         proc.terminate()
         server.shutdown()
