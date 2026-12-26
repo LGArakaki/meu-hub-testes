@@ -1870,6 +1870,69 @@ async def run_tests():
             assert res49["successCount"] == 1 and res49["conflictCount"] == 1, f"res49={res49}"
             print("PASS E2E 49: Adaptador criptografado isolado, Blob, lock/unlock, adulteração e CAS concorrente verificados")
 
+            
+            # Test 50: lock invalida operações criptográficas pendentes
+            res50 = await cdp_eval(ws, 447, """(async () => {
+              const dbName = 'mh_vault_test_e2e50';
+              const pass = 'frase-senha isolada para teste de bloqueio';
+              const adapter = MeuHubEncryptedStorage.create({ dbName });
+              const init = await adapter.initialize(pass);
+              if (!init.ok) throw new Error('init50: ' + JSON.stringify(init));
+
+              let releaseSeal;
+              let signalSeal;
+              const sealGate = new Promise(resolve => { releaseSeal = resolve; });
+              const sealStarted = new Promise(resolve => { signalSeal = resolve; });
+              const originalSeal = MeuHubVault.sealStructuredRecord;
+              MeuHubVault.sealStructuredRecord = async (...args) => {
+                signalSeal();
+                await sealGate;
+                return originalSeal(...args);
+              };
+              const pendingCommit = adapter.commit('docs', 'pending-50', { secret: 'não gravar após lock' }, 0);
+              await sealStarted;
+              adapter.lock();
+              releaseSeal();
+              const commitAfterLock = await pendingCommit;
+              MeuHubVault.sealStructuredRecord = originalSeal;
+              const relock = await adapter.unlock(pass);
+              const absent = await adapter.read('docs', 'pending-50');
+
+              adapter.lock();
+              let releaseOpen;
+              let signalOpen;
+              const openGate = new Promise(resolve => { releaseOpen = resolve; });
+              const openStarted = new Promise(resolve => { signalOpen = resolve; });
+              const originalOpen = MeuHubVault.openRecord;
+              MeuHubVault.openRecord = async (...args) => {
+                signalOpen();
+                await openGate;
+                return originalOpen(...args);
+              };
+              const pendingUnlock = adapter.unlock(pass);
+              await openStarted;
+              adapter.lock();
+              releaseOpen();
+              const unlockAfterLock = await pendingUnlock;
+              MeuHubVault.openRecord = originalOpen;
+              await adapter.close();
+              await new Promise(resolve => {
+                const req = indexedDB.deleteDatabase(dbName);
+                req.onsuccess = req.onerror = req.onblocked = resolve;
+              });
+              return {
+                init: init.ok,
+                commitCode: commitAfterLock.code,
+                relock: relock.ok,
+                absent: absent.ok && absent.found === false,
+                unlockCode: unlockAfterLock.code
+              };
+            })()""")
+            assert res50["init"] and res50["commitCode"] == "LOCKED", f"res50={res50}"
+            assert res50["relock"] and res50["absent"], f"res50={res50}"
+            assert res50["unlockCode"] == "LOCKED", f"res50={res50}"
+            print("PASS E2E 50: lock invalida commit e unlock pendentes; nenhuma gravação ocorre após bloqueio")
+
     finally:
         proc.terminate()
         server.shutdown()
