@@ -19,6 +19,7 @@ Não existe, na arquitetura atual, uma API própria ou sincronização remota de
 | `documentos.js` | Scanner, imagens/PDF, OCR, categorias, validade e vínculo com holerites |
 | `dashboard.js` | Indicadores, alertas e atividade recente |
 | `backup.js` | Exportação/restauração criptografada MHBK1/MHBK2, JSON legado e recuperação |
+| `vault.js` | Primitives isolados do envelope criptográfico local MHBV V1; ainda não integrado ao armazenamento |
 | `sw.js` | Cache offline, atualização do PWA e tratamento de recursos |
 | `fallbacks.js` | Fallbacks para bibliotecas opcionais quando não carregam |
 
@@ -61,7 +62,11 @@ As versões fixadas reduzem variação entre builds, mas não substituem auditor
 
 A restauração JSON é um caminho legado separado e requer validação adicional de campos internos e limites de conteúdo.
 
-## 7. Testes
+## 7. Cofre local — estado da implementação
+
+O módulo `vault.js` implementa primitives de AES-256-GCM/PBKDF2 e autenticação de metadados, mas não é carregado pelo HTML e não lê nem grava dados. O estado principal e os anexos permanecem sem criptografia em repouso. A migração assíncrona e a ativação do cofre dependem da conversão coordenada dos chamadores, persistência transacional, recuperação e rollback.
+
+## 8. Testes
 
 - `test_calculations.js`: cálculos de ponto e consolidação financeira.
 - `test_storage_history.js`: falhas de armazenamento, rollback e histórico.
@@ -71,7 +76,7 @@ A restauração JSON é um caminho legado separado e requer validação adiciona
 
 O workflow `.github/workflows/ci.yml` executa validações e testes em push e pull request. O status final do E2E deve ser conferido no próprio GitHub Actions.
 
-## 8. Preparação para a próxima evolução
+## 9. Preparação para a próxima evolução
 
 A interface atual concentra aproximadamente 201 KB de HTML em `index.html`, com navegação repetida entre views e módulos de domínio carregados como scripts globais. A próxima evolução deve usar um shell único e módulos com contratos explícitos, mas a extração de código e o redesign visual ficam bloqueados até a conclusão das etapas de segurança e persistência.
 
