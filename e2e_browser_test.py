@@ -2614,6 +2614,24 @@ async def run_tests():
             assert res66["revision"] == 1 and res66["wrongUnlockCode"] == "BAD_PASSPHRASE_OR_CORRUPT", f"res66={res66}"
             print("PASS E2E 66: nova instância recupera dados íntegros após close e rejeita senha incorreta")
 
+            
+            print("START E2E 67: persistência criptografada após reload real do navegador", flush=True)
+            res67a = await cdp_eval(ws, 464, "(async () => { " + codec_source + "\\n" + vault_source + "\\n" + revision_source + "\\n" + adapter_source + "\\n const dbName = 'mh_vault_test_e2e67'; const adapter = MeuHubEncryptedStorage.create({ dbName }); const pass = 'frase-senha isolada para reload real'; const init = await adapter.initialize(pass); if (!init.ok) throw new Error('init67: ' + JSON.stringify(init)); const saved = await adapter.commit('docs', 'reload-67', { marker: 'persistiu-apos-reload', numbers: [13, 17, 19] }, 0); if (!saved.ok) throw new Error('commit67: ' + JSON.stringify(saved)); const closed = await adapter.close(); return { init: init.ok, saved: saved.ok, closed: closed.ok, revision: saved.revision }; })()");
+            assert res67a["init"] and res67a["saved"] and res67a["closed"] and res67a["revision"] == 1, f"res67a={res67a}"
+            await cdp_call(ws, 465, "Page.reload")
+            ready67 = False
+            for i in range(60):
+                ready67 = await cdp_eval(ws, 466 + i, "document.readyState === 'complete' && typeof renderDashboard === 'function'")
+                if ready67:
+                    break
+                await asyncio.sleep(0.2)
+            assert ready67, "App failed to initialize after E2E 67 browser reload"
+            res67b = await cdp_eval(ws, 530, "(async () => { " + codec_source + "\\n" + vault_source + "\\n" + revision_source + "\\n" + adapter_source + "\\n const dbName = 'mh_vault_test_e2e67'; const adapter = MeuHubEncryptedStorage.create({ dbName }); const unlocked = await adapter.unlock('frase-senha isolada para reload real'); const record = unlocked.ok ? await adapter.read('docs', 'reload-67') : null; const revision = unlocked.ok ? await adapter.getRevision() : null; await adapter.close(); await new Promise(resolve => { const req = indexedDB.deleteDatabase(dbName); req.onsuccess = req.onerror = req.onblocked = resolve; }); return { unlocked: unlocked.ok, found: !!(record && record.found), marker: record && record.value && record.value.marker, numbers: record && record.value && record.value.numbers, revision: revision && revision.revision }; })()");
+            assert res67b["unlocked"] and res67b["found"], f"res67b={res67b}"
+            assert res67b["marker"] == "persistiu-apos-reload" and res67b["numbers"] == [13, 17, 19], f"res67b={res67b}"
+            assert res67b["revision"] == 1, f"res67b={res67b}"
+            print("PASS E2E 67: cofre IndexedDB recupera registro íntegro após reload real do navegador")
+
     finally:
         proc.terminate()
         server.shutdown()
