@@ -256,11 +256,18 @@
             expireIdleSession(monitor);
             return;
           }
-          const hiddenWallElapsed = nowWall - monitor.hiddenWall;
-          const hiddenMonoElapsed = nowMono - monitor.hiddenMono;
-          monitor.hiddenCompensation += Math.max(0, hiddenWallElapsed - hiddenMonoElapsed);
-          monitor.hiddenWall = null;
-          monitor.hiddenMono = null;
+          if (monitor.hiddenWall !== null) {
+            const hiddenWallElapsed = nowWall - monitor.hiddenWall;
+            const hiddenMonoElapsed = nowMono - monitor.hiddenMono;
+            if (!Number.isFinite(hiddenWallElapsed) || !Number.isFinite(hiddenMonoElapsed) ||
+                hiddenWallElapsed < 0 || hiddenMonoElapsed < 0) {
+              expireIdleSession(monitor);
+              return;
+            }
+            monitor.hiddenCompensation += Math.max(0, hiddenWallElapsed - hiddenMonoElapsed);
+            monitor.hiddenWall = null;
+            monitor.hiddenMono = null;
+          }
           check();
         }
       };
