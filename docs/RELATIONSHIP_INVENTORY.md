@@ -44,3 +44,15 @@ IDs e referências devem ser verificados sem apagar, reescrever ou "consertar" a
 - Confirmar o esquema real de depósitos de metas e conferências de pagamento.
 - Criar fixtures com relações válidas, opcionais, arquivadas e quebradas.
 - Implementar validador semântico puro e testes unitários sem alterar o formato MHBK2 nem o schema persistido.
+
+## Identidade de IDs e resultado dos testes
+
+A detecção de IDs duplicados no diagnóstico utiliza identidade tipada: o tipo primitivo faz parte da chave canônica. Assim, o número `1` e a string `"1"` são identificadores distintos para a regra de duplicidade, em alinhamento com a validação estrutural de importação.
+
+A busca conservadora de referências operacionais continua normalizando os IDs para texto (`String(id)), preservando o comportamento legado dessa primeira camada diagnóstica. Essa diferença é intencional: a regra de duplicidade não deve produzir falso positivo entre tipos distintos, enquanto a resolução de referências permanece compatível até que os modelos históricos sejam formalmente especificados.
+
+**Regressão coberta:** fixture com `companies: [{ id: 1 }, { id: "1" }]` não deve produzir `DUPLICATE_ID`.
+
+**Evidência automatizada:** no commit `8e453b5a0f26379b2c35871c71b7fd99c36f3431`, o workflow de CI [52022825037](https://github.com/LGArakaki/meu-hub-testes/actions/runs/52022825037) concluiu com sucesso, incluindo o step `Run relationship validation tests` e a suíte offline de navegador. O CodeQL [52022825043](https://github.com/LGArakaki/meu-hub-testes/actions/runs/52022825043) também concluiu com sucesso.
+
+Esta evidência confirma apenas a regressão automatizada descrita; não amplia as regras semânticas do validador, não ativa bloqueios de importação/restauração e não comprova comportamento em dispositivos físicos.
