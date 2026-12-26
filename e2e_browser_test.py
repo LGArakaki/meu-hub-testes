@@ -3560,9 +3560,9 @@ async def run_tests():
                     "window.__idleWarningCount=0;document.addEventListener('meuhub:vault-idle-warning',()=>window.__idleWarningCount++,{once:true});" +
                     "const r=await a.initialize('" + idle_pass + "');window.__idleClock.advance(270001);return {ok:r.ok};})()")
                 assert warn["ok"], f"E92 setup: {warn}"
-                await asyncio.sleep(1.2)
-                warning_seen = await cdp_eval(ws, 8405, "window.__idleWarningCount||0")
-                warning_check = await cdp_eval(ws, 8406, "window.__mhWarn.getRevision().then(r=>({ok:r.ok,code:r.code||null}))")
+                await cdp_eval(ws, 8405, "document.dispatchEvent(new Event('visibilitychange'))")
+                warning_seen = await cdp_eval(ws, 8406, "window.__idleWarningCount||0")
+                warning_check = await cdp_eval(ws, 8407, "window.__mhWarn.getRevision().then(r=>({ok:r.ok,code:r.code||null}))")
                 assert warning_seen == 1 and warning_check["ok"], f"E92 warning/session state: count={warning_seen}, result={warning_check}"
                 print("PASS E2E 92: sessão permanece ativa no marco do aviso; aviso não provoca bloqueio")
 
