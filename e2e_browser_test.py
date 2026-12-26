@@ -2508,6 +2508,63 @@ async def run_tests():
             assert res64["finalRevision"] == 1, f"res64={res64}"
             print("PASS E2E 64: quota simulada aborta atomicamente e permite nova gravação íntegra")
 
+            
+            print("START E2E 65: close durante commit aborta a transação e preserva o estado", flush=True)
+            res65 = await cdp_eval(ws, 462, """(async () => {
+              const dbName = 'mh_vault_test_e2e65';
+              const pass = 'frase-senha isolada para teste de fechamento';
+              const adapter = MeuHubEncryptedStorage.create({ dbName });
+              const init = await adapter.initialize(pass);
+              if (!init.ok) throw new Error('init65: ' + JSON.stringify(init));
+              const originalPut = IDBObjectStore.prototype.put;
+              let injected = false;
+              let closePromise = null;
+              IDBObjectStore.prototype.put = function(value, ...args) {
+                const request = originalPut.call(this, value, ...args);
+                if (!injected && this.name === 'records') {
+                  injected = true;
+                  closePromise = adapter.close();
+                }
+                return request;
+              };
+              let failed;
+              try {
+                failed = await adapter.commit('docs', 'close-65', { value: 'must-not-persist' }, 0);
+              } finally {
+                IDBObjectStore.prototype.put = originalPut;
+              }
+              if (closePromise) await closePromise;
+              const raw = await new Promise((resolve, reject) => {
+                const req = indexedDB.open(dbName);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+              });
+              const tx = raw.transaction(['meta', 'records'], 'readonly');
+              const revisionRequest = tx.objectStore('meta').get('revision');
+              const recordRequest = tx.objectStore('records').get(JSON.stringify(['docs', 'close-65']));
+              const rows = await Promise.all([
+                new Promise((resolve, reject) => { revisionRequest.onsuccess = () => resolve(revisionRequest.result); revisionRequest.onerror = () => reject(revisionRequest.error); }),
+                new Promise((resolve, reject) => { recordRequest.onsuccess = () => resolve(recordRequest.result); recordRequest.onerror = () => reject(recordRequest.error); })
+              ]);
+              await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = tx.onabort = () => reject(tx.error); });
+              raw.close();
+              await new Promise(resolve => {
+                const req = indexedDB.deleteDatabase(dbName);
+                req.onsuccess = req.onerror = req.onblocked = resolve;
+              });
+              return {
+                injected,
+                closeCompleted: !!closePromise,
+                resultCode: failed && failed.code,
+                revision: rows[0] && rows[0].value,
+                recordExists: !!rows[1]
+              };
+            })()""")
+            assert res65["injected"] is True and res65["closeCompleted"] is True, f"res65={res65}"
+            assert res65["resultCode"] == "LOCKED", f"res65={res65}"
+            assert res65["revision"] == 0 and res65["recordExists"] is False, f"res65={res65}"
+            print("PASS E2E 65: close durante commit aborta a transação sem persistência parcial")
+
     finally:
         proc.terminate()
         server.shutdown()
