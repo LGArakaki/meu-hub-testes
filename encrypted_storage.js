@@ -152,7 +152,7 @@
       if (!hasExactKeys(row, ['key', 'envelope']) || row.key !== CATALOG_KEY || !row.envelope)
         throw new Error('Manifesto autenticado ausente ou malformado.');
       const opened = await root.MeuHubVault.openRecord(row.envelope, secret,
-        { store: 'meta', id: CATALOG_KEY, revision });
+        { store: 'meta', id: CATALOG_KEY, revision: revision + 1 });
       if (!validCatalogPayload(opened.value, revision)) throw new Error('Payload do manifesto inválido.');
       return opened.value;
     }
