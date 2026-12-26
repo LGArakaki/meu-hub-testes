@@ -42,12 +42,16 @@ function validateStateRelationships(input) {
     rows.forEach((row, index) => {
       if (!row || typeof row !== 'object' || Array.isArray(row) || row.id === undefined || row.id === null || row.id === '') return;
       const id = String(row.id);
-      if (seen.has(id)) {
+      // Match the import validator's typed identity: numeric 1 and string "1"
+      // are distinct legacy identifiers and must not be diagnosed as duplicates.
+      const canonicalId = typeof row.id + ':' + id;
+      if (seen.has(canonicalId)) {
         add('DUPLICATE_ID', 'warning', path + '[' + index + '].id',
-          'ID duplicado na coleção ' + path + ' (primeira ocorrência no índice ' + seen.get(id) + ').');
+          'ID duplicado na coleção ' + path + ' (primeira ocorrência no índice ' + seen.get(canonicalId) + ').');
       } else {
-        seen.set(id, index);
+        seen.set(canonicalId, index);
       }
+      // Keep string-normalized lookup for conservative legacy relationship matching.
       ids.add(id);
     });
     indexes[path] = ids;
