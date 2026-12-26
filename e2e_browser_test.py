@@ -2346,10 +2346,9 @@ async def run_tests():
               }
               return results;
             })()""")
-            assert res61.length === 3, f"res61={res61}"
-            for (const item of res61) {
-              assert item["injected"] is True and item["code"] == "STORAGE" and item["rows"] == 0, f"res61={res61}"
-            }
+            assert len(res61) == 3, f"res61={res61}"
+            for item in res61:
+                assert item["injected"] is True and item["code"] == "STORAGE" and item["rows"] == 0, f"res61={res61}"
             print("PASS E2E 61: falha em verifier/revision/revisionEnvelope aborta toda a inicialização")
 
     finally:
