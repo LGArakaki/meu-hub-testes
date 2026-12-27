@@ -875,6 +875,10 @@
         const toAccId = document.getElementById('tx-to-account').value;
         const fromAcc = (state.finance.accounts || []).find(a => a.id === accId);
         const toAcc = (state.finance.accounts || []).find(a => a.id === toAccId);
+        if (type === 'transfer' && (!fromAcc || !toAcc || fromAcc.archived || toAcc.archived)) {
+          showToast('Selecione duas contas ativas para transferir.', 'error');
+          return;
+        }
         if (type === 'transfer' && accId === toAccId) {
           showToast('Escolha contas diferentes para transferir.', 'error');
           return;
@@ -882,13 +886,27 @@
         const fromCurr = normalizeCurrencyCode(fromAcc ? fromAcc.currency : document.getElementById('tx-currency').value);
         const toCurr = normalizeCurrencyCode(toAcc ? toAcc.currency : fromCurr);
         const isCrossCurr = type === 'transfer' && fromAcc && toAcc && fromCurr !== toCurr;
-        const totalAmt = Number(document.getElementById('tx-amount').value) || 0;
+        let totalAmt = Number(document.getElementById('tx-amount').value) || 0;
+        if (type === 'transfer') {
+          try {
+            totalAmt = splitMoneyIntoInstallments(totalAmt, 1, fromCurr)[0];
+          } catch (error) {
+            showToast(error && error.message ? error.message : 'Informe um valor de origem positivo e válido.', 'error');
+            return;
+          }
+        }
         let toAmt = totalAmt;
         let fxMeta = {};
         if (isCrossCurr) {
           toAmt = Number(document.getElementById('tx-to-amount').value);
-          if (!(toAmt > 0)) {
-            showToast(`Informe o valor creditado em ${toCurr} na conta destino.`, 'error');
+          if (!Number.isFinite(toAmt) || !(toAmt > 0)) {
+            showToast(`Informe um valor creditado positivo e válido em ${toCurr}.`, 'error');
+            return;
+          }
+          try {
+            toAmt = splitMoneyIntoInstallments(toAmt, 1, toCurr)[0];
+          } catch (error) {
+            showToast(error && error.message ? error.message : 'O valor de destino não é válido para a moeda selecionada.', 'error');
             return;
           }
           const fxCheck = findFxRate(fromCurr, toCurr, (state.finance && state.finance.fxRates) || []);
@@ -899,7 +917,20 @@
               return;
             }
           }
-          const fee = Number(document.getElementById('tx-fx-fee').value) || 0;
+          const feeInput = Number(document.getElementById('tx-fx-fee').value) || 0;
+          if (!Number.isFinite(feeInput) || feeInput < 0) {
+            showToast('A tarifa deve ser um valor finito e não negativo.', 'error');
+            return;
+          }
+          let fee = 0;
+          if (feeInput > 0) {
+            try {
+              fee = splitMoneyIntoInstallments(feeInput, 1, fromCurr)[0];
+            } catch (error) {
+              showToast(error && error.message ? error.message : 'A tarifa não é válida para a moeda de origem.', 'error');
+              return;
+            }
+          }
           const fxSrc = document.getElementById('tx-fx-source').value.trim() || (fxCheck ? fxCheck.source : 'Manual');
           fxMeta = {
             fxRateUsed: totalAmt > 0 ? Number((toAmt / totalAmt).toFixed(6)) : (fxCheck ? fxCheck.rate : null),

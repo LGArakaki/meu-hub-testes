@@ -238,3 +238,13 @@ Esta seção registra o estado observado **antes** da integração da seção 13
 - O arredondamento decimal é explícito (metade para cima para valores positivos) e considera as casas decimais da moeda: BRL/USD/EUR usam duas; JPY usa zero.
 - **Validação automatizada aprovada:** commit 6e7857277e9a77c49a2cb526622ea86008524022; CI 52029127051 success; CodeQL 52029127019 success.
 - Nenhum registro histórico foi recalculado ou migrado. A regra só atua em novos envios dos formulários.
+
+
+## 14. Validação e precisão de transferências multi-moeda — 2026-12-27
+
+- A transferência agora exige duas contas ativas e distintas; conta de origem/destino ausente ou arquivada é recusada antes da gravação.
+- O valor de origem é validado como positivo/finito e normalizado para a precisão da moeda de origem. Em transferências entre moedas, o valor de destino também é validado e normalizado para a moeda de destino.
+- A tarifa cambial deve ser finita e não negativa. Quando positiva, é normalizada para a precisão da moeda de origem; zero continua permitido.
+- A taxa efetiva e a taxa utilizada são calculadas sobre os valores normalizados que serão persistidos, evitando divergência entre metadados de câmbio e valores registrados.
+- Testes E2E 106–109 cobrem JPY → BRL, BRL → JPY, arredondamento do destino para duas/zero casas, origem zero e tarifa negativa. A aprovação depende da CI e CodeQL deste commit.
+- Nenhum registro histórico, formato de backup ou schema foi alterado. A validação atua apenas em novas transferências pelo formulário.

@@ -3734,6 +3734,47 @@ async def run_tests():
                 assert zero_card == 0, f"E105 zero-value card installments were accepted: {zero_card}"
                 print("PASS E2E 105: compra no cartão recusa parcelas de valor zero")
 
+                # E106: transferência JPY -> BRL normaliza destino e tarifa na precisão de cada moeda.
+                transfer_brl = await cdp_eval(ws, 8505,
+                    "(async()=>{state.finance.baseCurrency='JPY';state.finance.accounts=[{id:'acc_e106_jpy',name:'Conta JPY',currency:'JPY',balance:100000},{id:'acc_e106_brl',name:'Conta BRL',currency:'BRL',balance:0}];state.finance.transactions=[];state.finance.fxRates=[];renderFinanceHub();" +
+                    "document.getElementById('btn-add-transaction-top').click();document.getElementById('tx-type').value='transfer';document.getElementById('tx-type').dispatchEvent(new Event('change'));" +
+                    "document.getElementById('tx-account').value='acc_e106_jpy';document.getElementById('tx-account').dispatchEvent(new Event('change'));" +
+                    "document.getElementById('tx-to-account').value='acc_e106_brl';document.getElementById('tx-to-account').dispatchEvent(new Event('change'));" +
+                    "document.getElementById('tx-date').value='2026-12-27';document.getElementById('tx-desc').value='E106 câmbio JPY BRL';document.getElementById('tx-amount').value='30000';" +
+                    "document.getElementById('tx-to-amount').value='1000.005';document.getElementById('tx-fx-fee').value='300';" +
+                    "document.getElementById('form-transaction').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));" +
+                    "const t=state.finance.transactions.find(x=>x.desc.startsWith('E106'));return t?{amount:t.amount,toAmount:t.toAmount,toCurrency:t.toCurrency,fxFee:t.fxFee,fxRateUsed:t.fxRateUsed}:null;})()")
+                assert transfer_brl == {"amount":30000,"toAmount":1000.01,"toCurrency":"BRL","fxFee":300,"fxRateUsed":0.033334}, f"E106 JPY to BRL transfer precision: {transfer_brl}"
+                print("PASS E2E 106: transferência JPY/BRL respeita casas decimais de origem e destino")
+
+                # E107/E108: transferência recusa valor de origem zero e tarifa negativa.
+                transfer_zero = await cdp_eval(ws, 8506,
+                    "(()=>{document.getElementById('btn-add-transaction-top').click();document.getElementById('tx-type').value='transfer';document.getElementById('tx-type').dispatchEvent(new Event('change'));" +
+                    "document.getElementById('tx-account').value='acc_e106_jpy';document.getElementById('tx-account').dispatchEvent(new Event('change'));document.getElementById('tx-to-account').value='acc_e106_brl';document.getElementById('tx-to-account').dispatchEvent(new Event('change'));" +
+                    "document.getElementById('tx-date').value='2026-12-27';document.getElementById('tx-desc').value='E107 origem zero';document.getElementById('tx-amount').value='0';document.getElementById('tx-to-amount').value='1000';" +
+                    "document.getElementById('tx-fx-fee').value='0';document.getElementById('form-transaction').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));" +
+                    "return state.finance.transactions.filter(x=>x.desc.startsWith('E107')).length;})()")
+                assert transfer_zero == 0, f"E107 zero source transfer was accepted: {transfer_zero}"
+                transfer_fee = await cdp_eval(ws, 8507,
+                    "(()=>{document.getElementById('btn-add-transaction-top').click();document.getElementById('tx-type').value='transfer';document.getElementById('tx-type').dispatchEvent(new Event('change'));" +
+                    "document.getElementById('tx-account').value='acc_e106_jpy';document.getElementById('tx-account').dispatchEvent(new Event('change'));document.getElementById('tx-to-account').value='acc_e106_brl';document.getElementById('tx-to-account').dispatchEvent(new Event('change'));" +
+                    "document.getElementById('tx-date').value='2026-12-27';document.getElementById('tx-desc').value='E108 tarifa negativa';document.getElementById('tx-amount').value='30000';document.getElementById('tx-to-amount').value='1000';" +
+                    "document.getElementById('tx-fx-fee').value='-1';document.getElementById('form-transaction').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));" +
+                    "return state.finance.transactions.filter(x=>x.desc.startsWith('E108')).length;})()")
+                assert transfer_fee == 0, f"E108 negative transfer fee was accepted: {transfer_fee}"
+                print("PASS E2E 107-108: transferência recusa origem zero e tarifa negativa")
+
+                # E109: transferência BRL -> JPY arredonda o destino para unidade inteira.
+                transfer_jpy = await cdp_eval(ws, 8508,
+                    "(()=>{state.finance.accounts=[{id:'acc_e109_brl',name:'Conta BRL',currency:'BRL',balance:1000},{id:'acc_e109_jpy',name:'Conta JPY',currency:'JPY',balance:0}];renderFinanceHub();" +
+                    "document.getElementById('btn-add-transaction-top').click();document.getElementById('tx-type').value='transfer';document.getElementById('tx-type').dispatchEvent(new Event('change'));" +
+                    "document.getElementById('tx-account').value='acc_e109_brl';document.getElementById('tx-account').dispatchEvent(new Event('change'));document.getElementById('tx-to-account').value='acc_e109_jpy';document.getElementById('tx-to-account').dispatchEvent(new Event('change'));" +
+                    "document.getElementById('tx-date').value='2026-12-27';document.getElementById('tx-desc').value='E109 câmbio BRL JPY';document.getElementById('tx-amount').value='1000';" +
+                    "document.getElementById('tx-to-amount').value='1.5';document.getElementById('tx-fx-fee').value='0.5';document.getElementById('form-transaction').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));" +
+                    "const t=state.finance.transactions.find(x=>x.desc.startsWith('E109'));return t?{amount:t.amount,toAmount:t.toAmount,toCurrency:t.toCurrency,fxFee:t.fxFee,fxRateUsed:t.fxRateUsed}:null;})()")
+                assert transfer_jpy == {"amount":1000,"toAmount":2,"toCurrency":"JPY","fxFee":0.5,"fxRateUsed":0.002}, f"E109 BRL to JPY transfer precision: {transfer_jpy}"
+                print("PASS E2E 109: transferência BRL/JPY respeita precisão zero-casas do iene")
+
     finally:
         proc.terminate()
         server.shutdown()
