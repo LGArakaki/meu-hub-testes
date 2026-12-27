@@ -54,6 +54,9 @@ jobs:
       - name: Run relationship validation tests
         run: node test_relationship_validation.js
 
+      - name: Run financial transaction diagnostics tests
+        run: node test_financial_validation.js
+
       - name: Run finance import date tests
         run: node test_finance_import.js
 

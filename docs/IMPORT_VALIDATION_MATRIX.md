@@ -249,3 +249,12 @@ Esta seção registra o estado observado **antes** da integração da seção 13
 - Testes E2E 106–109 cobrem JPY → BRL, BRL → JPY, arredondamento do destino para duas/zero casas, origem zero e tarifa negativa. Os logs do workflow CI 52029578074 confirmam os cenários e a suíte completa aprovados; CodeQL 52029578112 também concluiu com sucesso.
 - **Validação automatizada aprovada:** commit fb7ea6751a025ca83aeac35cb1463e574b28f472; CI 52029578074 success; CodeQL 52029578112 success.
 - Nenhum registro histórico, formato de backup ou schema foi alterado. A validação atua apenas em novas transferências pelo formulário.
+
+
+## 15. Diagnóstico financeiro semântico somente leitura — 2026-12-27
+
+- Criado financial_validation.js com validateFinancialTransactions(finance), separado da validação estrutural do backup e do diagnóstico de relacionamentos.
+- A rotina emite apenas warnings para valores não positivos/não finitos, datas ISO impossíveis, precisão incompatível com JPY/BRL/USD/EUR, moedas desconhecidas, referências de conta ausentes, transferência com mesma conta, destino incompleto/inválido e tarifa negativa/não finita.
+- Contas arquivadas continuam válidas para referências históricas porque permanecem na coleção. Referências externas nulas não são tratadas como órfãs. Vínculos polimórficos invEventId/cardInvoiceId não são inferidos nem reparados.
+- A rotina não altera estado, não é chamada pelo importador/restaurador e não bloqueia backups. É uma camada de diagnóstico independente para medir anomalias antes de qualquer decisão de compatibilidade.
+- Testes unitários usam fixtures sintéticas válidas e inválidas e verificam a ausência de mutação. A aprovação depende da CI e CodeQL deste commit.
