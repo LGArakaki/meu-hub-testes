@@ -105,6 +105,7 @@
     function lock() {
       if (lockPromise) return lockPromise;
       if (phase === 'closed') return Promise.resolve({ ok: false, code: 'CLOSED' });
+      if (phase === 'closing') return Promise.resolve({ ok: false, code: 'CLOSING' });
       phase = 'locking';
       lockPromise = enqueue(async () => {
         try {
