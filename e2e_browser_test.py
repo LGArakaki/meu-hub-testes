@@ -3688,6 +3688,52 @@ async def run_tests():
                 await cdp_eval(ws, 8443, "(async()=>{const q=indexedDB.deleteDatabase('" + clean_db + "');await new Promise(r=>{q.onsuccess=q.onerror=q.onblocked=r;});})()")
                 print("PASS E2E 100: lock/close limpam o monitor e callback antigo não afeta sessão renovada")
 
+                # E101: lançamento parcelado preserva o total em BRL.
+                tx_split = await cdp_eval(ws, 8500,
+                    "(async()=>{state.finance.baseCurrency='BRL';state.finance.accounts=[{id:'acc_e101',name:'Conta BRL',currency:'BRL',balance:0}];state.finance.transactions=[];state.finance.cards=[];renderFinanceHub();" +
+                    "document.getElementById('btn-add-transaction-top').click();document.getElementById('tx-type').value='expense';document.getElementById('tx-date').value='2026-12-27';" +
+                    "document.getElementById('tx-desc').value='E101 parcelamento';document.getElementById('tx-currency').value='BRL';document.getElementById('tx-amount').value='100';" +
+                    "document.getElementById('tx-installments').value='3';document.getElementById('tx-account').value='acc_e101';" +
+                    "document.getElementById('form-transaction').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));" +
+                    "const rows=state.finance.transactions.filter(t=>t.desc.startsWith('E101'));return {amounts:rows.map(t=>t.amount),count:rows.length,total:Number(rows.reduce((s,t)=>s+t.amount,0).toFixed(2))};})()")
+                assert tx_split["amounts"] == [33.34, 33.33, 33.33] and tx_split["count"] == 3 and tx_split["total"] == 100, f"E101 transaction installment split: {tx_split}"
+                print("PASS E2E 101: lançamento parcelado distribui centavos e preserva o total")
+
+                # E102: compra parcelada no cartão preserva o total em BRL.
+                card_split = await cdp_eval(ws, 8501,
+                    "(async()=>{state.finance.cards=[{id:'card_e102',name:'Cartão BRL',currency:'BRL',limitTotal:10000,closingDay:15,dueDay:10}];state.finance.cardPurchases=[];renderFinanceHub();" +
+                    "document.getElementById('btn-add-card-purchase').click();document.getElementById('cp-card-id').value='card_e102';document.getElementById('cp-type').value='purchase';" +
+                    "document.getElementById('cp-desc').value='E102 compra parcelada';document.getElementById('cp-amount').value='100';document.getElementById('cp-installments').value='3';" +
+                    "document.getElementById('cp-date').value='2026-12-27';document.getElementById('form-card-purchase').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));" +
+                    "const rows=state.finance.cardPurchases.filter(p=>p.desc.startsWith('E102'));return {amounts:rows.map(p=>p.amount),count:rows.length,total:Number(rows.reduce((s,p)=>s+p.amount,0).toFixed(2))};})()")
+                assert card_split["amounts"] == [33.34, 33.33, 33.33] and card_split["count"] == 3 and card_split["total"] == 100, f"E102 card installment split: {card_split}"
+                print("PASS E2E 102: compra parcelada no cartão distribui centavos e preserva o total")
+
+                # E103/E104: handlers recusam quantidade fracionária mesmo fora da validação nativa do formulário.
+                invalid_tx = await cdp_eval(ws, 8502,
+                    "(()=>{document.getElementById('btn-add-transaction-top').click();document.getElementById('tx-type').value='expense';document.getElementById('tx-date').value='2026-12-27';" +
+                    "document.getElementById('tx-desc').value='E103 quantidade inválida';document.getElementById('tx-currency').value='BRL';document.getElementById('tx-amount').value='100';" +
+                    "document.getElementById('tx-installments').value='2.5';document.getElementById('tx-account').value='acc_e101';" +
+                    "document.getElementById('form-transaction').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));" +
+                    "return state.finance.transactions.filter(t=>t.desc.startsWith('E103')).length;})()")
+                assert invalid_tx == 0, f"E103 fractional transaction installments were accepted: {invalid_tx}"
+                invalid_card = await cdp_eval(ws, 8503,
+                    "(()=>{document.getElementById('btn-add-card-purchase').click();document.getElementById('cp-card-id').value='card_e102';document.getElementById('cp-type').value='purchase';" +
+                    "document.getElementById('cp-desc').value='E104 quantidade inválida';document.getElementById('cp-amount').value='100';document.getElementById('cp-installments').value='2.5';" +
+                    "document.getElementById('cp-date').value='2026-12-27';document.getElementById('form-card-purchase').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));" +
+                    "return state.finance.cardPurchases.filter(p=>p.desc.startsWith('E104')).length;})()")
+                assert invalid_card == 0, f"E104 fractional card installments were accepted: {invalid_card}"
+                print("PASS E2E 103-104: lançamentos e compras no cartão recusam parcelas fracionárias")
+
+                # E105: o formulário do cartão recusa parcelas que ficariam sem valor.
+                zero_card = await cdp_eval(ws, 8504,
+                    "(()=>{document.getElementById('btn-add-card-purchase').click();document.getElementById('cp-card-id').value='card_e102';document.getElementById('cp-type').value='purchase';" +
+                    "document.getElementById('cp-desc').value='E105 parcela sem valor';document.getElementById('cp-amount').value='0.01';document.getElementById('cp-installments').value='2';" +
+                    "document.getElementById('cp-date').value='2026-12-27';document.getElementById('form-card-purchase').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));" +
+                    "return state.finance.cardPurchases.filter(p=>p.desc.startsWith('E105')).length;})()")
+                assert zero_card == 0, f"E105 zero-value card installments were accepted: {zero_card}"
+                print("PASS E2E 105: compra no cartão recusa parcelas de valor zero")
+
     finally:
         proc.terminate()
         server.shutdown()

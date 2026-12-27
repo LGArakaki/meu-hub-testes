@@ -228,3 +228,12 @@ Inspeção de `financas.js`, `index.html` e `backup.js` (formulário de lançame
 - **Datas:** ambos os formulários exigem data na interface, mas o handler usa a data local atual como fallback se o campo vier vazio. A função addMonthsToLocalDateStr também possui fallback local para strings fora do formato esperado. Isso é uma tolerância de interface, não validação semântica do backup.
 - **Precisão decimal da função isolada:** a conversão para unidades mínimas agora interpreta a representação decimal do número e arredonda explicitamente, evitando casos clássicos de ponto flutuante como 1.005 virar 100 unidades por erro binário. Testes cobrem BRL e JPY.
 - **Próximo passo:** antes de integrar, implementar validação explícita de valor, quantidade inteira (1–48), moeda/precisão e data; depois usar a função de distribuição de resíduo em ambos os fluxos, com testes do DOM/handler e confirmação de que o total das parcelas permanece idêntico ao total lançado. Não recalcular registros históricos.
+
+
+## 13. Integração controlada do parcelamento monetário — 2026-12-27
+
+- O fluxo de lançamentos agora usa a distribuição em unidades mínimas para receitas e despesas parceladas. Transferências permanecem no caminho anterior, sem alteração nesta etapa.
+- O fluxo de compras, estornos e tarifas de cartão usa a função monetária com a precisão da moeda do cartão. O histórico da compra registra a soma efetivamente distribuída, após arredondamento monetário.
+- Ambos os handlers agora deixam de converter quantidades fracionárias ou fora de 1–48 em uma quantidade implícita de iterações. O helper rejeita valores não positivos/não finitos e parcelamentos que produziriam parcelas sem valor; o handler mostra erro e não grava registros.
+- Testes E2E adicionados para verificar R$ 100,00 em três parcelas nos dois formulários, recusa de quantidade fracionária e recusa de parcelas de valor zero. A aprovação final depende da CI completa e CodeQL deste commit.
+- Nenhum registro histórico foi recalculado ou migrado. A regra só atua em novos envios dos formulários.

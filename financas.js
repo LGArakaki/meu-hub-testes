@@ -909,13 +909,22 @@
             effectiveRate: (totalAmt + fee) > 0 ? Number((toAmt / (totalAmt + fee)).toFixed(6)) : null
           };
         }
-        const nInst = type === 'transfer' ? 1 : Math.max(1, Number(document.getElementById('tx-installments').value) || 1);
+        const nInst = type === 'transfer' ? 1 : Number(document.getElementById('tx-installments').value);
         const baseDateStr = document.getElementById('tx-date').value || toLocalDateStr();
         const perInst = totalAmt / nInst;
         const descBase = document.getElementById('tx-desc').value.trim();
 
         const txCat = type === 'transfer' ? 'Transferência' : document.getElementById('tx-category').value;
         const txCurrVal = type === 'transfer' ? fromCurr : normalizeCurrencyCode(document.getElementById('tx-currency').value);
+        let installmentAmounts = null;
+        if (type !== 'transfer') {
+          try {
+            installmentAmounts = splitMoneyIntoInstallments(totalAmt, nInst, txCurrVal);
+          } catch (error) {
+            showToast(error && error.message ? error.message : 'Revise o valor e a quantidade de parcelas.', 'error');
+            return;
+          }
+        }
         const ok = atomicStateUpdate((st) => {
           for (let i = 0; i < nInst; i++) {
             const instDateStr = addMonthsToLocalDateStr(baseDateStr, i);
@@ -928,7 +937,7 @@
               isInstallment: nInst > 1,
               installmentsTotal: nInst,
               installmentIndex: i + 1,
-              amount: Number(perInst.toFixed(2)),
+              amount: type === 'transfer' ? Number(perInst.toFixed(2)) : installmentAmounts[i],
               toAmount: isCrossCurr ? Number(toAmt.toFixed(2)) : undefined,
               toCurrency: isCrossCurr ? toCurr : undefined,
               ...fxMeta,
@@ -939,7 +948,7 @@
             });
             logFinHistory(`tx_${type}`, `${type === 'transfer' ? 'Transferência' : (type === 'income' ? 'Receita' : 'Despesa')}: ${descBase}`, null, {
               origin: 'Minhas Finanças', type, entityType: 'transaction', entityId: txId,
-              amount: Number(perInst.toFixed(2)), currency: txCurrVal, refId: txId, date: instDateStr
+              amount: type === 'transfer' ? Number(perInst.toFixed(2)) : installmentAmounts[i], currency: txCurrVal, refId: txId, date: instDateStr
             });
           }
         });
@@ -2381,11 +2390,20 @@
         if (!card) return;
         const cpType = document.getElementById('cp-type') ? document.getElementById('cp-type').value : 'purchase';
         const total = Number(document.getElementById('cp-amount').value) || 0;
-        const nInst = cpType === 'purchase' ? Math.max(1, Number(document.getElementById('cp-installments').value) || 1) : 1;
+        const nInst = cpType === 'purchase' ? Number(document.getElementById('cp-installments').value) : 1;
         const baseDate = document.getElementById('cp-date').value || toLocalDateStr();
         const desc = document.getElementById('cp-desc').value.trim();
         const cat = document.getElementById('cp-category').value.trim() || 'Compras';
-        const per = Number((total / nInst).toFixed(2));
+        let installmentAmounts;
+        try {
+          installmentAmounts = splitMoneyIntoInstallments(total, nInst, card.currency);
+        } catch (error) {
+          showToast(error && error.message ? error.message : 'Revise o valor e a quantidade de parcelas.', 'error');
+          return;
+        }
+        const currencyCode = normalizeCurrencyCode(card.currency);
+        const currencyDecimals = (CURRENCY_META[currencyCode] && CURRENCY_META[currencyCode].decimals) || 0;
+        const recordedTotal = Number(installmentAmounts.reduce((sum, value) => sum + value, 0).toFixed(currencyDecimals));
         const baseCycle = computeCardCycleYM(baseDate, card.closingDay);
         const ok = atomicStateUpdate((st) => {
           if (!Array.isArray(st.finance.cardPurchases)) st.finance.cardPurchases = [];
@@ -2400,13 +2418,13 @@
               invoiceYM: invYM,
               desc: nInst > 1 ? `${desc} (${i + 1}/${nInst})` : desc,
               category: cat,
-              amount: per,
+              amount: installmentAmounts[i],
               currency: card.currency,
               installmentsTotal: nInst,
               installmentIndex: i + 1
             });
           }
-          logFinHistory(`card_${cpType}`, `${card.name}: ${desc}`, null, { origin: 'Cartões', type: cpType, amount: total, currency: card.currency, refId: cardId, date: baseDate });
+          logFinHistory(`card_${cpType}`, `${card.name}: ${desc}`, null, { origin: 'Cartões', type: cpType, amount: recordedTotal, currency: card.currency, refId: cardId, date: baseDate });
         });
         if (!ok) return;
         closeModal('modal-card-purchase'); renderFinanceHub(); showToast('Compra no cartão registrada!', 'success');
