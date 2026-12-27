@@ -84,6 +84,18 @@
           return { ok: false, code: 'PERSIST_FAILED', error };
         }
         if (persisted === false || (persisted && persisted.ok === false)) {
+          if (persisted && persisted.recoveryRequired === true) {
+            // Persistence may have changed durable storage without allowing
+            // the coordinator to advance its baseline or publish memory.
+            // Stop accepting transactions until the caller reloads/reconciles.
+            phase = 'locked';
+            return {
+              ok: false,
+              code: persisted.code || 'PERSIST_RECOVERY_REQUIRED',
+              recoveryRequired: true,
+              durable: persisted.durable === true
+            };
+          }
           return {
             ok: false,
             code: persisted && persisted.code ? persisted.code : 'PERSIST_FAILED'
