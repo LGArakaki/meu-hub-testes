@@ -183,6 +183,7 @@ function makeBackupEnv() {
     setTimeout, clearTimeout
   });
   vm.runInContext(calcCode, ctx);
+  vm.runInContext(commitCode, ctx);
   vm.runInContext(storageCode, ctx);
   vm.runInContext(backupCode, ctx);
   vm.runInContext('state = loadState();', ctx);
