@@ -20,6 +20,8 @@
     let revision = null;
     let loaded = false;
     let closed = false;
+    let closing = false;
+    let locking = false;
     let queue = Promise.resolve();
 
     function enqueue(operation) {
@@ -29,13 +31,13 @@
     }
 
     function stateStatus() {
-      return loaded && Number.isSafeInteger(revision)
+      return loaded && !closed && !closing && !locking && Number.isSafeInteger(revision)
         ? { ok: true, revision }
-        : { ok: false, code: closed ? 'LOCKED' : 'NOT_LOADED' };
+        : { ok: false, code: (closed || closing || locking) ? 'LOCKED' : 'NOT_LOADED' };
     }
 
     function load() {
-      if (closed) return Promise.resolve({ ok: false, code: 'LOCKED' });
+      if (closed || closing || locking) return Promise.resolve({ ok: false, code: 'LOCKED' });
       return enqueue(async () => {
         if (closed) return { ok: false, code: 'LOCKED' };
         let result;
@@ -86,7 +88,7 @@
     }
 
     function save(state) {
-      if (closed) return Promise.resolve({ ok: false, code: 'LOCKED' });
+      if (closed || closing || locking) return Promise.resolve({ ok: false, code: 'LOCKED' });
       if (!loaded || !Number.isSafeInteger(revision)) return Promise.resolve({ ok: false, code: 'NOT_LOADED' });
       let snapshot;
       try {
@@ -126,18 +128,28 @@
     }
 
     function lock() {
-      if (closed) return Promise.resolve({ ok: false, code: 'LOCKED' });
-      loaded = false;
-      revision = null;
-      return enqueue(async () => ({ ok: true }));
+      if (closed || closing) return Promise.resolve({ ok: false, code: 'LOCKED' });
+      if (locking) return queue.then(() => ({ ok: true }));
+      locking = true;
+      return enqueue(async () => {
+        loaded = false;
+        revision = null;
+        locking = false;
+        return { ok: true };
+      });
     }
 
     function close() {
-      if (closed) return Promise.resolve({ ok: true });
-      closed = true;
-      loaded = false;
-      revision = null;
-      return enqueue(async () => ({ ok: true }));
+      if (closed || closing) return Promise.resolve({ ok: true });
+      closing = true;
+      return enqueue(async () => {
+        closed = true;
+        closing = false;
+        locking = false;
+        loaded = false;
+        revision = null;
+        return { ok: true };
+      });
     }
 
     return Object.freeze({ load, save, flush, getRevision: stateStatus, lock, close });

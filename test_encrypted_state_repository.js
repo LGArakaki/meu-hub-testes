@@ -121,9 +121,24 @@ async function run() {
   const unlocked = await repository.load();
   assert.strictEqual(unlocked.state.version, 8);
 
-  await repository.close();
+  const pendingSave = repository.save({ version: 9 });
+  const lockPromise = repository.lock();
+  assert.deepStrictEqual(await repository.save({ version: 10 }), { ok: false, code: 'LOCKED' },
+    'New writes must be rejected as soon as lock is requested.');
+  assert.deepStrictEqual(await pendingSave, { ok: true, revision: 8 },
+    'A write accepted before lock is serialized before the lock boundary.');
+  assert.deepStrictEqual(await lockPromise, { ok: true });
+  assert.deepStrictEqual(repository.getRevision(), { ok: false, code: 'LOCKED' });
+  const unlockedAgain = await repository.load();
+  assert.strictEqual(unlockedAgain.state.version, 9);
+
+  const acceptedBeforeClose = repository.save({ version: 11 });
+  const closePromise = repository.close();
+  assert.deepStrictEqual(await repository.save({ version: 12 }), { ok: false, code: 'LOCKED' });
+  assert.deepStrictEqual(await acceptedBeforeClose, { ok: true, revision: 9 });
+  await closePromise;
   assert.deepStrictEqual(await repository.load(), { ok: false, code: 'LOCKED' });
-  assert.deepStrictEqual(await repository.save({ version: 8 }), { ok: false, code: 'LOCKED' });
+  assert.deepStrictEqual(await repository.save({ version: 13 }), { ok: false, code: 'LOCKED' });
   console.log('PASS: encrypted state repository serializes async snapshots, preserves CAS conflicts and never reports uncommitted writes as saved.');
 }
 
