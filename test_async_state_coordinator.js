@@ -83,6 +83,33 @@ async function run() {
   assert.strictEqual((await coordinator.transact(() => { throw new Error('mutation'); })).code, 'MUTATOR_FAILED');
   assert.deepStrictEqual(state, beforeFailure);
 
+  // A persistence adapter that reports a durable-but-unreconciled write must
+  // force the coordinator into recovery lockout.
+  let recoveryState = { value: 0 };
+  const recoveryCoordinator = create({
+    getState: () => recoveryState,
+    setState: next => { recoveryState = next; },
+    persist: async () => ({
+      ok: false,
+      code: 'BASELINE_UPDATE_FAILED',
+      durable: true,
+      recoveryRequired: true
+    })
+  });
+  const recoveryResult = await recoveryCoordinator.transact(draft => { draft.value = 1; });
+  assert.deepStrictEqual(recoveryResult, {
+    ok: false,
+    code: 'BASELINE_UPDATE_FAILED',
+    durable: true,
+    recoveryRequired: true
+  });
+  assert.deepStrictEqual(recoveryState, { value: 0 });
+  assert.deepStrictEqual(recoveryCoordinator.getStatus(), { phase: 'locked' });
+  assert.deepStrictEqual(
+    await recoveryCoordinator.transact(draft => { draft.value = 2; }),
+    { ok: false, code: 'LOCKED' }
+  );
+
   // Accepted work drains before lock; new work is rejected immediately.
   // Use a second coordinator to deterministically hold a commit while locking.
   let lockedState = { count: 0 };
