@@ -377,6 +377,7 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
   // Snapshot previous state & IndexedDB stores for transactional rollback
   const prevStateSnapshot = JSON.parse(JSON.stringify(state));
   const prevWasCorrupted = storageRecoveryState.corrupted;
+  let restoredPrimaryStateSnapshot = null;
   let prevSigRaw = null;
   let prevSigReadOk = true;
   if (hasSigField) {
@@ -404,6 +405,9 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
   window.isCriticalOpRunning = true;
   try {
     state = migrateState(info.state);
+    // Keep a detached copy so an incomplete multi-store restore can leave the
+    // in-memory primary state aligned with the durable primary state, if verified.
+    restoredPrimaryStateSnapshot = JSON.parse(JSON.stringify(state));
     if (!saveState(true)) {
       throw new Error('Falha ao gravar dados principais no navegador.');
     }
@@ -465,7 +469,25 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
     }
     // Rollback transacional com rastreamento explícito por componente
     const rollbackErrors = [];
-    state = prevStateSnapshot;
+    if (prevWasCorrupted) {
+      // The prior durable primary state was already corrupt, so it cannot be
+      // restored as a trustworthy snapshot. If the attempted restore did commit,
+      // keep memory aligned with that exact durable value rather than displaying
+      // a different in-memory state. Otherwise retain the pre-operation session
+      // snapshot and keep the corruption lockout active.
+      let durablePrimaryMatchesRestored = false;
+      if (restoredPrimaryStateSnapshot) {
+        try {
+          durablePrimaryMatchesRestored =
+            localStorage.getItem(STORAGE_KEY) === JSON.stringify(restoredPrimaryStateSnapshot);
+        } catch (e) {}
+      }
+      state = durablePrimaryMatchesRestored
+        ? restoredPrimaryStateSnapshot
+        : prevStateSnapshot;
+    } else {
+      state = prevStateSnapshot;
+    }
     if (!prevWasCorrupted) {
       try {
         if (!saveState(true)) rollbackErrors.push('dados principais');
