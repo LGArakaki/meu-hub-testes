@@ -257,4 +257,5 @@ Esta seção registra o estado observado **antes** da integração da seção 13
 - A rotina emite apenas warnings para valores não positivos/não finitos, datas ISO impossíveis, precisão incompatível com JPY/BRL/USD/EUR, moedas desconhecidas, referências de conta ausentes, transferência com mesma conta, destino incompleto/inválido e tarifa negativa/não finita.
 - Contas arquivadas continuam válidas para referências históricas porque permanecem na coleção. Referências externas nulas não são tratadas como órfãs. Vínculos polimórficos invEventId/cardInvoiceId não são inferidos nem reparados.
 - A rotina não altera estado, não é chamada pelo importador/restaurador e não bloqueia backups. É uma camada de diagnóstico independente para medir anomalias antes de qualquer decisão de compatibilidade.
-- Testes unitários usam fixtures sintéticas válidas e inválidas e verificam a ausência de mutação. A aprovação depende da CI e CodeQL deste commit.
+- Testes unitários usam fixtures sintéticas válidas e inválidas e verificam a ausência de mutação. A CI 52030098467 concluiu com sucesso, incluindo o step dedicado ao diagnóstico financeiro; o CodeQL 52030098462 também concluiu com sucesso.
+- **Validação automatizada aprovada:** commit a095ac69348fa80045076d7b1f14d26901892ac2; CI 52030098467 success; CodeQL 52030098462 success.
