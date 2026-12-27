@@ -7,6 +7,7 @@ const PIN_STORAGE_KEY = 'meu_hub_testes_pin_v1';
 const PIN_ERROR_KEY = 'meu_hub_testes_pin_err_v1';
 const PIN_WAIT_KEY = 'meu_hub_testes_pin_wait_v1';
 const STORAGE_MIGRATION_KEY = 'meu_hub_testes_legacy_storage_migrated_v1';
+const SIGNATURE_STORAGE_MIGRATION_KEY = 'meu_hub_testes_signature_storage_migrated_v1';
 const CURRENT_SCHEMA_VERSION = '3.8';
 const IDB_NAME = 'meu_hub_testes_files_db_v1';
 const IDB_STORE = 'payslips';
@@ -34,22 +35,35 @@ function setIndexedDBDegradedFlag(key, value) {
 
 function migrateLegacyLocalStorageKeys() {
   try {
-    if (localStorage.getItem(STORAGE_MIGRATION_KEY) === '1') return;
-    const keyPairs = [
-      [STORAGE_KEY, 'meu_ponto_empresas_v1'],
-      [CORRUPTED_BACKUP_KEY, 'meu_ponto_empresas_v1_corrupted_backup'],
-      [BACKUP_META_KEY, 'meu_hub_backup_meta'],
-      [PIN_STORAGE_KEY, 'meu_ponto_pin'],
-      [PIN_ERROR_KEY, 'meu_ponto_pin_err'],
-      [PIN_WAIT_KEY, 'meu_ponto_pin_wait'],
-      ['meu_hub_testes_sig_v1', 'meu_ponto_sig']
-    ];
-    for (const [targetKey, legacyKey] of keyPairs) {
-      if (localStorage.getItem(targetKey) !== null) continue;
-      const legacyValue = localStorage.getItem(legacyKey);
-      if (legacyValue !== null) localStorage.setItem(targetKey, legacyValue);
+    if (localStorage.getItem(STORAGE_MIGRATION_KEY) !== '1') {
+      const keyPairs = [
+        [STORAGE_KEY, 'meu_ponto_empresas_v1'],
+        [CORRUPTED_BACKUP_KEY, 'meu_ponto_empresas_v1_corrupted_backup'],
+        [BACKUP_META_KEY, 'meu_hub_backup_meta'],
+        [PIN_STORAGE_KEY, 'meu_ponto_pin'],
+        [PIN_ERROR_KEY, 'meu_ponto_pin_err'],
+        [PIN_WAIT_KEY, 'meu_ponto_pin_wait']
+      ];
+      for (const [targetKey, legacyKey] of keyPairs) {
+        if (localStorage.getItem(targetKey) !== null) continue;
+        const legacyValue = localStorage.getItem(legacyKey);
+        if (legacyValue !== null) localStorage.setItem(targetKey, legacyValue);
+      }
+      localStorage.setItem(STORAGE_MIGRATION_KEY, '1');
     }
-    localStorage.setItem(STORAGE_MIGRATION_KEY, '1');
+
+    // The signature UI historically continued writing the legacy key after
+    // the general migration had completed. Give this key its own one-time,
+    // non-destructive migration marker so that upgrade is safe without
+    // repeatedly resurrecting a signature the user later erased.
+    if (localStorage.getItem(SIGNATURE_STORAGE_MIGRATION_KEY) !== '1') {
+      const targetKey = 'meu_hub_testes_sig_v1';
+      const legacyValue = localStorage.getItem('meu_ponto_sig');
+      if (localStorage.getItem(targetKey) === null && legacyValue !== null) {
+        localStorage.setItem(targetKey, legacyValue);
+      }
+      localStorage.setItem(SIGNATURE_STORAGE_MIGRATION_KEY, '1');
+    }
   } catch (err) {
     console.warn('[Meu Hub] Migração não destrutiva de chaves locais adiada:', err);
   }
