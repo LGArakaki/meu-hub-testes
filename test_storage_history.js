@@ -583,6 +583,78 @@ async function run() {
     assert.notStrictEqual(rawStore.meu_hub_testes_state_v1, previousRaw);
   });
 
+  test('S22. Rollback confirmado restaura snapshot somente enquanto candidato ainda está armazenado', () => {
+    const rawStore = {};
+    let armed = false;
+    let throwAfterCandidateWrite = false;
+    let stateWrites = 0;
+    const mockLs = {
+      getItem: key => (key in rawStore ? rawStore[key] : null),
+      setItem: (key, value) => {
+        if (key === 'meu_hub_testes_state_v1') {
+          stateWrites++;
+          rawStore[key] = String(value);
+          if (armed && throwAfterCandidateWrite && stateWrites === 2) {
+            throwAfterCandidateWrite = false;
+            throw new Error('Injected failure after durable write.');
+          }
+        } else {
+          rawStore[key] = String(value);
+        }
+      },
+      removeItem: key => { delete rawStore[key]; }
+    };
+    const { sandbox, evalIn } = createStorageSandbox(mockLs);
+    evalIn('state = getDefaultState();');
+    assert.strictEqual(sandbox.saveState(), true);
+    const previousRaw = rawStore.meu_hub_testes_state_v1;
+    armed = true;
+    throwAfterCandidateWrite = true;
+
+    const ok = sandbox.atomicStateUpdate(st => {
+      st.companies.push({ id: 'rollback_candidate', name: 'Candidate' });
+    });
+    assert.strictEqual(ok, false);
+    assert.strictEqual(evalIn('state.companies.length'), 0);
+    assert.strictEqual(rawStore.meu_hub_testes_state_v1, previousRaw);
+    assert.strictEqual(evalIn('externalStorageConflict.detected'), false);
+    assert.strictEqual(stateWrites, 3, 'Expected initial save, failed candidate write, and one verified rollback.');
+  });
+
+  test('S23. Falha de leitura após gravação não executa rollback destrutivo sem confirmação', () => {
+    const rawStore = {};
+    let armed = false;
+    let stateReads = 0;
+    let stateWrites = 0;
+    const mockLs = {
+      getItem: key => {
+        if (key === 'meu_hub_testes_state_v1' && armed) {
+          stateReads++;
+          if (stateReads >= 2) throw new Error('Injected read-back failure.');
+        }
+        return key in rawStore ? rawStore[key] : null;
+      },
+      setItem: (key, value) => {
+        if (key === 'meu_hub_testes_state_v1') stateWrites++;
+        rawStore[key] = String(value);
+      },
+      removeItem: key => { delete rawStore[key]; }
+    };
+    const { sandbox, evalIn, toasts } = createStorageSandbox(mockLs);
+    evalIn('state = getDefaultState();');
+    assert.strictEqual(sandbox.saveState(), true);
+    const previousRaw = rawStore.meu_hub_testes_state_v1;
+    armed = true;
+    evalIn("state.companies.push({ id: 'uncertain_candidate', name: 'Uncertain' });");
+
+    assert.strictEqual(sandbox.saveState(), false);
+    assert.notStrictEqual(rawStore.meu_hub_testes_state_v1, previousRaw,
+      'The candidate may be durable; it must not be overwritten when read-back is unavailable.');
+    assert.strictEqual(stateWrites, 2, 'No unverified rollback write should be attempted.');
+    assert.strictEqual(evalIn('externalStorageConflict.detected'), true);
+    assert.ok(toasts.some(item => item.type === 'error' && item.msg.includes('não foi possível confirmar o rollback')));
+  });
+
   for (const t of tests) {
     try {
       await t.fn();
