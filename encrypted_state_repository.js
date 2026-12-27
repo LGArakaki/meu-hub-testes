@@ -12,7 +12,9 @@
       throw new TypeError('Adaptador criptografado inválido.');
     }
     const clone = typeof options.cloneState === 'function' ? options.cloneState : cloneJson;
-    const validate = typeof options.validateState === 'function' ? options.validateState : null;
+    const validate = typeof options.validateState === 'function'
+      ? options.validateState
+      : value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
     const storeName = 'app_state';
     const recordId = 'root';
     let revision = null;
@@ -45,11 +47,14 @@
           return { ok: false, code: 'STORAGE', error: error && error.message ? error.message : String(error) };
         }
         if (!result || !result.ok) {
-          if (result && ['CORRUPT', 'LOCKED'].includes(result.code)) {
-            loaded = false;
-            revision = null;
-          }
+          loaded = false;
+          revision = null;
           return result || { ok: false, code: 'STORAGE' };
+        }
+        if (typeof result.found !== 'boolean') {
+          loaded = false;
+          revision = null;
+          return { ok: false, code: 'CORRUPT' };
         }
         const currentRevision = Number.isSafeInteger(result.globalRevision)
           ? result.globalRevision
@@ -93,14 +98,16 @@
       return enqueue(async () => {
         if (closed) return { ok: false, code: 'LOCKED' };
         if (!loaded || !Number.isSafeInteger(revision)) return { ok: false, code: 'NOT_LOADED' };
+        const expectedRevision = revision;
         let result;
         try {
-          result = await adapter.commit(storeName, recordId, snapshot, revision);
+          result = await adapter.commit(storeName, recordId, snapshot, expectedRevision);
         } catch (error) {
           return { ok: false, code: 'STORAGE', error: error && error.message ? error.message : String(error) };
         }
+        if (closed || !loaded) return { ok: false, code: 'LOCKED' };
         if (result && result.ok) {
-          if (!Number.isSafeInteger(result.revision) || result.revision < 0) {
+          if (!Number.isSafeInteger(result.revision) || result.revision !== expectedRevision + 1) {
             loaded = false;
             revision = null;
             return { ok: false, code: 'CORRUPT' };
@@ -118,16 +125,22 @@
       return queue.then(() => stateStatus());
     }
 
-    function close() {
-      return enqueue(async () => {
-        closed = true;
-        loaded = false;
-        revision = null;
-        return { ok: true };
-      });
+    function lock() {
+      if (closed) return Promise.resolve({ ok: false, code: 'LOCKED' });
+      loaded = false;
+      revision = null;
+      return enqueue(async () => ({ ok: true }));
     }
 
-    return Object.freeze({ load, save, flush, getRevision: stateStatus, close });
+    function close() {
+      if (closed) return Promise.resolve({ ok: true });
+      closed = true;
+      loaded = false;
+      revision = null;
+      return enqueue(async () => ({ ok: true }));
+    }
+
+    return Object.freeze({ load, save, flush, getRevision: stateStatus, lock, close });
   }
 
   root.MeuHubEncryptedStateRepository = Object.freeze({ create });

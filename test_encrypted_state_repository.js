@@ -11,10 +11,16 @@ function makeAdapter() {
   let revision = 0;
   let value = null;
   let failNext = false;
+  let failReadNext = false;
+  let badRevisionNext = false;
   const adapter = {
     async read(store, id) {
       assert.strictEqual(store, 'app_state');
       assert.strictEqual(id, 'root');
+      if (failReadNext) {
+        failReadNext = false;
+        return { ok: false, code: 'STORAGE' };
+      }
       return { ok: true, found: value !== null, value: value === null ? null : jsonClone(value), revision, globalRevision: revision };
     },
     async commit(store, id, nextValue, expectedRevision) {
@@ -28,12 +34,18 @@ function makeAdapter() {
       if (expectedRevision !== revision) return { ok: false, code: 'CONFLICT', revision };
       value = jsonClone(nextValue);
       revision += 1;
+      if (badRevisionNext) {
+        badRevisionNext = false;
+        return { ok: true, revision: revision + 1 };
+      }
       return { ok: true, revision };
     }
   };
   return {
     adapter,
     fail() { failNext = true; },
+    failRead() { failReadNext = true; },
+    badRevision() { badRevisionNext = true; },
     externalWrite(nextValue) { value = jsonClone(nextValue); revision += 1; }
   };
 }
@@ -85,6 +97,29 @@ async function run() {
   assert.strictEqual(refreshed.state.version, 'external');
   const afterRefresh = await repository.save({ version: 7 });
   assert.deepStrictEqual(afterRefresh, { ok: true, revision: 6 });
+
+  fake.failRead();
+  const readFailure = await repository.load();
+  assert.deepStrictEqual(readFailure, { ok: false, code: 'STORAGE' });
+  assert.deepStrictEqual(repository.getRevision(), { ok: false, code: 'NOT_LOADED' },
+    'Falha de leitura deve invalidar a revisão local para impedir gravação com snapshot possivelmente obsoleto.');
+  assert.deepStrictEqual(await repository.save({ version: 8 }), { ok: false, code: 'NOT_LOADED' });
+  const recoveredRead = await repository.load();
+  assert.strictEqual(recoveredRead.state.version, 7);
+
+  fake.badRevision();
+  const badRevision = await repository.save({ version: 8 });
+  assert.deepStrictEqual(badRevision, { ok: false, code: 'CORRUPT' },
+    'O wrapper deve exigir exatamente uma revisão nova por commit.');
+  assert.deepStrictEqual(repository.getRevision(), { ok: false, code: 'NOT_LOADED' });
+  const recoveredCommit = await repository.load();
+  assert.strictEqual(recoveredCommit.state.version, 8);
+
+  assert.deepStrictEqual(await repository.lock(), { ok: true });
+  assert.deepStrictEqual(repository.getRevision(), { ok: false, code: 'NOT_LOADED' });
+  assert.deepStrictEqual(await repository.save({ version: 9 }), { ok: false, code: 'NOT_LOADED' });
+  const unlocked = await repository.load();
+  assert.strictEqual(unlocked.state.version, 8);
 
   await repository.close();
   assert.deepStrictEqual(await repository.load(), { ok: false, code: 'LOCKED' });
