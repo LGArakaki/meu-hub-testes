@@ -19,8 +19,8 @@
     const previousRaw = options.previousRaw;
 
     if (!storage || typeof storage.getItem !== 'function' ||
-        typeof storage.setItem !== 'function' || typeof storage.removeItem !== 'function') {
-      throw new TypeError('A complete Storage-compatible adapter is required.');
+        typeof storage.setItem !== 'function') {
+      throw new TypeError('A readable and writable Storage-compatible adapter is required.');
     }
     if (typeof key !== 'string' || !key || typeof serialized !== 'string') {
       throw new TypeError('A storage key and serialized snapshot are required.');
@@ -73,8 +73,12 @@
     }
 
     try {
-      if (previousRaw === null) storage.removeItem(key);
-      else storage.setItem(key, previousRaw);
+      if (previousRaw === null) {
+        if (typeof storage.removeItem !== 'function') {
+          throw new Error('Storage adapter cannot remove a newly created key during rollback.');
+        }
+        storage.removeItem(key);
+      } else storage.setItem(key, previousRaw);
       const restoredRaw = storage.getItem(key);
       if (restoredRaw !== previousRaw) {
         throw new Error('Rollback read-back mismatch.');
