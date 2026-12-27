@@ -1533,7 +1533,7 @@
       document.getElementById('btn-prep-sig').addEventListener('click', () => {
         clearSig();
         let hasSaved = false;
-        try { hasSaved = Boolean(localStorage.getItem('meu_ponto_sig')); } catch (e) {}
+        try { hasSaved = Boolean(localStorage.getItem('meu_hub_testes_sig_v1')); } catch (e) {}
         document.getElementById('sig-msg').textContent = hasSaved ? 'Há uma assinatura guardada. Digite a senha para abrir.' : '';
         document.getElementById('sig-pass').value = '';
         document.getElementById('modal-doc-sig').classList.remove('hidden');
@@ -1569,14 +1569,14 @@
         try {
           const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
           const dados = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveAesKey(s, salt), te.encode(c.toDataURL())));
-          localStorage.setItem('meu_ponto_sig', JSON.stringify([[...salt], [...iv], [...dados]]));
+          localStorage.setItem('meu_hub_testes_sig_v1', JSON.stringify([[...salt], [...iv], [...dados]]));
           document.getElementById('modal-doc-sig').classList.add('hidden');
           addPrepItem(c, 0.3);
           showToast('Assinatura guardada com senha!', 'success');
         } catch (e) { document.getElementById('sig-msg').textContent = 'Erro ao guardar assinatura.'; }
       });
       document.getElementById('btn-sig-load').addEventListener('click', async () => {
-        let g = null; try { g = localStorage.getItem('meu_ponto_sig'); } catch (e) {}
+        let g = null; try { g = localStorage.getItem('meu_hub_testes_sig_v1'); } catch (e) {}
         if (!g) { document.getElementById('sig-msg').textContent = 'Não há assinatura guardada.'; return; }
         try {
           const [salt, iv, dados] = JSON.parse(g).map(a => new Uint8Array(a));
@@ -1588,7 +1588,7 @@
       });
       document.getElementById('btn-sig-erase').addEventListener('click', () => {
         openConfirm('Apagar assinatura', 'Deseja apagar a assinatura guardada?', () => {
-          try { localStorage.removeItem('meu_ponto_sig'); } catch (e) {}
+          try { localStorage.removeItem('meu_hub_testes_sig_v1'); } catch (e) {}
           document.getElementById('sig-msg').textContent = 'Assinatura apagada.';
         });
       });
