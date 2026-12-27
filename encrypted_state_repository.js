@@ -39,7 +39,7 @@
     function load() {
       if (closed || closing || locking) return Promise.resolve({ ok: false, code: 'LOCKED' });
       return enqueue(async () => {
-        if (closed) return { ok: false, code: 'LOCKED' };
+        if (closed || closing || locking) return { ok: false, code: 'LOCKED' };
         let result;
         try {
           result = await adapter.read(storeName, recordId);
@@ -48,6 +48,7 @@
           revision = null;
           return { ok: false, code: 'STORAGE', error: error && error.message ? error.message : String(error) };
         }
+        if (closed || closing || locking) return { ok: false, code: 'LOCKED' };
         if (!result || !result.ok) {
           loaded = false;
           revision = null;

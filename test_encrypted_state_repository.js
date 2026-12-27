@@ -132,6 +132,14 @@ async function run() {
   const unlockedAgain = await repository.load();
   assert.strictEqual(unlockedAgain.state.version, 9);
 
+  const pendingLoad = repository.load();
+  const lockAfterLoad = repository.lock();
+  assert.deepStrictEqual(await pendingLoad, { ok: false, code: 'LOCKED' },
+    'A read that has not started must not expose state after a lock request.');
+  await lockAfterLoad;
+  const afterReadLock = await repository.load();
+  assert.strictEqual(afterReadLock.state.version, 9);
+
   const acceptedBeforeClose = repository.save({ version: 11 });
   const closePromise = repository.close();
   assert.deepStrictEqual(await repository.save({ version: 12 }), { ok: false, code: 'LOCKED' });
