@@ -349,6 +349,52 @@ async function run() {
     assert.strictEqual(evalIn('idbDocsTemporary'), true);
   });
 
+  test('S11A. Falha da transação em lote de holerites marca IndexedDB como degradado', async () => {
+    const { sandbox, evalIn } = createStorageSandbox({ getItem: () => null, setItem: () => {} });
+    sandbox.openPayslipDB = async () => ({
+      transaction() {
+        const tx = { error: new Error('quota exceeded') };
+        const store = { clear() {}, put() {} };
+        return {
+          objectStore: () => store,
+          set oncomplete(fn) {},
+          set onerror(fn) { queueMicrotask(() => fn()); },
+          set onabort(fn) {},
+          get error() { return tx.error; }
+        };
+      }
+    });
+    await assert.rejects(
+      () => sandbox.replaceAllPayslipsTransactional([{ id: 'pay_failed' }]),
+      /quota exceeded/
+    );
+    assert.strictEqual(evalIn('idbPayslipsTemporary'), true,
+      'falha da transação de substituição deve bloquear a store como degradada');
+  });
+
+  test('S11B. Falha da transação em lote de documentos marca IndexedDB como degradado', async () => {
+    const { sandbox, evalIn } = createStorageSandbox({ getItem: () => null, setItem: () => {} });
+    sandbox.openDocsDB = async () => ({
+      transaction() {
+        const tx = { error: new Error('quota exceeded') };
+        const store = { clear() {}, put() {} };
+        return {
+          objectStore: () => store,
+          set oncomplete(fn) {},
+          set onerror(fn) { queueMicrotask(() => fn()); },
+          set onabort(fn) {},
+          get error() { return tx.error; }
+        };
+      }
+    });
+    await assert.rejects(
+      () => sandbox.replaceAllDocsTransactional([{ id: 'doc_failed', pages: [] }]),
+      /quota exceeded/
+    );
+    assert.strictEqual(evalIn('idbDocsTemporary'), true,
+      'falha da transação de substituição deve bloquear a store como degradada');
+  });
+
   test('S12. docsTx rejeita falha de escrita em vez de sinalizar sucesso silencioso', async () => {
     const { sandbox, toasts, evalIn } = createStorageSandbox({
       getItem: () => null,
