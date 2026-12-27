@@ -11,6 +11,7 @@ function harness(initial = 'previous') {
   const storage = {
     getItem(key) {
       reads++;
+      if (behavior.foreignBeforeRollback && reads === 2) data[key] = behavior.foreignBeforeRollback;
       if (behavior.readThrowsAt === reads) throw new Error('read failed');
       return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
     },
@@ -79,6 +80,26 @@ run('foreign value is preserved and recovery is required', () => {
   assert.strictEqual(result.code, 'CONFLICT_DURING_ROLLBACK');
   assert.strictEqual(result.recoveryRequired, true);
   assert.strictEqual(h.data.state, 'foreign-newer');
+  assert.strictEqual(h.getWrites(), 1);
+});
+
+run('competing value arriving before rollback guard is preserved', () => {
+  const h = harness();
+  h.setBehavior({ mutateThenThrow: true, foreignBeforeRollback: 'foreign-late' });
+  const result = Commit.commit({ storage: h.storage, key: 'state', serialized: 'candidate', previousRaw: 'previous' });
+  assert.strictEqual(result.code, 'CONFLICT_DURING_ROLLBACK');
+  assert.strictEqual(result.recoveryRequired, true);
+  assert.strictEqual(h.data.state, 'foreign-late');
+  assert.strictEqual(h.getWrites(), 1);
+});
+
+run('rollback guard read failure never attempts destructive rollback', () => {
+  const h = harness();
+  h.setBehavior({ mutateThenThrow: true, readThrowsAt: 2 });
+  const result = Commit.commit({ storage: h.storage, key: 'state', serialized: 'candidate', previousRaw: 'previous' });
+  assert.strictEqual(result.code, 'ROLLBACK_GUARD_READ_FAILED');
+  assert.strictEqual(result.recoveryRequired, true);
+  assert.strictEqual(h.data.state, 'candidate');
   assert.strictEqual(h.getWrites(), 1);
 });
 
