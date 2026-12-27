@@ -199,6 +199,17 @@ async function run() {
       finance: {
         baseCurrency: 'JPY',
         accounts: [{ id: 'legacy_account', name: 'Conta antiga', currency: 'JPY', balance: 12345 }],
+        investments: [{ id: 'legacy_investment', name: 'Investimento antigo', currency: 'BRL', amount: 100, currentValue: 100 }],
+        investmentEvents: [
+          { id: 'legacy_ev_aporte', investmentId: 'legacy_investment', kind: 'aporte', amount: 100, currency: 'BRL', sourceCurrency: 'JPY', accountId: 'legacy_account' },
+          { id: 'legacy_ev_yield', investmentId: 'legacy_investment', kind: 'rendimento_recebido', amount: 50, currency: 'BRL', sourceCurrency: 'JPY', accountId: 'legacy_account' }
+        ],
+        transactions: [
+          { id: 'legacy_tx_aporte', type: 'expense', date: '2026-12-01', amount: 100.005, currency: 'BRL', accountId: 'legacy_account', invEventId: 'legacy_ev_aporte' },
+          { id: 'legacy_tx_yield', type: 'income', date: '2026-12-02', amount: 50.5, currency: 'JPY', accountId: 'legacy_account', invEventId: 'legacy_ev_yield' },
+          { id: 'legacy_tx_fee', type: 'expense', date: '2026-12-03', amount: 2.005, currency: 'JPY', accountId: 'legacy_account', desc: 'Tarifa antiga', invEventId: 'missing_event' },
+          { id: 'legacy_tx_no_currency', type: 'income', date: '2026-12-04', amount: 30, accountId: 'legacy_account' }
+        ],
         budgets: { alimentacao: 25000 },
         emergencyReserve: {
           monthlyEssential: 12000,
@@ -221,12 +232,28 @@ async function run() {
     assert.deepStrictEqual(Array.from(evalIn('state.finance.emergencyReserve.entries')), []);
     assert.ok(evalIn('Array.isArray(state.finance.fxRates)'));
     assert.ok(evalIn('Array.isArray(state.payslipStatements)'));
+    const migratedTransactions = JSON.parse(evalIn('JSON.stringify(state.finance.transactions)'));
+    assert.deepStrictEqual(
+      migratedTransactions.map(t => ({ id: t.id, date: t.date, amount: t.amount })),
+      legacyState.finance.transactions.map(t => ({ id: t.id, date: t.date, amount: t.amount })),
+      'Migração não pode arredondar valores, reescrever datas ou trocar IDs de transações legadas.'
+    );
+    assert.strictEqual(migratedTransactions[0].type, 'investment_contribution');
+    assert.strictEqual(migratedTransactions[1].type, 'investment_yield');
+    assert.strictEqual(migratedTransactions[2].type, 'financial_fee');
+    assert.strictEqual(migratedTransactions[3].type, 'income');
+    assert.strictEqual(migratedTransactions[3].currency, 'JPY', 'Moeda ausente deve usar a moeda da conta como fallback.');
     assert.strictEqual(sandbox.saveState(), true, 'Estado legado migrado deve continuar persistível.');
 
     const persisted = JSON.parse(rawStore.meu_hub_testes_state_v1);
     assert.strictEqual(persisted.finance.accounts[0].balance, 12345);
     assert.strictEqual(persisted.finance.budgets.alimentacao, 25000);
     assert.deepStrictEqual(persisted.finance.emergencyReserve.entries, []);
+    assert.deepStrictEqual(
+      persisted.finance.transactions.map(t => ({ id: t.id, date: t.date, amount: t.amount })),
+      legacyState.finance.transactions.map(t => ({ id: t.id, date: t.date, amount: t.amount })),
+      'Persistência após migração deve preservar os valores monetários legados sem arredondamento.'
+    );
   });
 
   test('S9. Gravação transacional de holerites não confunde fallback em memória com persistência IndexedDB', async () => {

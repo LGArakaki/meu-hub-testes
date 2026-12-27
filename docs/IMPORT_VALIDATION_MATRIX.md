@@ -259,3 +259,12 @@ Esta seção registra o estado observado **antes** da integração da seção 13
 - A rotina não altera estado, não é chamada pelo importador/restaurador e não bloqueia backups. É uma camada de diagnóstico independente para medir anomalias antes de qualquer decisão de compatibilidade.
 - Testes unitários usam fixtures sintéticas válidas e inválidas e verificam a ausência de mutação. A CI 52030098467 concluiu com sucesso, incluindo o step dedicado ao diagnóstico financeiro; o CodeQL 52030098462 também concluiu com sucesso.
 - **Validação automatizada aprovada:** commit a095ac69348fa80045076d7b1f14d26901892ac2; CI 52030098467 success; CodeQL 52030098462 success.
+
+
+## 16. Compatibilidade de transações financeiras durante migração legada — 2026-12-27
+
+- A inspeção de migrateState confirmou dois comportamentos históricos relevantes: (1) quando currency está ausente, a migração preenche a moeda a partir da conta vinculada ou da moeda-base; (2) transações com invEventId podem ter type reclassificado a partir do investmentEvent correspondente ou, quando o evento não existe, por prefixos históricos da descrição (por exemplo, Tarifa).
+- A migração não arredonda amount, não reescreve date e não troca id das transações. Esse comportamento foi acrescentado à cobertura do teste S8 com fixtures sintéticas: aporte, rendimento recebido, tarifa legada e transação sem moeda.
+- O teste compara ID, data e valor antes/depois da migração e confirma apenas as reclassificações documentadas e o fallback de moeda. Valores fracionários legados permanecem intactos; o diagnóstico financeiro pode alertar sobre precisão incompatível, mas não os repara.
+- Nenhuma regra de backup/importação foi alterada. A migração permanece compatível com o comportamento existente; mudanças futuras exigem uma estratégia explícita de migração e rollback.
+- A aprovação depende da CI e CodeQL deste commit.
