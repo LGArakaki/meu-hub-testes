@@ -95,11 +95,11 @@ run('baseline mismatch preserves newer raw value', () => {
   assert.strictEqual(h.hasConflict(), true);
 });
 
-run('invalid state and serialization failure do not write', () => {
+run('invalid state and uncloneable snapshots do not write', () => {
   const h = harness();
   assert.strictEqual(h.writer.persist([]).code, 'INVALID_STATE');
   const cyclic = {}; cyclic.self = cyclic;
-  assert.strictEqual(h.writer.persist(cyclic).code, 'SERIALIZE_FAILED');
+  assert.strictEqual(h.writer.persist(cyclic).code, 'CLONE_FAILED');
   assert.strictEqual(h.data.state, '{"version":1}');
 });
 
