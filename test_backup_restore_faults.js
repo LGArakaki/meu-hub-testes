@@ -227,6 +227,21 @@ async function run() {
   }
   {
     const env = makeEnv(), backup = await makeBackup(env);
+    env.ctx.storageRecoveryState = { corrupted: true, rawBackup: '{preserved-corrupt-source', reason: 'fixture corruption' };
+    env.failDocsWrite();
+    await assert.rejects(
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      /rollback automático NÃO pôde ser concluído integralmente para: dados principais/
+    );
+    assert.strictEqual(vm.runInContext('state.companies[0].id', env.ctx), 'company-restored',
+      'sem snapshot íntegro anterior, o teste não deve fingir que o state principal foi revertido');
+    assert.strictEqual(env.ctx.storageRecoveryState.corrupted, true,
+      'evidência de corrupção anterior deve permanecer até uma restauração integral');
+    assert.strictEqual(env.ctx.storageRecoveryState.rawBackup, '{preserved-corrupt-source');
+    console.log('PASS: restauração parcial sobre estado previamente corrompido é reportada como rollback incompleto e preserva a evidência');
+  }
+  {
+    const env = makeEnv(), backup = await makeBackup(env);
     env.failPayslipsWrite();
     await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /Restauração revertida/);
     await assertOriginalDataRestored(env, 'falha na gravação de holerites');
