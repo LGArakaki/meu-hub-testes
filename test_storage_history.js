@@ -5,6 +5,7 @@ const vm = require('vm');
 
 const pwaDir = __dirname;
 const calcCode = fs.readFileSync(path.join(pwaDir, 'calculations.js'), 'utf8');
+const commitCode = fs.readFileSync(path.join(pwaDir, 'verified_storage_commit.js'), 'utf8');
 const storageCode = fs.readFileSync(path.join(pwaDir, 'storage.js'), 'utf8');
 
 function createStorageSandbox(customLocalStorage, hasIndexedDB = false) {
@@ -38,6 +39,7 @@ function createStorageSandbox(customLocalStorage, hasIndexedDB = false) {
   }
   vm.createContext(sandbox);
   vm.runInContext(calcCode, sandbox);
+  vm.runInContext(commitCode, sandbox);
   vm.runInContext(storageCode, sandbox);
   return {
     sandbox,
