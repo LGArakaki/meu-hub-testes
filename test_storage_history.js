@@ -523,6 +523,35 @@ async function run() {
     assert.strictEqual(abortCount, 1, 'A transação aberta deve ser abortada exatamente uma vez.');
   });
 
+  test('S20. Evento storage externo pausa novas gravações e preserva o valor concorrente', () => {
+    const rawStore = {};
+    const mockLs = {
+      getItem: key => (key in rawStore ? rawStore[key] : null),
+      setItem: (key, value) => { rawStore[key] = String(value); },
+      removeItem: key => { delete rawStore[key]; }
+    };
+    const { sandbox, evalIn, toasts } = createStorageSandbox(mockLs);
+    evalIn('state = getDefaultState();');
+    assert.strictEqual(sandbox.saveState(), true);
+    const originalRaw = rawStore.meu_hub_testes_state_v1;
+
+    let storageListener = null;
+    sandbox.window.addEventListener = (name, callback) => {
+      if (name === 'storage') storageListener = callback;
+    };
+    sandbox.initMultiTabStorageListener();
+    assert.strictEqual(typeof storageListener, 'function');
+
+    const externalRaw = '{"companies":[],"externalRevision":"other-tab"}';
+    rawStore.meu_hub_testes_state_v1 = externalRaw;
+    storageListener({ key: 'meu_hub_testes_state_v1', oldValue: originalRaw, newValue: externalRaw });
+
+    assert.strictEqual(evalIn('externalStorageConflict.detected'), true);
+    assert.strictEqual(sandbox.saveState(), false);
+    assert.strictEqual(rawStore.meu_hub_testes_state_v1, externalRaw);
+    assert.ok(toasts.some(item => item.type === 'info' && item.msg.includes('outra aba')));
+  });
+
   for (const t of tests) {
     try {
       await t.fn();
