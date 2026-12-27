@@ -45,4 +45,6 @@ The refactor's regression coverage includes:
 
 The next safe step is to inspect every investment-creation call site and its surrounding UI/side effects, then design a narrow async pilot that puts the investment and its history entry into the same detached draft. Do not migrate the handler until persistence-failure behavior and user-interface timing are covered by tests.
 
+Implementation commit: `01e1c94ebefd94e10a340804f4cd94bd0fb4f02c`. CI and CodeQL validation for this commit are pending; do not treat the helper as approved until the new workflow run completes successfully.
+
 No encryption activation, data migration, or real user data access is authorized by this preparatory audit.
