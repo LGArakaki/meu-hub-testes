@@ -782,6 +782,16 @@ function executeLegacyJsonRestore(parsed) {
 
   window.isCriticalOpRunning = true;
   let prev = null;
+  let candidateSnapshot = null;
+  let durableCommitConfirmed = false;
+  const candidateMatchesDurableStorage = () => {
+    if (!candidateSnapshot) return false;
+    try {
+      return localStorage.getItem(STORAGE_KEY) === JSON.stringify(candidateSnapshot);
+    } catch (e) {
+      return false;
+    }
+  };
   try {
     prev = JSON.parse(JSON.stringify(state));
     const workingCopy = JSON.parse(JSON.stringify(parsed));
@@ -801,23 +811,37 @@ function executeLegacyJsonRestore(parsed) {
     }
 
     state = migrated;
+    candidateSnapshot = JSON.parse(JSON.stringify(migrated));
     let saved = false;
     try {
       saved = Boolean(saveState(true));
     } catch (saveErr) {
       console.error('[MeuHub JSON Restore] Exceção ao gravar backup:', saveErr);
-      state = prev;
+      state = candidateMatchesDurableStorage() ? candidateSnapshot : prev;
       if (typeof showToast === 'function') {
-        showToast('Erro ao salvar o backup restaurado. Seus dados atuais foram preservados.', 'error');
+        showToast(
+          candidateMatchesDurableStorage()
+            ? 'O backup foi gravado, mas a confirmação da gravação falhou. Os dados foram mantidos alinhados ao armazenamento; recarregue o aplicativo antes de continuar.'
+            : 'Erro ao salvar o backup restaurado. Os dados anteriores da sessão foram preservados e a gravação deve ser verificada.',
+          'error'
+        );
       }
       return { ok: false, stage: 'save', error: saveErr && saveErr.message ? saveErr.message : String(saveErr) };
     }
 
     if (!saved) {
-      state = prev;
-      return { ok: false, stage: 'save', error: 'saveState(true) retornou false' };
+      const durableCandidate = candidateMatchesDurableStorage();
+      state = durableCandidate ? candidateSnapshot : prev;
+      return {
+        ok: false,
+        stage: 'save',
+        error: durableCandidate
+          ? 'A gravação não foi confirmada, mas o conteúdo restaurado está presente no armazenamento. Recarregue o aplicativo antes de continuar.'
+          : 'saveState(true) retornou false'
+      };
     }
 
+    durableCommitConfirmed = true;
     if (typeof clearCorruptionState === 'function') clearCorruptionState();
     const recModal = document.getElementById('modal-data-recovery');
     if (recModal) recModal.classList.add('hidden');
@@ -829,9 +853,20 @@ function executeLegacyJsonRestore(parsed) {
     return { ok: true, summary: validation.summary, warnings: validation.warnings };
   } catch (err) {
     console.error('[MeuHub JSON Restore] Erro inesperado na restauração JSON:', err);
-    if (prev !== null) state = prev;
+    if (prev !== null) {
+      state = durableCommitConfirmed || candidateMatchesDurableStorage()
+        ? candidateSnapshot
+        : prev;
+    }
     if (typeof showToast === 'function') {
-      showToast('Falha inesperada na restauração JSON. Seus dados atuais foram preservados.', 'error');
+      showToast(
+        durableCommitConfirmed
+          ? 'O backup foi gravado, mas houve falha ao atualizar a interface. Recarregue o aplicativo para concluir a atualização visual.'
+          : candidateMatchesDurableStorage()
+            ? 'O backup está presente no armazenamento, mas a confirmação final falhou. Recarregue o aplicativo antes de continuar.'
+            : 'Falha inesperada na restauração JSON. Os dados anteriores da sessão foram preservados.',
+        'error'
+      );
     }
     return { ok: false, stage: 'unexpected', error: err && err.message ? err.message : String(err) };
   } finally {
