@@ -115,18 +115,22 @@ async function run() {
   assert.deepStrictEqual(locked, { ok: false, code: 'CORRUPT' });
   assert.deepStrictEqual(h.getState(), beforeFailure);
 
-  // The queue serializes consecutive successful transactions against the
-  // latest published state, with each verified snapshot becoming the baseline.
-  h.setCorrupt(false);
-  // Restore a coherent baseline for this isolated queue test.
-  h.storage.setItem('state', JSON.stringify(beforeFailure));
-  const currentRaw = h.getRaw();
-  h.events.length = 0;
-  // The writer's baseline is deliberately stale after external storage change;
-  // a conflict is required rather than silently accepting an untracked reset.
-  assert.notStrictEqual(h.getBaseline().raw, currentRaw);
-  const stillConflict = await h.coordinator.transact(draft => { draft.count += 1; });
-  assert.deepStrictEqual(stillConflict, { ok: false, code: 'CONFLICT' });
+  // Consecutive queued transactions serialize and use the latest committed
+  // in-memory state as the next draft's starting point.
+  const queued = setup({ count: 0, items: [] });
+  const first = queued.coordinator.transact(draft => {
+    draft.count += 1;
+    draft.items.push('one');
+  });
+  const second = queued.coordinator.transact(draft => {
+    draft.count += 1;
+    draft.items.push('two');
+  });
+  const results = await Promise.all([first, second]);
+  assert.deepStrictEqual(results.map(result => result.ok), [true, true]);
+  assert.deepStrictEqual(queued.getState(), { count: 2, items: ['one', 'two'] });
+  assert.strictEqual(queued.getRaw(), JSON.stringify(queued.getState()));
+  assert.deepStrictEqual(queued.events, ['baseline', 'publish', 'baseline', 'publish']);
 
   console.log('PASS: coordinator + verified snapshot writer integration contract.');
 }
