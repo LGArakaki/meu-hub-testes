@@ -29,7 +29,7 @@ assert.ok(fallbackCode.includes('window.lucide'));
 
 assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v55';"));
 assert.ok(swCode.includes("const CDN_CACHE = 'meu-hub-testes-cdn-v3';"));
-assert.ok(swCode.includes("./verified_storage_commit.js?v=1"), 'Verified commit primitive must be precached for offline use.');
+assert.ok(swCode.includes("./verified_storage_commit.js?v=2"), 'Verified commit primitive must be precached for offline use.');
 assert.ok(indexCode.indexOf('verified_storage_commit.js?v=1') < indexCode.indexOf('storage.js?v=50'), 'Commit primitive must load before storage.js.');
 
 assert.ok(swCode.includes("k.startsWith('meu-hub-testes-')"));
