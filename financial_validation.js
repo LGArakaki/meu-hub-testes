@@ -38,7 +38,13 @@ function validateFinancialTransactions(finance) {
   const accountIds = Array.isArray(finance.accounts)
     ? new Set(finance.accounts.filter(a => a && typeof a === 'object' && a.id !== undefined && a.id !== null && a.id !== '').map(a => String(a.id)))
     : null;
-  const add = (code, path, message) => findings.push({ code, severity: 'warning', path, message });
+  const emitted = new Set();
+  const add = (code, path, message) => {
+    const key = code + '|' + path;
+    if (emitted.has(key)) return;
+    emitted.add(key);
+    findings.push({ code, severity: 'warning', path, message });
+  };
   const currencyCode = value => CURRENCY_ALIASES[String(value || '').trim().toUpperCase()] || null;
   const checkPrecision = (value, currency, path) => {
     const code = currencyCode(currency);

@@ -39,6 +39,8 @@ for (const code of [
   assert.ok(codes.includes(code), 'Expected diagnostic finding: ' + code);
 }
 assert.strictEqual(JSON.stringify(invalid), before, 'Financial diagnostics must never mutate the supplied state.');
+assert.strictEqual(findings.filter(x => x.code === 'POSSIBLE_ORPHAN_ACCOUNT_REFERENCE' && x.path === 'finance.transactions[0].accountId').length, 1,
+  'The same relationship issue must not be emitted twice for one field.');
 assert.deepStrictEqual(validateFinancialTransactions(null), []);
 assert.deepStrictEqual(validateFinancialTransactions({ transactions: {} }), []);
 console.log('PASS: financial transaction diagnostics are read-only and warn on malformed values, dates, currency precision and transfer references.');
