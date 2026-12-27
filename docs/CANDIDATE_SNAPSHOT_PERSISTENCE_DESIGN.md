@@ -136,5 +136,14 @@ The encrypted repository remains a separate future migration target. It requires
 - Backup fault-injection tests cover restore failure when the prior primary state was already corrupt. They verify that memory is aligned to the restored primary value only when its exact durable serialization is present, that corruption evidence remains active, and that the operation explicitly reports an incomplete rollback.
 - Legacy JSON restore fault-injection tests cover a write that reaches storage but returns an unconfirmed result, plus a UI/rendering failure after a successful durable commit. Both cases verify that memory is not reverted independently of the durable primary value.
 - The forced-overwrite/reset/restore callsites remain separate from the ordinary candidate adapter. The app reset has its own verified recovery wrapper; encrypted unified restore and legacy JSON restore retain distinct contracts.
-- Current code under validation: `892819e072ccb848b30342c21b3b08357be87100`. Its CI regression, backup fault-injection, backup/Service Worker, and security regression steps have passed; offline browser E2E and CodeQL are still running. Do not mark the full validation cycle approved until both runs finish.
+- The prior recovery-alignment change (`892819e072ccb848b30342c21b3b08357be87100`) completed CI, offline browser E2E, and CodeQL successfully in runs `52048191376` and `52048191407`.
 - No migration to encrypted IndexedDB has occurred. Physical Android/browser validation, real multi-tab race testing, quota behavior on target devices, and the broader encryption/migration/recovery work remain pending.
+
+
+## Assinatura digital no backup unificado — correção de chave
+
+- O módulo de assinatura em `documentos.js` persiste a assinatura criptografada em `localStorage['meu_ponto_sig']`.
+- A auditoria identificou que `backup.js` usava por engano a chave `meu_hub_testes_sig_v1`, que não é a chave usada pela interface de assinatura. Isso fazia o backup unificado deixar de incluir a assinatura real e também fazia o rollback operar sobre uma chave diferente.
+- `backup.js` agora usa `meu_ponto_sig`; os fixtures de `test_backup_restore_faults.js` e `test_backup_sw_concurrency.js` foram alinhados à chave real. O teste de falhas também verifica explicitamente que backup e módulo de documentos usam a mesma chave.
+- A alteração não migra nem apaga a antiga chave de teste. A assinatura real existente permanece sob a chave usada pelo módulo de documentos.
+- Validação do ajuste: pendente da execução completa de CI, E2E offline e CodeQL após os commits desta correção.
