@@ -6,10 +6,13 @@
  * after the full fault-injection matrix passes.
  */
 (function attachVerifiedSnapshotWriter(root, factory) {
-  const api = factory();
+  const commitApi = typeof module !== 'undefined' && module.exports
+    ? require('./verified_storage_commit.js')
+    : (root && root.MeuHubVerifiedStorageCommit);
+  const api = factory(commitApi);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.MeuHubVerifiedSnapshotWriter = api;
-}(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : null), function createApi() {
+}(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : null), function createApi(commitApi) {
   function create(options) {
     if (!options || typeof options !== 'object') throw new TypeError('Writer options are required.');
     const storage = options.storage;
@@ -87,26 +90,22 @@
         return result(false, 'CONFLICT', { observedRaw: previousRaw });
       }
 
-      let writeError = null;
+      let commitResult;
       try {
-        storage.setItem(key, serialized);
-      } catch (error) {
-        writeError = error;
-      }
-
-      let observedRaw;
-      try {
-        observedRaw = storage.getItem(key);
-      } catch (error) {
-        try { setConflict({ detected: true, reason: 'verification_read_failed' }); } catch (ignored) {}
-        return result(false, 'ROLLBACK_UNVERIFIABLE', {
-          recoveryRequired: true,
-          writeError,
-          verificationError: error
+        if (!commitApi || typeof commitApi.commit !== 'function') {
+          return result(false, 'COMMIT_PRIMITIVE_UNAVAILABLE', { recoveryRequired: true });
+        }
+        commitResult = commitApi.commit({
+          storage,
+          key,
+          serialized,
+          previousRaw
         });
+      } catch (error) {
+        return result(false, 'COMMIT_FAILED', { recoveryRequired: true, error });
       }
 
-      if (!writeError && observedRaw === serialized) {
+      if (commitResult.ok) {
         try {
           setBaseline({ known: true, raw: serialized });
         } catch (error) {
@@ -116,40 +115,34 @@
         return result(true, 'PERSISTED', { serialized, previousRaw });
       }
 
-      // Never roll back over a value that is no longer the value written by
-      // this attempt. It may belong to another tab/context.
-      if (observedRaw !== serialized) {
-        if (observedRaw !== previousRaw) {
-          try { setConflict({ detected: true, reason: 'rollback_skipped_foreign_value' }); } catch (error) {}
-          return result(false, 'CONFLICT_DURING_ROLLBACK', {
-            recoveryRequired: true,
-            writeError,
-            observedRaw
-          });
-        }
-        return result(false, 'WRITE_FAILED', {
-          rollback: 'not_needed',
-          writeError
+      if (commitResult.code === 'VERIFY_READ_FAILED') {
+        try { setConflict({ detected: true, reason: 'verification_read_failed' }); } catch (ignored) {}
+        return result(false, 'ROLLBACK_UNVERIFIABLE', {
+          recoveryRequired: true,
+          writeError: commitResult.writeError,
+          verificationError: commitResult.verificationError
         });
       }
-
-      try {
-        if (previousRaw === null) storage.removeItem(key);
-        else storage.setItem(key, previousRaw);
-        const restoredRaw = storage.getItem(key);
-        if (restoredRaw !== previousRaw) throw new Error('Rollback read-back mismatch.');
-        return result(false, 'WRITE_FAILED', {
-          rollback: 'confirmed',
-          writeError
+      if (commitResult.code === 'CONFLICT_DURING_ROLLBACK') {
+        try { setConflict({ detected: true, reason: 'rollback_skipped_foreign_value' }); } catch (ignored) {}
+        return result(false, 'CONFLICT_DURING_ROLLBACK', {
+          recoveryRequired: true,
+          writeError: commitResult.writeError,
+          observedRaw: commitResult.observedRaw
         });
-      } catch (rollbackError) {
-        try { setConflict({ detected: true, reason: 'rollback_failed' }); } catch (error) {}
+      }
+      if (commitResult.code === 'ROLLBACK_FAILED') {
+        try { setConflict({ detected: true, reason: 'rollback_failed' }); } catch (ignored) {}
         return result(false, 'ROLLBACK_FAILED', {
           recoveryRequired: true,
-          writeError,
-          rollbackError
+          writeError: commitResult.writeError,
+          rollbackError: commitResult.rollbackError
         });
       }
+      return result(false, 'WRITE_FAILED', {
+        rollback: commitResult.rollback,
+        writeError: commitResult.writeError
+      });
     }
     return Object.freeze({ persist });
   }
