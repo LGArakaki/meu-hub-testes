@@ -53,6 +53,21 @@ async function run() {
   const tests = [];
   const test = (name, fn) => tests.push({ name, fn });
 
+  test('S0. Migração de assinatura copia chave legada para a chave namespaced sem apagar a origem', () => {
+    const rawStore = { meu_ponto_sig: 'encrypted-signature-fixture' };
+    const mockLs = {
+      getItem: key => (key in rawStore ? rawStore[key] : null),
+      setItem: (key, value) => { rawStore[key] = String(value); },
+      removeItem: key => { delete rawStore[key]; }
+    };
+    const { sandbox } = createStorageSandbox(mockLs);
+    sandbox.migrateLegacyLocalStorageKeys();
+    assert.strictEqual(rawStore.meu_hub_testes_sig_v1, 'encrypted-signature-fixture',
+      'assinatura legada deve ser copiada para a chave namespaced usada pelo backup');
+    assert.strictEqual(rawStore.meu_ponto_sig, 'encrypted-signature-fixture',
+      'migração deve preservar a chave de origem sem exclusão');
+  });
+
   test('S1. localStorage indisponível na leitura e gravação informa falha sem quebrar', () => {
     const brokenStorage = {
       getItem() { throw new Error('SecurityError: storage disabled'); },
