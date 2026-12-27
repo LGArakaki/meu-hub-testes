@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meu-hub-testes-v54';
+const CACHE_NAME = 'meu-hub-testes-v55';
 const CDN_CACHE = 'meu-hub-testes-cdn-v3';
 const ASSETS = [
   './',
@@ -10,7 +10,8 @@ const ASSETS = [
   './xlsx.mini.min.js?v=1',
   './styles.css?v=322',
   './calculations.js?v=49',
-  './storage.js?v=49',
+  './verified_storage_commit.js?v=1',
+  './storage.js?v=50',
   './backup.js?v=49',
   './dashboard.js?v=49',
   './ponto.js?v=49',
