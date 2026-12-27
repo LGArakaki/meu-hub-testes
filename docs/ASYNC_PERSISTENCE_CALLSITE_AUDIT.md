@@ -1,10 +1,10 @@
 # Async Persistence Migration — Call-Site Audit
 
-Status: analysis only; no application call sites migrated.
+Status: preparatory helper implemented and validated; no application call sites migrated. The async coordinator and encrypted repository remain isolated modules and are not loaded by the current application.
 
 ## Verified workflow status
 
-The CI and CodeQL workflows both passed on commit `aef7ed1218d2c7412b3db296635e0c87784b73d3` (CI run `52035369531`, CodeQL run `52035369470`). The explicit-state helper change below requires fresh workflow validation on its own commit.
+The CI and CodeQL workflows both passed on commit `81ad2a418ff9444bea0edcb7865e039b07a81c60` (CI run `52036753575`, CodeQL run `52036753515`). The CI includes the explicit finance-history target regression suite.
 
 ## Call-site inventory
 
@@ -25,11 +25,15 @@ Therefore, directly replacing this handler with the detached-draft async coordin
 
 The preparatory refactor is now implemented in `storage.js`: `appendFinHistoryToState(targetState, ...)` writes only to its explicit target, while `logFinHistory(...)` remains as a compatibility wrapper targeting the legacy global `state`. Existing synchronous consumers therefore keep their current signature. A new isolated regression suite covers target-state isolation, field semantics, snapshot cloning, the 300-entry cap, malformed/missing history normalization, and the legacy wrapper. No finance call site has been migrated yet.
 
-The refactor's regression coverage includes:
-- successful create records both investment and history entry in the same committed snapshot;
-- rejected/failed persistence publishes neither;
-- history caps and existing field semantics remain unchanged;
-- IDs, dates, currency and monetary values are preserved.
+The helper's regression coverage currently verifies:
+- the explicit target is mutated without changing global published state;
+- the expected history fields, numeric amount conversion and date metadata are preserved;
+- `snapshotBefore` is detached from later source-object mutations;
+- missing/malformed history arrays are normalized;
+- the 300-entry cap is preserved;
+- the legacy `logFinHistory()` wrapper continues to append to global state.
+
+The atomic investment-plus-history outcome and persistence-failure behavior are not yet tested at the application-handler level; those tests are mandatory before any handler migration.
 
 ## Migration constraints
 
@@ -41,10 +45,22 @@ The refactor's regression coverage includes:
 6. Keep legacy synchronous APIs in place until every consumer and rollback path has been migrated and tested.
 7. Backup restore must remain a separate later migration because it coordinates localStorage, two IndexedDB stores, signature storage and multi-component rollback.
 
+## Persistence boundary discovered during pilot assessment
+
+The current `index.html` loads `storage.js` and `financas.js`, but does not load `async_state_coordinator.js` or `encrypted_state_repository.js`. The coordinator therefore is not an application service yet.
+
+The active `saveState()` implementation in `storage.js` is synchronous and contains important safeguards: corruption lockout, cross-tab conflict detection against `lastKnownStorageRaw`, structure validation, write verification, rollback to the previous raw snapshot, and saved-label UI updates. `atomicStateUpdate()` currently mutates global `state`, invokes this synchronous writer, and restores the in-memory snapshot on failure.
+
+The experimental `encrypted_state_repository.js` is not a drop-in replacement for this path: it depends on an encrypted adapter, a loaded authenticated revision, and a successful vault session. The vault is still gated and must not be activated as a side effect of this async-persistence pilot.
+
+Consequently, the investment handler must not be migrated by temporarily swapping the global `state`, by bypassing `saveState()` safeguards, or by persisting to the experimental encrypted database before the approved vault migration. A distinct persistence adapter/bridge is required that can durably persist an isolated candidate snapshot while preserving cross-tab conflict checks, verification, rollback semantics, corruption lockout, and UI save-status behavior. Its failure modes need fault-injection tests.
+
 ## Recommended next work
 
-The next safe step is to inspect every investment-creation call site and its surrounding UI/side effects, then design a narrow async pilot that puts the investment and its history entry into the same detached draft. Do not migrate the handler until persistence-failure behavior and user-interface timing are covered by tests.
+1. Specify and test a candidate-snapshot persistence adapter against the existing `saveState()` guarantees, without changing the active synchronous path.
+2. Add integration tests for investment creation: both investment and history appear in one persisted snapshot; persistence failure leaves both the published state and UI success flow unchanged; concurrent writes and cross-tab conflicts are rejected safely.
+3. Only then wire the async coordinator behind a narrowly scoped feature gate and migrate the investment-creation handler. Keep the existing synchronous path as fallback until browser-level tests pass.
 
-Implementation commit: `01e1c94ebefd94e10a340804f4cd94bd0fb4f02c`. CI and CodeQL validation for this commit are pending; do not treat the helper as approved until the new workflow run completes successfully.
+Implementation commit for the explicit-state helper: `01e1c94ebefd94e10a340804f4cd94bd0fb4f02c`; follow-up documentation commit: `81ad2a418ff9444bea0edcb7865e039b07a81c60`. Both CI and CodeQL passed on the latter commit.
 
 No encryption activation, data migration, or real user data access is authorized by this preparatory audit.
