@@ -233,8 +233,10 @@ async function run() {
       () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
       /rollback automático NÃO pôde ser concluído integralmente para: dados principais/
     );
-    assert.strictEqual(vm.runInContext('state.companies[0].id', env.ctx), 'company-restored',
-      'sem snapshot íntegro anterior, o teste não deve fingir que o state principal foi revertido');
+    assert.strictEqual(vm.runInContext('state.companies[0].id', env.ctx), 'company-original',
+      'o snapshot em memória anterior deve ser restaurado para a sessão');
+    assert.strictEqual(env.events.filter(event => event === 'save-state').length, 1,
+      'sem snapshot íntegro anterior, não deve haver uma falsa gravação de rollback do state persistido');
     assert.strictEqual(env.ctx.storageRecoveryState.corrupted, true,
       'evidência de corrupção anterior deve permanecer até uma restauração integral');
     assert.strictEqual(env.ctx.storageRecoveryState.rawBackup, '{preserved-corrupt-source');
