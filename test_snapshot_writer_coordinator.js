@@ -122,13 +122,16 @@ async function run() {
   // coordinator. Memory remains unpublished and no later transaction is accepted.
   const recovery = setup({ count: 0, items: [] });
   recovery.setFailBaseline(true);
-  const recoveryResult = await recovery.coordinator.transact(draft => {
+  const recoveryFirst = recovery.coordinator.transact(draft => {
     draft.count = 5;
     draft.items.push('durable-but-unpublished');
   });
+  const recoveryQueued = recovery.coordinator.transact(draft => { draft.count = 6; });
+  const [recoveryResult, queuedAfterRecovery] = await Promise.all([recoveryFirst, recoveryQueued]);
   assert.deepStrictEqual(recoveryResult, {
     ok: false, code: 'BASELINE_UPDATE_FAILED', recoveryRequired: true, durable: true
   });
+  assert.deepStrictEqual(queuedAfterRecovery, { ok: false, code: 'LOCKED' });
   assert.deepStrictEqual(recovery.getState(), { count: 0, items: [] });
   assert.strictEqual(recovery.getRaw(), '{"count":5,"items":["durable-but-unpublished"]}');
   assert.deepStrictEqual(recovery.coordinator.getStatus(), { phase: 'locked' });
