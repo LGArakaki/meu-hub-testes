@@ -381,16 +381,38 @@ function saveState(forceOverwrite = false) {
       return false;
     }
   }
-  let attemptedWrite = false;
-  let serialized = null;
+  let serialized;
   try {
     serialized = JSON.stringify(state);
-    attemptedWrite = true;
-    localStorage.setItem(STORAGE_KEY, serialized);
-    const verify = localStorage.getItem(STORAGE_KEY);
-    if (verify === null || verify !== serialized) {
-      throw new Error('Verificação integral de gravação falhou');
+  } catch (e) {
+    if (typeof showToast === 'function') {
+      showToast('Falha ao preparar os dados para gravação. Faça um backup e verifique seus dados.', 'error');
     }
+    return false;
+  }
+
+  let commitResult;
+  try {
+    if (typeof MeuHubVerifiedStorageCommit === 'undefined' ||
+        !MeuHubVerifiedStorageCommit ||
+        typeof MeuHubVerifiedStorageCommit.commit !== 'function') {
+      throw new Error('Mecanismo de gravação verificada indisponível.');
+    }
+    commitResult = MeuHubVerifiedStorageCommit.commit({
+      storage: localStorage,
+      key: STORAGE_KEY,
+      serialized,
+      previousRaw
+    });
+  } catch (e) {
+    externalStorageConflict = { detected: true, detectedAt: new Date().toISOString() };
+    if (typeof showToast === 'function') {
+      showToast('Falha no mecanismo de gravação segura. Novas gravações foram pausadas; verifique seus dados antes de continuar.', 'error');
+    }
+    return false;
+  }
+
+  if (commitResult.ok) {
     lastKnownStorageRaw = serialized;
     storageInitialized = true;
     if (forceOverwrite) {
@@ -399,83 +421,40 @@ function saveState(forceOverwrite = false) {
     const lbl = document.getElementById('last-saved-label');
     if (lbl) lbl.textContent = `Salvo em ${new Date().toLocaleTimeString('pt-BR')}`;
     return true;
-  } catch (e) {
-    let rollbackFailed = false;
-    let rollbackSkippedConflict = false;
-    if (attemptedWrite && hasPreviousSnapshot) {
-      let observedRaw;
-      let observationSucceeded = false;
-      try {
-        observedRaw = localStorage.getItem(STORAGE_KEY);
-        observationSucceeded = true;
-      } catch (readErr) {
-        // Without a reliable read-back, it is unsafe to overwrite storage:
-        // the value may already have been changed by another context.
-        rollbackFailed = true;
-        externalStorageConflict = { detected: true, detectedAt: new Date().toISOString() };
-        console.warn('Inconsistência em saveState(): não foi possível observar o estado após a tentativa de gravação:', readErr);
-      }
-
-      if (observationSucceeded) {
-        if (observedRaw === previousRaw) {
-          // The write did not change the stored value; no rollback is needed.
-        } else if (observedRaw !== serialized) {
-          // A different value is present. It may be a newer write from another
-          // tab/context; preserve it rather than restoring our stale snapshot.
-          rollbackSkippedConflict = true;
-          externalStorageConflict = { detected: true, detectedAt: new Date().toISOString() };
-          console.warn('Conflito em saveState(): valor concorrente preservado; rollback não executado.');
-        } else {
-          // Restore only while the value still matches the exact snapshot
-          // written by this attempt. localStorage has no cross-tab CAS, so
-          // this is a best-effort conditional rollback, not a distributed lock.
-          try {
-            if (previousRaw === null) {
-              localStorage.removeItem(STORAGE_KEY);
-              const checkRemoved = localStorage.getItem(STORAGE_KEY);
-              if (checkRemoved !== null) {
-                throw new Error('Remoção da chave recém-criada não foi confirmada');
-              }
-            } else {
-              localStorage.setItem(STORAGE_KEY, previousRaw);
-              const checkRestored = localStorage.getItem(STORAGE_KEY);
-              if (checkRestored !== previousRaw) {
-                throw new Error('Restauração do conteúdo anterior não foi confirmada');
-              }
-            }
-          } catch (rbErr) {
-            rollbackFailed = true;
-            externalStorageConflict = { detected: true, detectedAt: new Date().toISOString() };
-            console.warn('Inconsistência em saveState(): falha ao restaurar o estado anterior no localStorage:', rbErr);
-          }
-        }
-      }
-    }
-    const isQuota = e && (e.name === 'QuotaExceededError' || e.code === 22);
-    if (typeof showToast === 'function') {
-      if (rollbackSkippedConflict) {
-        showToast(
-          'Falha ao salvar: o armazenamento mudou durante a verificação. O valor concorrente foi preservado e novas gravações foram pausadas. Recarregue após proteger seu rascunho.',
-          'error'
-        );
-      } else if (rollbackFailed) {
-        showToast(
-          isQuota
-            ? 'Espaço local esgotado (QuotaExceeded) e não foi possível confirmar o rollback! Faça um backup e verifique seus dados.'
-            : 'Falha ao salvar e não foi possível confirmar o rollback! Faça um backup e verifique seus dados.',
-          'error'
-        );
-      } else {
-        showToast(
-          isQuota
-            ? 'Espaço local esgotado (QuotaExceeded)! Exporte um backup criptografado e libere espaço.'
-            : 'Falha ao salvar permanentemente no navegador! Faça um backup agora.',
-          'error'
-        );
-      }
-    }
-    return false;
   }
+
+  const isQuota = commitResult.writeError &&
+    (commitResult.writeError.name === 'QuotaExceededError' || commitResult.writeError.code === 22);
+  const rollbackSkippedConflict = commitResult.code === 'CONFLICT_DURING_ROLLBACK';
+  const rollbackFailed = Boolean(commitResult.recoveryRequired);
+
+  if (rollbackSkippedConflict || rollbackFailed) {
+    externalStorageConflict = { detected: true, detectedAt: new Date().toISOString() };
+  }
+
+  if (typeof showToast === 'function') {
+    if (rollbackSkippedConflict) {
+      showToast(
+        'Falha ao salvar: o armazenamento mudou durante a verificação. O valor concorrente foi preservado e novas gravações foram pausadas. Recarregue após proteger seu rascunho.',
+        'error'
+      );
+    } else if (rollbackFailed) {
+      showToast(
+        isQuota
+          ? 'Espaço local esgotado (QuotaExceeded) e não foi possível confirmar o rollback! Faça um backup e verifique seus dados.'
+          : 'Falha ao salvar e não foi possível confirmar o rollback! Faça um backup e verifique seus dados.',
+        'error'
+      );
+    } else {
+      showToast(
+        isQuota
+          ? 'Espaço local esgotado (QuotaExceeded)! Exporte um backup criptografado e libere espaço.'
+          : 'Falha ao salvar permanentemente no navegador! Faça um backup agora.',
+        'error'
+      );
+    }
+  }
+  return false;
 }
 
 function atomicStateUpdate(mutatorFn) {
