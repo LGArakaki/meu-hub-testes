@@ -9,6 +9,7 @@ const Coordinator = require('./async_state_coordinator.js');
 
 const root = __dirname;
 const calcCode = fs.readFileSync(path.join(root, 'calculations.js'), 'utf8');
+const commitCode = fs.readFileSync(path.join(root, 'verified_storage_commit.js'), 'utf8');
 const storageCode = fs.readFileSync(path.join(root, 'storage.js'), 'utf8');
 
 function makeHarness() {
@@ -34,6 +35,7 @@ function makeHarness() {
   };
   vm.createContext(sandbox);
   vm.runInContext(calcCode, sandbox);
+  vm.runInContext(commitCode, sandbox);
   vm.runInContext(storageCode, sandbox);
 
   const evalIn = expression => vm.runInContext(expression, sandbox);
