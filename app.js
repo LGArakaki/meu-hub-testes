@@ -390,9 +390,10 @@ function checkAndShowRecoveryModal() {
   };
   document.getElementById('btn-rec-reset').onclick = () => {
     openConfirm('Iniciar banco vazio', 'Tem certeza? Certifique-se de ter baixado o conteúdo bruto antes. Continuar?', () => {
-      state = getDefaultState();
-      clearCorruptionState();
-      saveState(true);
+      if (!resetStateAfterRecovery()) {
+        showToast('Não foi possível gravar o banco vazio. Os dados anteriores e o registro de recuperação foram preservados; tente exportar ou recuperar antes de continuar.', 'error');
+        return;
+      }
       modal.classList.add('hidden');
       renderHome(); renderDashboard();
       showToast('Novo banco inicializado.', 'info');
