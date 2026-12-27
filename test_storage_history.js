@@ -68,6 +68,25 @@ async function run() {
       'migração deve preservar a chave de origem sem exclusão');
   });
 
+  test('S0B. Migração de assinatura alcança instalações já marcadas e não ressuscita assinatura apagada', () => {
+    const rawStore = {
+      meu_hub_testes_legacy_storage_migrated_v1: '1',
+      meu_ponto_sig: 'late-legacy-signature'
+    };
+    const mockLs = {
+      getItem: key => (key in rawStore ? rawStore[key] : null),
+      setItem: (key, value) => { rawStore[key] = String(value); },
+      removeItem: key => { delete rawStore[key]; }
+    };
+    const { sandbox } = createStorageSandbox(mockLs);
+    assert.strictEqual(rawStore.meu_hub_testes_sig_v1, 'late-legacy-signature',
+      'assinatura legada criada após migração geral deve ser copiada na migração específica');
+    delete rawStore.meu_hub_testes_sig_v1;
+    sandbox.migrateLegacyLocalStorageKeys();
+    assert.strictEqual(rawStore.meu_hub_testes_sig_v1, undefined,
+      'marcador específico impede ressuscitar assinatura que o usuário apagou depois da migração');
+  });
+
   test('S1. localStorage indisponível na leitura e gravação informa falha sem quebrar', () => {
     const brokenStorage = {
       getItem() { throw new Error('SecurityError: storage disabled'); },
