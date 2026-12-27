@@ -5,7 +5,7 @@ const MHBK_MAGIC_V2 = 'MHBK2';
 const te = new TextEncoder();
 const td = new TextDecoder();
 
-const SIG_STORAGE_KEY = 'meu_ponto_sig';
+const SIG_STORAGE_KEY = 'meu_hub_testes_sig_v1';
 
 function isValidEncryptedSigPayload(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return false;
