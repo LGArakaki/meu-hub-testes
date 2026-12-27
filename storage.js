@@ -393,12 +393,13 @@ function saveState(forceOverwrite = false) {
 
   let commitResult;
   try {
-    if (typeof MeuHubVerifiedStorageCommit === 'undefined' ||
-        !MeuHubVerifiedStorageCommit ||
-        typeof MeuHubVerifiedStorageCommit.commit !== 'function') {
+    const commitApi = (typeof window !== 'undefined' && window.MeuHubVerifiedStorageCommit)
+      ? window.MeuHubVerifiedStorageCommit
+      : (typeof MeuHubVerifiedStorageCommit !== 'undefined' ? MeuHubVerifiedStorageCommit : null);
+    if (!commitApi || typeof commitApi.commit !== 'function') {
       throw new Error('Mecanismo de gravação verificada indisponível.');
     }
-    commitResult = MeuHubVerifiedStorageCommit.commit({
+    commitResult = commitApi.commit({
       storage: localStorage,
       key: STORAGE_KEY,
       serialized,
