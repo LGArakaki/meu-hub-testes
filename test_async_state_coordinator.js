@@ -84,9 +84,6 @@ async function run() {
   assert.deepStrictEqual(state, beforeFailure);
 
   // Accepted work drains before lock; new work is rejected immediately.
-  let finishPending;
-  const gate = new Promise(resolve => { finishPending = resolve; });
-  const originalPersist = coordinator;
   // Use a second coordinator to deterministically hold a commit while locking.
   let lockedState = { count: 0 };
   let finishCommit;
@@ -150,10 +147,6 @@ async function run() {
   assert.strictEqual((await lockFailure.lock()).code, 'LOCK_FAILED');
   assert.deepStrictEqual(lockFailure.getStatus(), { phase: 'locked' });
 
-  // Prevent unused promise references from obscuring test intent.
-  void originalPersist;
-  void gate;
-  void finishPending;
   console.log('PASS: async state coordinator publishes only durable drafts, serializes mutations and enforces lock/close barriers.');
 }
 
