@@ -213,7 +213,7 @@ Inspeção de `financas.js`, `index.html` e `backup.js` (formulário de lançame
 
 - Foi adicionada a função pura `splitMoneyIntoInstallments(total, count, currency)` em `calculations.js`, com testes de unidade para BRL/USD (duas casas) e JPY (zero casas). O total é convertido em unidades mínimas inteiras e o resíduo é distribuído deterministicamente entre as primeiras parcelas, preservando exatamente a soma representável.
 - A função rejeita valor não finito/não positivo, quantidade não inteira ou fora de 1–48 e total que não possa ser representado com inteiro seguro. O limite superior coincide com o limite observado no formulário atual.
-- **Isolamento deliberado:** a função ainda não foi conectada ao fluxo de lançamentos nem ao fluxo de compras de cartão. Nenhum registro novo ou legado é recalculado; a integração exige auditoria dos dois formulários e decisão sobre valores menores que a quantidade de parcelas.
+- **Status atualizado:** a função foi integrada aos lançamentos de receitas/despesas e aos fluxos de compras, estornos e tarifas de cartão na seção 13. Transferências permanecem fora dessa integração nesta etapa. Nenhum registro legado é recalculado.
 - Exemplo: R$ 100,00 em três parcelas resulta em R$ 33,34 + R$ 33,33 + R$ 33,33, em vez de R$ 33,33 × 3 = R$ 99,99.
 
 - Teste adicional: a quantidade de parcelas não pode exceder o total em unidades mínimas da moeda. Isso evita parcelas de valor zero (por exemplo, R$ 0,01 em duas vezes ou ¥ 1 em duas vezes). A regra foi adicionada apenas à função isolada e não altera dados existentes.
@@ -221,13 +221,12 @@ Inspeção de `financas.js`, `index.html` e `backup.js` (formulário de lançame
 
 ## 12. Auditoria dos formulários de lançamentos e compras parceladas — 2026-12-27
 
-- **Lançamentos (form-transaction):** a interface define valor mínimo zero, passo livre e parcelas entre 1 e 48; o handler converte o valor com Number(...) || 0, mas não aplica validação explícita de valor finito/positivo. A quantidade de parcelas é normalizada com Math.max(1, Number(...) || 1), sem exigir inteiro nem reaplicar o limite 48. Se o handler for chamado fora das restrições nativas do formulário, uma quantidade fracionária pode produzir iterações incompatíveis com installmentsTotal.
-- **Arredondamento de lançamentos:** o handler calcula total / quantidade e grava o mesmo toFixed(2) em cada parcela. Isso pode perder unidades mínimas do total; também fixa duas casas mesmo quando a moeda é JPY (zero casas).
-- **Transferências:** a transferência força uma parcela. Em câmbio, o valor creditado no destino precisa ser positivo, mas não há validação explícita equivalente para o valor de origem e a tarifa. toAmount é persistido com duas casas independentemente da moeda de destino; a tarifa é convertida por Number(...) || 0. Nenhuma regra foi alterada nesta auditoria.
-- **Compras de cartão (form-card-purchase):** a interface define valor mínimo 0,01 e parcelas 1–48; o handler não reaplica limite inteiro de parcelas. Compras dividem o total e repetem toFixed(2), com a mesma perda potencial de centavos e divergência para moedas sem duas casas. Estornos e tarifas são forçados a uma única parcela.
-- **Datas:** ambos os formulários exigem data na interface, mas o handler usa a data local atual como fallback se o campo vier vazio. A função addMonthsToLocalDateStr também possui fallback local para strings fora do formato esperado. Isso é uma tolerância de interface, não validação semântica do backup.
-- **Precisão decimal da função isolada:** a conversão para unidades mínimas agora interpreta a representação decimal do número e arredonda explicitamente, evitando casos clássicos de ponto flutuante como 1.005 virar 100 unidades por erro binário. Testes cobrem BRL e JPY.
-- **Próximo passo:** antes de integrar, implementar validação explícita de valor, quantidade inteira (1–48), moeda/precisão e data; depois usar a função de distribuição de resíduo em ambos os fluxos, com testes do DOM/handler e confirmação de que o total das parcelas permanece idêntico ao total lançado. Não recalcular registros históricos.
+Esta seção registra o estado observado **antes** da integração da seção 13. Os achados sobre perda de centavos, precisão de JPY e validação insuficiente de quantidade foram tratados nos novos envios de receitas/despesas e nos fluxos de cartão. Permanecem as seguintes ressalvas:
+
+- **Transferências:** continuam fora da integração do parcelamento. A transferência força uma parcela. Em câmbio, o valor creditado no destino precisa ser positivo, mas ainda falta validação explícita equivalente para o valor de origem e a tarifa. toAmount continua sendo persistido com duas casas independentemente da moeda de destino; a tarifa é convertida por Number(...) || 0. Esse fluxo exige auditoria própria antes de qualquer alteração.
+- **Datas:** ambos os formulários exigem data na interface, mas os handlers usam a data local atual como fallback se o campo vier vazio. A função addMonthsToLocalDateStr também possui fallback local para strings fora do formato esperado. Isso é uma tolerância de interface, não validação semântica do backup.
+- **Importação/restauração:** a integração dos formulários não altera o validador semântico de backups. Transações históricas com valores, datas ou moedas incomuns ainda precisam de diagnóstico somente leitura antes de qualquer política de rejeição.
+- **Próximo passo:** auditar transferências (origem, destino, tarifa e precisão de ambas as moedas), validar datas reais e inventariar transações legadas sem bloquear importação/restauração. Não recalcular registros históricos.
 
 
 ## 13. Integração controlada do parcelamento monetário — 2026-12-27
@@ -235,5 +234,7 @@ Inspeção de `financas.js`, `index.html` e `backup.js` (formulário de lançame
 - O fluxo de lançamentos agora usa a distribuição em unidades mínimas para receitas e despesas parceladas. Transferências permanecem no caminho anterior, sem alteração nesta etapa.
 - O fluxo de compras, estornos e tarifas de cartão usa a função monetária com a precisão da moeda do cartão. O histórico da compra registra a soma efetivamente distribuída, após arredondamento monetário.
 - Ambos os handlers agora deixam de converter quantidades fracionárias ou fora de 1–48 em uma quantidade implícita de iterações. O helper rejeita valores não positivos/não finitos e parcelamentos que produziriam parcelas sem valor; o handler mostra erro e não grava registros.
-- Testes E2E adicionados para verificar R$ 100,00 em três parcelas nos dois formulários, recusa de quantidade fracionária e recusa de parcelas de valor zero. A aprovação final depende da CI completa e CodeQL deste commit.
+- Testes E2E 101–105 verificam R$ 100,00 em três parcelas nos dois formulários, recusa de quantidade fracionária e recusa de parcelas de valor zero. Os logs do workflow CI 52029127051 confirmam os cinco cenários e a suíte completa aprovados; CodeQL 52029127019 também concluiu com sucesso.
+- O arredondamento decimal é explícito (metade para cima para valores positivos) e considera as casas decimais da moeda: BRL/USD/EUR usam duas; JPY usa zero.
+- **Validação automatizada aprovada:** commit 6e7857277e9a77c49a2cb526622ea86008524022; CI 52029127051 success; CodeQL 52029127019 success.
 - Nenhum registro histórico foi recalculado ou migrado. A regra só atua em novos envios dos formulários.
