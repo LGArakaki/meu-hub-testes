@@ -140,10 +140,10 @@ The encrypted repository remains a separate future migration target. It requires
 - No migration to encrypted IndexedDB has occurred. Physical Android/browser validation, real multi-tab race testing, quota behavior on target devices, and the broader encryption/migration/recovery work remain pending.
 
 
-## Assinatura digital no backup unificado — correção de chave
+## Assinatura digital no backup unificado — alinhamento com migração
 
-- O módulo de assinatura em `documentos.js` persiste a assinatura criptografada em `localStorage['meu_ponto_sig']`.
-- A auditoria identificou que `backup.js` usava por engano a chave `meu_hub_testes_sig_v1`, que não é a chave usada pela interface de assinatura. Isso fazia o backup unificado deixar de incluir a assinatura real e também fazia o rollback operar sobre uma chave diferente.
-- `backup.js` agora usa `meu_ponto_sig`; os fixtures de `test_backup_restore_faults.js` e `test_backup_sw_concurrency.js` foram alinhados à chave real. O teste de falhas também verifica explicitamente que backup e módulo de documentos usam a mesma chave.
-- A alteração não migra nem apaga a antiga chave de teste. A assinatura real existente permanece sob a chave usada pelo módulo de documentos.
+- `storage.js` define `meu_hub_testes_sig_v1` como chave de destino e migra de forma não destrutiva o valor legado de `meu_ponto_sig` para essa chave.
+- A auditoria encontrou que `documentos.js` continuava lendo e gravando a chave legada, enquanto `backup.js` já lia e gravava a chave de destino. Isso separava a assinatura usada pela interface da assinatura incluída no backup.
+- A correção preserva a direção da migração: `documentos.js` agora usa `meu_hub_testes_sig_v1`, igual ao backup e ao destino da migração. A chave legada não é apagada.
+- Os fixtures de `test_backup_restore_faults.js` e `test_backup_sw_concurrency.js` usam a chave de destino; o teste de falhas verifica explicitamente que `documentos.js` e `backup.js` compartilham essa chave.
 - Validação do ajuste: pendente da execução completa de CI, E2E offline e CodeQL após os commits desta correção.
