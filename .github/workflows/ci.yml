@@ -29,7 +29,7 @@ jobs:
       - name: Validate JavaScript syntax
         run: |
           set -eu
-          for file in app.js backup.js calculations.js dashboard.js documentos.js financas.js ponto.js storage.js vault.js vault_codec.js encrypted_storage.js revision_integrity.js relationship_validation.js financial_validation.js encrypted_state_repository.js async_state_coordinator.js verified_snapshot_writer.js; do
+          for file in app.js backup.js calculations.js dashboard.js documentos.js financas.js ponto.js storage.js verified_storage_commit.js vault.js vault_codec.js encrypted_storage.js revision_integrity.js relationship_validation.js financial_validation.js encrypted_state_repository.js async_state_coordinator.js verified_snapshot_writer.js; do
             node --check "$file"
           done
 
@@ -50,6 +50,9 @@ jobs:
 
       - name: Run storage and history tests
         run: node test_storage_history.js
+
+      - name: Run verified snapshot writer fault-injection tests
+        run: node test_verified_storage_commit.js
 
       - name: Run verified snapshot writer fault-injection tests
         run: node test_verified_snapshot_writer.js
