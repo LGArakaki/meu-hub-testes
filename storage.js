@@ -501,11 +501,16 @@ function logHistory(companyId, action, summary, snapshotBefore = null, recordId 
   if (state.history.length > 100) state.history = state.history.slice(0, 100);
 }
 
-function logFinHistory(action, summary, snapshotBefore = null, meta = {}) {
-  if (!state.finance) state.finance = getDefaultState().finance;
-  if (!Array.isArray(state.finance.finHistory)) state.finance.finHistory = [];
+function appendFinHistoryToState(targetState, action, summary, snapshotBefore = null, meta = {}) {
+  if (!targetState || typeof targetState !== 'object' || Array.isArray(targetState)) {
+    throw new TypeError('appendFinHistoryToState exige um estado-alvo válido.');
+  }
+  if (!targetState.finance || typeof targetState.finance !== 'object' || Array.isArray(targetState.finance)) {
+    targetState.finance = getDefaultState().finance;
+  }
+  if (!Array.isArray(targetState.finance.finHistory)) targetState.finance.finHistory = [];
   const dtStr = meta.date || (typeof toLocalDateStr === 'function' ? toLocalDateStr() : '');
-  state.finance.finHistory.unshift({
+  const entry = {
     id: `fh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     date: dtStr,
     at: new Date().toISOString(),
@@ -522,8 +527,17 @@ function logFinHistory(action, summary, snapshotBefore = null, meta = {}) {
     action,
     summary,
     snapshotBefore: snapshotBefore ? JSON.parse(JSON.stringify(snapshotBefore)) : null
-  });
-  if (state.finance.finHistory.length > 300) state.finance.finHistory = state.finance.finHistory.slice(0, 300);
+  };
+  targetState.finance.finHistory.unshift(entry);
+  if (targetState.finance.finHistory.length > 300) {
+    targetState.finance.finHistory = targetState.finance.finHistory.slice(0, 300);
+  }
+  return entry;
+}
+
+// Compatibilidade: os consumidores síncronos existentes continuam gravando no estado global.
+function logFinHistory(action, summary, snapshotBefore = null, meta = {}) {
+  appendFinHistoryToState(state, action, summary, snapshotBefore, meta);
 }
 
 // ==================== INDEXEDDB (PAYSLIPS, FOTOS DIÁRIAS & DOCUMENTOS) ====================

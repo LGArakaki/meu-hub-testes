@@ -4,7 +4,7 @@ Status: analysis only; no application call sites migrated.
 
 ## Verified workflow status
 
-The coordinator regression suite and the CodeQL workflow passed on commit `1c9d14f6e5219e868089b84aea1b7b1033e74c3b`. A subsequent test-only cleanup commit was created; its workflows must be checked independently before treating the branch tip as validated.
+The CI and CodeQL workflows both passed on commit `aef7ed1218d2c7412b3db296635e0c87784b73d3` (CI run `52035369531`, CodeQL run `52035369470`). The explicit-state helper change below requires fresh workflow validation on its own commit.
 
 ## Call-site inventory
 
@@ -23,7 +23,9 @@ The first apparent low-complexity candidate, the investment creation handler in 
 
 Therefore, directly replacing this handler with the detached-draft async coordinator would split one logical operation across two state objects: the investment would be added to the draft, while its audit/history entry would be written to the currently published global state. This is not safe to migrate as-is.
 
-Before selecting a finance pilot, history helpers must become explicit-state functions (for example, accept the target state as an argument) or the handler must construct the complete history entry directly inside the draft. That refactor needs regression coverage for:
+The preparatory refactor is now implemented in `storage.js`: `appendFinHistoryToState(targetState, ...)` writes only to its explicit target, while `logFinHistory(...)` remains as a compatibility wrapper targeting the legacy global `state`. Existing synchronous consumers therefore keep their current signature. A new isolated regression suite covers target-state isolation, field semantics, snapshot cloning, the 300-entry cap, malformed/missing history normalization, and the legacy wrapper. No finance call site has been migrated yet.
+
+The refactor's regression coverage includes:
 - successful create records both investment and history entry in the same committed snapshot;
 - rejected/failed persistence publishes neither;
 - history caps and existing field semantics remain unchanged;
@@ -41,6 +43,6 @@ Before selecting a finance pilot, history helpers must become explicit-state fun
 
 ## Recommended next work
 
-Refactor and test the finance history helper to accept an explicit target state without changing existing synchronous call sites. Then build focused tests proving draft isolation and history consistency. Only after that should a small investment-creation pilot be considered for async migration.
+The next safe step is to inspect every investment-creation call site and its surrounding UI/side effects, then design a narrow async pilot that puts the investment and its history entry into the same detached draft. Do not migrate the handler until persistence-failure behavior and user-interface timing are covered by tests.
 
 No encryption activation, data migration, or real user data access is authorized by this preparatory audit.

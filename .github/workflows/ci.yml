@@ -51,6 +51,9 @@ jobs:
       - name: Run storage and history tests
         run: node test_storage_history.js
 
+      - name: Run explicit finance history state tests
+        run: node test_fin_history_explicit_state.js
+
       - name: Run relationship validation tests
         run: node test_relationship_validation.js
 
