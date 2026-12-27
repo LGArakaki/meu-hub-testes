@@ -911,7 +911,7 @@ function computeInvestmentEventAmounts({ kind, amount, fxRate = 1, feeAmount = 0
 
 
 // Divide um total em parcelas monetárias sem perder unidades mínimas por arredondamento.
-// Função isolada: ainda não conectada ao formulário de lançamentos.
+// Usada em novos lançamentos não-transferência e lançamentos de cartão; não altera registros históricos.
 function splitMoneyIntoInstallments(total, count, currency = 'JPY') {
   const amount = Number(total);
   const n = Number(count);
