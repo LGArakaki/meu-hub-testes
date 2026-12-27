@@ -277,4 +277,5 @@ Esta seção registra o estado observado **antes** da integração da seção 13
 - A API oferece load, save, flush, getRevision e close. Cada save captura um snapshot JSON imutável no momento da chamada e enfileira commits assíncronos em ordem; a revisão só avança após confirmação do adaptador.
 - Conflito CAS, corrupção ou lock invalidam o estado local carregado e exigem novo load antes de gravar. Falha de armazenamento não é reportada como sucesso e não avança a revisão.
 - A camada é independente, não é usada por storage.js e não substitui ainda os fluxos síncronos. Anexos/documentos continuam fora deste snapshot e exigirão migração coordenada própria.
-- Testes usam adaptador falso para validar snapshots, fila serializada, commit confirmado, falha de persistência, conflito externo, recarga após conflito e fechamento. A aprovação depende da CI e CodeQL deste commit.
+- Testes usam adaptador falso para validar snapshots, fila serializada, commit confirmado, falha de persistência, conflito externo, recarga após conflito, lock durante operações pendentes e fechamento. A CI 52031458104 concluiu com sucesso, incluindo o teste dedicado ao repositório assíncrono; o CodeQL 52031458171 também concluiu com sucesso.
+- **Validação automatizada aprovada:** commit dcd0a9136f8ddfe85cd2e718da06a426b4b82253; CI 52031458104 success; CodeQL 52031458171 success.

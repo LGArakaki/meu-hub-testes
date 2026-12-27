@@ -86,7 +86,7 @@ A próxima etapa segura é refatorar a persistência para uma API assíncrona co
 
 ## 9. Primeira camada assíncrona de estado — protótipo não integrado
 
-Foi criado `encrypted_state_repository.js`, um wrapper assíncrono sobre a API do adaptador, que trata `app_state/root` como snapshot único. Ele captura cópia JSON no instante da chamada, serializa commits em fila e só avança a revisão depois de o adaptador confirmar o commit. Conflito CAS, corrupção e lock exigem novo `load()`; falha de armazenamento não retorna sucesso.
+Foi criado `encrypted_state_repository.js`, um wrapper assíncrono sobre a API do adaptador, que trata `app_state/root` como snapshot único. Ele captura cópia JSON no instante da chamada, serializa commits em fila e só avança a revisão depois de o adaptador confirmar exatamente a próxima revisão. Conflito CAS, corrupção, falha de leitura e lock exigem novo `load()`; falha de armazenamento não retorna sucesso. A API inclui `lock()` e `close()`, bloqueia novas operações assim que o bloqueio/fechamento é solicitado e permite que gravações já aceitas sejam ordenadas antes da barreira.
 
 O wrapper não foi conectado a `storage.js`, não lê dados reais e não altera o fluxo atual. É uma etapa intermediária para testar a semântica assíncrona antes da refatoração dos handlers. O snapshot principal não inclui anexos de documentos/holerites; estes permanecem uma migração coordenada separada.
 
@@ -94,3 +94,6 @@ O wrapper não foi conectado a `storage.js`, não lê dados reais e não altera 
 ### Refinamentos de segurança do wrapper
 
 O repositório assíncrono agora invalida a revisão local após qualquer falha de leitura, exige `found` booleano, verifica que cada commit confirmado avance exatamente uma revisão e expõe `lock()` para descartar imediatamente o snapshot/revision local. A fila aguarda operações anteriores, mas a camada de aplicação deverá bloquear novas mutações e chamar também `adapter.lock()` para abortar transações criptográficas ativas.
+
+
+**Testes automatizados:** CI 52031458104 e CodeQL 52031458171 aprovados no commit dcd0a9136f8ddfe85cd2e718da06a426b4b82253. A suíte cobre snapshot capturado no momento da chamada, ordenação de saves concorrentes, falha de armazenamento, conflito externo, falha de leitura, revisão inconsistente, bloqueio durante leitura/gravação pendente e fechamento. Continua sem integração ao aplicativo.
