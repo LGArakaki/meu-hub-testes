@@ -84,6 +84,8 @@ The encrypted repository remains a separate future migration target. It requires
 
 ## Current verification
 
-- CI run for the preceding documentation commit: all regression and offline browser E2E steps passed.
-- CodeQL analysis was still running at the time this design note was prepared; its final result must be checked separately.
+- The isolated writer clones its input snapshot before validation and serialization.
+- The writer fault-injection suite covers corruption lockout, conflict, baseline mismatch, serialization failure, exact read-back, quota failure, conditional rollback, foreign-write preservation, rollback failure, verification-read failure, and baseline-update failure.
+- A separate integration test exercises the writer through the async coordinator, including success ordering (baseline update before in-memory publication), persistence failure, external baseline conflict, corruption lockout, and serialized queued commits.
+- CI and CodeQL passed for commit `416455739bc62f012707b83733093df113786fc9`; the new integration suite is being added to the next CI run.
 - No application callsites were migrated and no live storage behavior was changed.
