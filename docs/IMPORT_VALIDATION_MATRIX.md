@@ -267,4 +267,5 @@ Esta seção registra o estado observado **antes** da integração da seção 13
 - A migração não arredonda amount, não reescreve date e não troca id das transações. Esse comportamento foi acrescentado à cobertura do teste S8 com fixtures sintéticas: aporte, rendimento recebido, tarifa legada e transação sem moeda.
 - O teste compara ID, data e valor antes/depois da migração e confirma apenas as reclassificações documentadas e o fallback de moeda. Valores fracionários legados permanecem intactos; o diagnóstico financeiro pode alertar sobre precisão incompatível, mas não os repara.
 - Nenhuma regra de backup/importação foi alterada. A migração permanece compatível com o comportamento existente; mudanças futuras exigem uma estratégia explícita de migração e rollback.
-- A aprovação depende da CI e CodeQL deste commit.
+- O teste de migração S8 passou na CI 52030557142, assim como a suíte completa; o CodeQL 52030557121 também concluiu com sucesso.
+- **Validação automatizada aprovada:** commit fa9f70e9e69ff61e3f5e7ccac2af4a6cefdb2b73; CI 52030557142 success; CodeQL 52030557121 success.
