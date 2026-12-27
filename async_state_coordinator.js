@@ -36,6 +36,7 @@
     }
 
     let phase = 'open';
+    let recoveryLocked = false;
     let queue = Promise.resolve();
     let lockPromise = null;
     let closePromise = null;
@@ -53,6 +54,7 @@
       }
 
       return enqueue(async () => {
+        if (recoveryLocked) return { ok: false, code: 'LOCKED' };
         let draft;
         try {
           draft = clone(getState());
@@ -88,6 +90,7 @@
             // Persistence may have changed durable storage without allowing
             // the coordinator to advance its baseline or publish memory.
             // Stop accepting transactions until the caller reloads/reconciles.
+            recoveryLocked = true;
             phase = 'locked';
             return {
               ok: false,
@@ -108,6 +111,7 @@
           // not be able to mutate committed in-memory state after this call.
           publishedState = clone(draft);
         } catch (error) {
+          recoveryLocked = true;
           phase = 'locked';
           return { ok: false, code: 'PUBLISH_CLONE_FAILED', durable: true, requiresReload: true, error };
         }
@@ -116,6 +120,7 @@
         } catch (error) {
           // Durable storage may now be ahead of memory. Stop further writes;
           // the caller must reload the persisted state before resuming.
+          recoveryLocked = true;
           phase = 'locked';
           return { ok: false, code: 'PUBLISH_FAILED', durable: true, requiresReload: true, error };
         }
