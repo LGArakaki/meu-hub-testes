@@ -862,3 +862,10 @@ test('41. Parcelamento monetário rejeita entradas não finitas, não positivas 
     assert.throws(() => calc.splitMoneyIntoInstallments(10, count, 'BRL'), RangeError);
   }
 });
+
+
+test('42. Parcelamento monetário não cria parcelas de valor zero', () => {
+  assert.throws(() => calc.splitMoneyIntoInstallments(0.01, 2, 'BRL'), RangeError);
+  assert.throws(() => calc.splitMoneyIntoInstallments(1, 2, 'JPY'), RangeError);
+  assert.deepStrictEqual(calc.splitMoneyIntoInstallments(0.02, 2, 'BRL'), [0.01, 0.01]);
+});
