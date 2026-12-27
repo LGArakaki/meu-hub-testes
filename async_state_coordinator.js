@@ -90,15 +90,24 @@
           };
         }
 
+        let publishedState;
         try {
-          setState(draft);
+          // Never publish the mutator-owned draft: a retained reference must
+          // not be able to mutate committed in-memory state after this call.
+          publishedState = clone(draft);
+        } catch (error) {
+          phase = 'locked';
+          return { ok: false, code: 'PUBLISH_CLONE_FAILED', durable: true, requiresReload: true, error };
+        }
+        try {
+          setState(publishedState);
         } catch (error) {
           // Durable storage may now be ahead of memory. Stop further writes;
           // the caller must reload the persisted state before resuming.
           phase = 'locked';
           return { ok: false, code: 'PUBLISH_FAILED', durable: true, requiresReload: true, error };
         }
-        return { ok: true, state: clone(draft) };
+        return { ok: true, state: clone(publishedState) };
       });
     }
 
