@@ -382,8 +382,9 @@ function saveState(forceOverwrite = false) {
     }
   }
   let attemptedWrite = false;
+  let serialized = null;
   try {
-    const serialized = JSON.stringify(state);
+    serialized = JSON.stringify(state);
     attemptedWrite = true;
     localStorage.setItem(STORAGE_KEY, serialized);
     const verify = localStorage.getItem(STORAGE_KEY);
