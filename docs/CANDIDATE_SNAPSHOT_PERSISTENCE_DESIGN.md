@@ -47,7 +47,7 @@ Required ordering:
 6. Perform the write, read-back verification, and any rollback decision without an asynchronous yield between these synchronous `localStorage` operations.
 7. Advance the known-raw baseline only after verified success.
 8. Publish the candidate into in-memory application state only after the adapter reports success.
-9. Update UI success indicators only after both persistence and publication succeed.
+9. Update UI success indicators only after both persistence and publication succeed.\n10. If persistence reports `recoveryRequired: true` (including a durable write whose baseline could not be advanced), the coordinator must enter a locked state and reject all later transactions until reload/reconciliation.
 
 The adapter must not use `forceOverwrite` as a normal transaction option. Recovery/restore remains a separate, explicit workflow.
 
@@ -67,7 +67,7 @@ This rule reduces the risk of a failed write attempt overwriting a newer value p
 - Write exception with unchanged storage leaves prior state intact.
 - Verification mismatch attempts a conditional rollback.
 - Rollback is skipped when the observed raw value belongs to a different writer.
-- Rollback failure sets an explicit recovery-required result and does not publish the candidate.
+- Rollback failure sets an explicit recovery-required result and does not publish the candidate.\n- A durable-but-unreconciled persistence result locks the coordinator and rejects subsequent transactions.
 - A rejected/throwing mutator does not call persistence.
 - Persistence failure does not publish the candidate or update the saved label.
 - A retained reference to the mutator draft cannot mutate published state.
@@ -86,6 +86,6 @@ The encrypted repository remains a separate future migration target. It requires
 
 - The isolated writer clones its input snapshot before validation and serialization.
 - The writer fault-injection suite covers corruption lockout, conflict, baseline mismatch, serialization failure, exact read-back, quota failure, conditional rollback, foreign-write preservation, rollback failure, verification-read failure, and baseline-update failure.
-- A separate integration test exercises the writer through the async coordinator, including success ordering (baseline update before in-memory publication), persistence failure, external baseline conflict, corruption lockout, and serialized queued commits.
-- CI and CodeQL passed for commit `416455739bc62f012707b83733093df113786fc9`; the new integration suite is being added to the next CI run.
+- A separate integration test exercises the writer through the async coordinator, including success ordering (baseline update before in-memory publication), persistence failure, external baseline conflict, corruption lockout, serialized queued commits, and durable-but-unpublished recovery lockout.\n- The coordinator now treats any adapter result with `recoveryRequired: true` as a terminal lock condition for the current session.
+- CI and CodeQL passed for commit `416455739bc62f012707b83733093df113786fc9`. The coordinator integration and recovery-lockout additions are included in the current validation cycle.
 - No application callsites were migrated and no live storage behavior was changed.
