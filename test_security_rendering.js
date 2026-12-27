@@ -27,10 +27,13 @@ assert.ok(!indexCode.includes('<script>'), 'Inline script block detected in inde
 assert.ok(indexCode.includes('fallbacks.js?v=1'));
 assert.ok(fallbackCode.includes('window.lucide'));
 
-assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v55';"));
+assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v56';"));
 assert.ok(swCode.includes("const CDN_CACHE = 'meu-hub-testes-cdn-v3';"));
 assert.ok(swCode.includes("./verified_storage_commit.js?v=2"), 'Verified commit primitive must be precached for offline use.');
-assert.ok(indexCode.indexOf('verified_storage_commit.js?v=1') < indexCode.indexOf('storage.js?v=50'), 'Commit primitive must load before storage.js.');
+assert.ok(indexCode.includes('documentos.js?v=50'));
+assert.ok(swCode.includes('./storage.js?v=51'));
+assert.ok(swCode.includes('./documentos.js?v=50'));
+assert.ok(indexCode.indexOf('verified_storage_commit.js?v=2') < indexCode.indexOf('storage.js?v=51'), 'Commit primitive must load before storage.js.');
 
 assert.ok(swCode.includes("k.startsWith('meu-hub-testes-')"));
 assert.ok(!swCode.includes("k.startsWith('meu-hub-')"));
@@ -78,6 +81,7 @@ assert.strictEqual(migrationMap.get('meu_ponto_empresas_v1'), legacyRaw, 'Legacy
 assert.strictEqual(migrationMap.get('meu_ponto_pin'), JSON.stringify({ salt: [1, 2], hash: 'legacy-pin-hash' }));
 assert.strictEqual(migrationMap.get('meu_ponto_sig'), 'legacy-signature-payload');
 assert.strictEqual(migrationMap.get('meu_hub_testes_legacy_storage_migrated_v1'), '1');
+assert.strictEqual(migrationMap.get('meu_hub_testes_signature_storage_migrated_v1'), '1');
 // Legacy JSON backup validation rejects prototype-pollution keys and malformed list entries.
 const backupCode = fs.readFileSync(path.join(__dirname, 'backup.js'), 'utf8');
 sandbox.TextEncoder = TextEncoder;
