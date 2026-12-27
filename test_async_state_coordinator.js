@@ -54,6 +54,22 @@ async function run() {
   assert.deepStrictEqual(state.entries, ['first', 'second', 'third']);
   assert.deepStrictEqual(persisted[2].entries, ['first', 'second', 'third']);
 
+  // A mutator-retained draft reference must not mutate committed state later.
+  let retainedDraft = null;
+  const detachedPublish = create({
+    getState: () => ({ value: 0 }),
+    setState: next => { retainedPublished = next; },
+    persist: async () => ({ ok: true })
+  });
+  let retainedPublished = null;
+  const detachedResult = await detachedPublish.transact(draft => {
+    retainedDraft = draft;
+    draft.value = 7;
+  });
+  assert.strictEqual(detachedResult.ok, true);
+  retainedDraft.value = 999;
+  assert.strictEqual(retainedPublished.value, 7, 'Published state must not share the mutator draft reference.');
+
   // A durable write failure must never publish the draft to memory.
   failNext = true;
   const beforeFailure = clone(state);
