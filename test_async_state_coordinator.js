@@ -86,23 +86,31 @@ async function run() {
   // A persistence adapter that reports a durable-but-unreconciled write must
   // force the coordinator into recovery lockout.
   let recoveryState = { value: 0 };
+  let recoveryPersistCalls = 0;
   const recoveryCoordinator = create({
     getState: () => recoveryState,
     setState: next => { recoveryState = next; },
-    persist: async () => ({
+    persist: async () => {
+      recoveryPersistCalls += 1;
+      return {
       ok: false,
       code: 'BASELINE_UPDATE_FAILED',
       durable: true,
       recoveryRequired: true
-    })
+      };
+    }
   });
-  const recoveryResult = await recoveryCoordinator.transact(draft => { draft.value = 1; });
+  const recoveryFirst = recoveryCoordinator.transact(draft => { draft.value = 1; });
+  const recoveryQueued = recoveryCoordinator.transact(draft => { draft.value = 2; });
+  const [recoveryResult, queuedAfterRecovery] = await Promise.all([recoveryFirst, recoveryQueued]);
   assert.deepStrictEqual(recoveryResult, {
     ok: false,
     code: 'BASELINE_UPDATE_FAILED',
     durable: true,
     recoveryRequired: true
   });
+  assert.deepStrictEqual(queuedAfterRecovery, { ok: false, code: 'LOCKED' });
+  assert.strictEqual(recoveryPersistCalls, 1, 'Queued work must not persist after recovery lockout.');
   assert.deepStrictEqual(recoveryState, { value: 0 });
   assert.deepStrictEqual(recoveryCoordinator.getStatus(), { phase: 'locked' });
   assert.deepStrictEqual(
