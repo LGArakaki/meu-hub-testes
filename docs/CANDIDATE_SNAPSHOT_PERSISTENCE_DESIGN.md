@@ -20,7 +20,7 @@ The active `saveState(forceOverwrite)` path currently provides these behaviors:
 4. Serialize the complete state and write it under `STORAGE_KEY`.
 5. Read the value back and require exact equality with the serialized snapshot.
 6. Update `lastKnownStorageRaw`, `storageInitialized`, and the saved-time label only after successful verification.
-7. On write/verification failure, attempt to restore the previous raw snapshot and report failure. **Audit finding:** the current rollback can overwrite a value written by another context after the candidate write, because it restores whenever the observed value differs from the previous snapshot. This is a known unsafe legacy behavior to correct before extraction; the candidate writer instead restores only when the observed value still equals the exact candidate written by that attempt.
+7. On write/verification failure, attempt to restore the previous raw snapshot and report failure. **Audit finding and correction:** the previous rollback could overwrite a value written by another context after the candidate write. The active `saveState()` rollback now restores only when read-back still equals the exact serialized candidate written by that attempt; it preserves a different observed value, marks a cross-tab conflict, and pauses subsequent writes. If read-back itself is unavailable, it skips destructive rollback and marks recovery/conflict rather than guessing.
 8. `atomicStateUpdate` restores its in-memory snapshot when the mutator rejects, throws, or `saveState()` fails.
 
 The storage event listener separately detects changes made by another tab and records `externalStorageConflict`. This is a best-effort same-origin guard, not a distributed lock or a true compare-and-swap primitive.
@@ -127,6 +127,8 @@ The encrypted repository remains a separate future migration target. It requires
 - A separate integration test exercises the writer through the async coordinator, including success ordering (baseline update before in-memory publication), persistence failure, external baseline conflict, corruption lockout, serialized queued commits, and durable-but-unpublished recovery lockout.
 - The coordinator now treats any adapter result with `recoveryRequired: true` as a terminal lock condition for the current session and rejects transactions already queued behind the failing operation.
 - The existing `storage` event listener now has a dedicated regression test proving that an external same-origin change pauses subsequent writes and preserves the competing raw value.
+- The active synchronous `saveState()` path now uses conditional rollback. A regression test injects a newer competing value during verification and proves that it is preserved; additional tests cover confirmed rollback and unreadable read-back.
+- A new app-contract integration test connects the candidate writer and coordinator to the real `storage.js` state validator and storage globals, exercising successful commit, quota failure without publication, and baseline conflict.
 - CI passed for commit `a7fc048141200844be04a3fcb0c40aa8cb9a693f`, including the offline browser E2E suite. CodeQL was still running at the last status check; its result must be verified separately.
-- No application callsites were migrated and no live storage behavior was changed.
+- No application callsites were migrated and no async coordinator was connected. The targeted rollback correction is active in the existing synchronous `saveState()` path; other persistence behavior and recovery callsites remain unchanged.
 - No application callsites were migrated and no live storage behavior was changed.
