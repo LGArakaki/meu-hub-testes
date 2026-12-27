@@ -54,9 +54,9 @@ The adapter must not use `forceOverwrite` as a normal transaction option. Recove
 
 ## Rollback safety requirement
 
-The current `saveState()` rollback logic is part of the behavior that tests must characterize before refactoring. For a candidate adapter, restoration must be conditional: restore the prior raw value only if the currently observed value is still the exact value written by this attempt. If storage contains a different value, do not overwrite it blindly; preserve it, mark a conflict/recovery-required condition, and stop further writes.
+The current `saveState()` rollback logic is part of the behavior that tests must characterize before refactoring. Restoration is conditional: restore the prior raw value only if the currently observed value is still the exact value written by this attempt. The shared helper now performs a second read immediately before rollback; if it sees a different value or cannot confirm the guard read, it preserves storage and returns a recovery-required conflict.
 
-This rule reduces the risk of a failed write attempt overwriting a newer value produced by another context. It must be covered by fault-injection tests before being introduced into the active writer.
+This additional read narrows the race window but cannot eliminate it: `localStorage` has no compare-and-swap operation, and another context can still write between the final guard read and the rollback write. Do not describe this as an atomic cross-tab lock. The late-write and guard-read-failure cases are covered by fault-injection tests.
 
 ## Test matrix required before integration
 
@@ -83,7 +83,7 @@ Tests must run against both a deterministic fake storage implementation and the 
 
 The call-site audit found that `saveState(true)` is not an ordinary write mode:
 
-- `app.js`: confirmed reset to an empty database after explicit user confirmation.
+- `app.js`: reset to an empty database after explicit user confirmation. It now uses `resetStateAfterRecovery()`, which retains the corrupt raw backup and corruption lockout unless the new empty state is successfully written and read back.
 - `backup.js`: primary-state commit during encrypted backup restore.
 - `backup.js`: restoration of the pre-restore primary state during rollback.
 - `backup.js`: JSON backup restore after validation and migration.
@@ -96,7 +96,9 @@ These flows intentionally bypass the ordinary cross-tab conflict guard today. Th
 - coordinated handling of primary state, documents, payslips, and signature metadata;
 - a clear recovery-required result if any component cannot be reconciled.
 
-Until that contract exists, preserve the current recovery/restore callsites and migrate only ordinary writes. This is a compatibility boundary, not permission to broaden force-overwrite behavior.
+The encrypted restore path also distinguishes a valid prior state from a previously corrupted one. If a later restore stage fails and no trustworthy prior state exists, it reports the primary-state rollback as incomplete rather than claiming a full rollback. The corruption evidence is retained until the restore stages complete. This is an explicit partial-recovery outcome, not a successful rollback.
+
+Until a complete multi-store recovery contract exists, preserve the current recovery/restore callsites and migrate only ordinary writes. This is a compatibility boundary, not permission to broaden force-overwrite behavior.
 
 ## Adapter mapping (ordinary writes only)
 
@@ -126,9 +128,10 @@ The encrypted repository remains a separate future migration target. It requires
 - The active `saveState()` delegates its storage commit to this primitive while retaining the existing synchronous boolean API, corruption/conflict checks, baseline updates, and saved-time UI behavior.
 - `verified_snapshot_writer.js` now delegates its low-level write/verification/rollback work to the same primitive. It retains candidate cloning, validation, baseline comparison, and structured results.
 - The helper is loaded before `storage.js` in `index.html` and included in the Service Worker precache. The cache version was advanced to `meu-hub-testes-v55`.
-- Dedicated primitive tests cover exact read-back, write failure without mutation, write failure after mutation with confirmed rollback, foreign-value preservation, verification-read failure, rollback failure, and deletion of a newly created key during confirmed rollback.
+- Dedicated primitive tests cover exact read-back, write failure without mutation, write failure after mutation with confirmed rollback, foreign-value preservation, a late competing value before the rollback guard, guard-read failure, verification-read failure, rollback failure, and deletion of a newly created key during confirmed rollback.
 - Existing storage regression tests cover cross-tab conflict detection, a competing write during verification, successful conditional rollback, and unreadable read-back without destructive rollback.
-- The app-contract test exercises the candidate writer/coordinator against the real application state validator and storage globals. The coordinator itself remains isolated from live application state.
-- The forced-overwrite/reset/restore callsites remain unchanged and are not routed through the ordinary candidate adapter.
-- The last fully validated baseline before this extraction was commit `d54ceef08f2effccd117a5de97c44f4e6683782e`, with CI and CodeQL both successful. The current extraction commits have triggered fresh CI and CodeQL runs; their final results must be checked before treating this refactor as validated.
+- The app-contract test exercises the candidate writer/coordinator against the real application state validator and storage globals. It also verifies that a failed recovery reset retains the corrupt source and that a successful reset removes it only after verified persistence. The coordinator itself remains isolated from live application state.
+- Backup fault-injection tests now cover restore failure when the prior primary state was already corrupt. The app preserves the in-memory snapshot, retains corruption evidence, and explicitly reports that the durable primary-state rollback could not be completed.
+- The forced-overwrite/reset/restore callsites are still separate from the ordinary candidate adapter. The app reset now has its own verified recovery wrapper; encrypted and JSON backup restore remain explicit multi-store workflows.
+- Current validated code commit: `e3b04d12eb0fd7b492a37cc2b90949887beed903`. Meu Hub CI run `52045584667` completed successfully, including all regression tests, backup restore fault injection, security regression tests, and offline browser E2E. CodeQL run `52045584723` was still in progress at the time of this document update; do not treat CodeQL as approved until its final conclusion is checked.
 - No migration to encrypted IndexedDB has occurred. Physical Android/browser validation, real multi-tab race testing, quota behavior on target devices, and the broader encryption/migration/recovery work remain pending.
