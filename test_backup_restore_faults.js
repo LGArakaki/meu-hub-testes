@@ -13,7 +13,7 @@ function makeEnv() {
   const kv = new Map();
   const originalSignature = JSON.stringify([Array.from({ length: 16 }, (_, i) => i + 1), Array.from({ length: 12 }, (_, i) => i + 20), [1, 2, 3, 4]]);
   const newSignature = JSON.stringify([Array.from({ length: 16 }, (_, i) => i + 40), Array.from({ length: 12 }, (_, i) => i + 60), [9, 8, 7, 6]]);
-  kv.set('meu_hub_testes_sig_v1', originalSignature);
+  kv.set('meu_ponto_sig', originalSignature);
   let docs = [{ id: 'doc-original', name: 'Documento original', pages: [new Blob(['original'], { type: 'text/plain' })] }];
   let payslips = [{ id: 'pay-original', companyId: 'company-original', name: 'Holerite original' }];
   let failNextDocsWrite = false, failNextPayslipsWrite = false, failNextSignatureWrite = false;
@@ -26,7 +26,7 @@ function makeEnv() {
   const localStorage = {
     getItem(key) { return kv.has(key) ? kv.get(key) : null; },
     setItem(key, value) {
-      if (key === 'meu_hub_testes_sig_v1' && failNextSignatureWrite) {
+      if (key === 'meu_ponto_sig' && failNextSignatureWrite) {
         failNextSignatureWrite = false;
         throw new Error('injected signature write failure');
       }
@@ -157,7 +157,7 @@ async function assertOriginalDataRestored(env, label) {
   assert.deepStrictEqual(env.getPayslips(), [
     { id: 'pay-original', companyId: 'company-original', name: 'Holerite original' }
   ], label + ': conteúdo integral dos holerites');
-  assert.strictEqual(env.kv.get('meu_hub_testes_sig_v1'), env.originalSignature, label + ': assinatura');
+  assert.strictEqual(env.kv.get('meu_ponto_sig'), env.originalSignature, label + ': assinatura');
 }
 
 async function run() {
