@@ -72,6 +72,9 @@ jobs:
       - name: Run snapshot writer and coordinator integration tests
         run: node test_snapshot_writer_coordinator.js
 
+      - name: Run candidate snapshot app contract tests
+        run: node test_candidate_snapshot_app_contract.js
+
       - name: Run finance import date tests
         run: node test_finance_import.js
 
