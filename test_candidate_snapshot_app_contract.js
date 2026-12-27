@@ -48,9 +48,10 @@ function makeHarness() {
       sandbox.__nextBaseline = next;
       evalIn('lastKnownStorageRaw = __nextBaseline.raw; storageInitialized = true;');
     },
-    validate: value => evalIn('validateStateStructure(__candidate)') === true && (
-      (sandbox.__candidate = value), evalIn('validateStateStructure(__candidate)') === true
-    ),
+    validate: value => {
+      sandbox.__candidate = value;
+      return evalIn('validateStateStructure(__candidate)') === true;
+    },
     isCorrupted: () => evalIn('storageRecoveryState.corrupted'),
     hasConflict: () => evalIn('externalStorageConflict.detected'),
     setConflict: next => {
