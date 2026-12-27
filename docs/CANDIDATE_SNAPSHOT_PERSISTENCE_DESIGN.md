@@ -20,7 +20,7 @@ The active `saveState(forceOverwrite)` path currently provides these behaviors:
 4. Serialize the complete state and write it under `STORAGE_KEY`.
 5. Read the value back and require exact equality with the serialized snapshot.
 6. Update `lastKnownStorageRaw`, `storageInitialized`, and the saved-time label only after successful verification.
-7. On write/verification failure, attempt to restore the previous raw snapshot and report failure.
+7. On write/verification failure, attempt to restore the previous raw snapshot and report failure. **Audit finding:** the current rollback can overwrite a value written by another context after the candidate write, because it restores whenever the observed value differs from the previous snapshot. This is a known unsafe legacy behavior to correct before extraction; the candidate writer instead restores only when the observed value still equals the exact candidate written by that attempt.
 8. `atomicStateUpdate` restores its in-memory snapshot when the mutator rejects, throws, or `saveState()` fails.
 
 The storage event listener separately detects changes made by another tab and records `externalStorageConflict`. This is a best-effort same-origin guard, not a distributed lock or a true compare-and-swap primitive.
@@ -47,7 +47,8 @@ Required ordering:
 6. Perform the write, read-back verification, and any rollback decision without an asynchronous yield between these synchronous `localStorage` operations.
 7. Advance the known-raw baseline only after verified success.
 8. Publish the candidate into in-memory application state only after the adapter reports success.
-9. Update UI success indicators only after both persistence and publication succeed.\n10. If persistence reports `recoveryRequired: true` (including a durable write whose baseline could not be advanced), the coordinator must enter a locked state and reject all later transactions until reload/reconciliation.
+9. Update UI success indicators only after both persistence and publication succeed.
+10. If persistence reports `recoveryRequired: true` (including a durable write whose baseline could not be advanced), the coordinator must enter a locked state and reject all later transactions until reload/reconciliation.
 
 The adapter must not use `forceOverwrite` as a normal transaction option. Recovery/restore remains a separate, explicit workflow.
 
@@ -67,7 +68,8 @@ This rule reduces the risk of a failed write attempt overwriting a newer value p
 - Write exception with unchanged storage leaves prior state intact.
 - Verification mismatch attempts a conditional rollback.
 - Rollback is skipped when the observed raw value belongs to a different writer.
-- Rollback failure sets an explicit recovery-required result and does not publish the candidate.\n- A durable-but-unreconciled persistence result locks the coordinator and rejects subsequent transactions.
+- Rollback failure sets an explicit recovery-required result and does not publish the candidate.
+- A durable-but-unreconciled persistence result locks the coordinator and rejects subsequent transactions.
 - A rejected/throwing mutator does not call persistence.
 - Persistence failure does not publish the candidate or update the saved label.
 - A retained reference to the mutator draft cannot mutate published state.
@@ -86,6 +88,9 @@ The encrypted repository remains a separate future migration target. It requires
 
 - The isolated writer clones its input snapshot before validation and serialization.
 - The writer fault-injection suite covers corruption lockout, conflict, baseline mismatch, serialization failure, exact read-back, quota failure, conditional rollback, foreign-write preservation, rollback failure, verification-read failure, and baseline-update failure.
-- A separate integration test exercises the writer through the async coordinator, including success ordering (baseline update before in-memory publication), persistence failure, external baseline conflict, corruption lockout, serialized queued commits, and durable-but-unpublished recovery lockout.\n- The coordinator now treats any adapter result with `recoveryRequired: true` as a terminal lock condition for the current session.
-- CI and CodeQL passed for commit `416455739bc62f012707b83733093df113786fc9`. The coordinator integration and recovery-lockout additions are included in the current validation cycle.
+- A separate integration test exercises the writer through the async coordinator, including success ordering (baseline update before in-memory publication), persistence failure, external baseline conflict, corruption lockout, serialized queued commits, and durable-but-unpublished recovery lockout.
+- The coordinator now treats any adapter result with `recoveryRequired: true` as a terminal lock condition for the current session and rejects transactions already queued behind the failing operation.
+- The existing `storage` event listener now has a dedicated regression test proving that an external same-origin change pauses subsequent writes and preserves the competing raw value.
+- CI passed for commit `a7fc048141200844be04a3fcb0c40aa8cb9a693f`, including the offline browser E2E suite. CodeQL was still running at the last status check; its result must be verified separately.
+- No application callsites were migrated and no live storage behavior was changed.
 - No application callsites were migrated and no live storage behavior was changed.
