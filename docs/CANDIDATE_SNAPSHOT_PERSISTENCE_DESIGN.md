@@ -116,19 +116,19 @@ The current UI uses synchronous `saveState()` and `atomicStateUpdate()` at many 
 
 ## Integration boundary
 
-Only after the matrix passes may a later change extract a shared low-level writer from `saveState()`. That refactor must preserve the synchronous public API and existing callers. The async coordinator can then call the same verified persistence primitive and publish only on success.
+The fault-injection matrix now supports extraction of a shared low-level write primitive. `verified_storage_commit.js` owns the synchronous write, exact read-back, and conditional rollback sequence. The active `saveState()` and the isolated candidate snapshot writer both use this primitive. The application-facing `saveState()` API remains synchronous and retains its boolean return contract. The async coordinator is still not connected to live application state.
 
 The encrypted repository remains a separate future migration target. It requires an authenticated vault session, revision/CAS handling, data migration, recovery, backup/restore, quota handling, and physical-device performance testing. It is not interchangeable with this localStorage adapter.
 
 ## Current verification
 
-- The isolated writer clones its input snapshot before validation and serialization.
-- The writer fault-injection suite covers corruption lockout, conflict, baseline mismatch, serialization failure, exact read-back, quota failure, conditional rollback, foreign-write preservation, rollback failure, verification-read failure, and baseline-update failure.
-- A separate integration test exercises the writer through the async coordinator, including success ordering (baseline update before in-memory publication), persistence failure, external baseline conflict, corruption lockout, serialized queued commits, and durable-but-unpublished recovery lockout.
-- The coordinator now treats any adapter result with `recoveryRequired: true` as a terminal lock condition for the current session and rejects transactions already queued behind the failing operation.
-- The existing `storage` event listener now has a dedicated regression test proving that an external same-origin change pauses subsequent writes and preserves the competing raw value.
-- The active synchronous `saveState()` path now uses conditional rollback. A regression test injects a newer competing value during verification and proves that it is preserved; additional tests cover confirmed rollback and unreadable read-back.
-- A new app-contract integration test connects the candidate writer and coordinator to the real `storage.js` state validator and storage globals, exercising successful commit, quota failure without publication, and baseline conflict.
-- CI passed for commit `a7fc048141200844be04a3fcb0c40aa8cb9a693f`, including the offline browser E2E suite. CodeQL was still running at the last status check; its result must be verified separately.
-- No application callsites were migrated and no async coordinator was connected. The targeted rollback correction is active in the existing synchronous `saveState()` path; other persistence behavior and recovery callsites remain unchanged.
-- No application callsites were migrated and no live storage behavior was changed.
+- `verified_storage_commit.js` is the shared synchronous persistence primitive. It performs the write, exact read-back, and conditional rollback without an asynchronous yield.
+- The active `saveState()` delegates its storage commit to this primitive while retaining the existing synchronous boolean API, corruption/conflict checks, baseline updates, and saved-time UI behavior.
+- `verified_snapshot_writer.js` now delegates its low-level write/verification/rollback work to the same primitive. It retains candidate cloning, validation, baseline comparison, and structured results.
+- The helper is loaded before `storage.js` in `index.html` and included in the Service Worker precache. The cache version was advanced to `meu-hub-testes-v55`.
+- Dedicated primitive tests cover exact read-back, write failure without mutation, write failure after mutation with confirmed rollback, foreign-value preservation, verification-read failure, rollback failure, and deletion of a newly created key during confirmed rollback.
+- Existing storage regression tests cover cross-tab conflict detection, a competing write during verification, successful conditional rollback, and unreadable read-back without destructive rollback.
+- The app-contract test exercises the candidate writer/coordinator against the real application state validator and storage globals. The coordinator itself remains isolated from live application state.
+- The forced-overwrite/reset/restore callsites remain unchanged and are not routed through the ordinary candidate adapter.
+- The last fully validated baseline before this extraction was commit `d54ceef08f2effccd117a5de97c44f4e6683782e`, with CI and CodeQL both successful. The current extraction commits have triggered fresh CI and CodeQL runs; their final results must be checked before treating this refactor as validated.
+- No migration to encrypted IndexedDB has occurred. Physical Android/browser validation, real multi-tab race testing, quota behavior on target devices, and the broader encryption/migration/recovery work remain pending.
