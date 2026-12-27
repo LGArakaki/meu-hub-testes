@@ -7,12 +7,14 @@ function harness(initialRaw = '{"version":1}') {
   const data = { state: initialRaw };
   const events = [];
   let writeCalls = 0;
+  let readCalls = 0;
   let baseline = { known: true, raw: initialRaw };
   let corrupted = false;
   let conflict = false;
   let behavior = {};
   const storage = {
     getItem(key) {
+      readCalls++;
       if (behavior.readThrows) throw new Error('read denied');
       return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
     },
@@ -51,6 +53,7 @@ function harness(initialRaw = '{"version":1}') {
     setConflict(value) { conflict = value; },
     setBaseline(value) { baseline = value; },
     getBaseline() { return baseline; },
+    getReadCalls() { return readCalls; },
     hasConflict() { return conflict; }
   };
 }
@@ -100,6 +103,7 @@ run('invalid state and uncloneable snapshots do not write', () => {
   assert.strictEqual(h.writer.persist([]).code, 'INVALID_STATE');
   const cyclic = {}; cyclic.self = cyclic;
   assert.strictEqual(h.writer.persist(cyclic).code, 'CLONE_FAILED');
+  assert.strictEqual(h.getReadCalls(), 0, 'Invalid snapshots must be rejected before storage access.');
   assert.strictEqual(h.data.state, '{"version":1}');
 });
 
