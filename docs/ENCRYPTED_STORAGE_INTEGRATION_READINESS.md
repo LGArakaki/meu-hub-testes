@@ -82,3 +82,10 @@ A migração atravessa localStorage e múltiplos bancos IndexedDB; não existe t
 **Não integrar ainda.** A camada criptográfica experimental tem testes fortes de primitivas, transações, revisão autenticada, catálogo, coordenação multiaba e inatividade, mas a aplicação operacional ainda depende de persistência síncrona e de vários fluxos compensatórios entre bancos.
 
 A próxima etapa segura é refatorar a persistência para uma API assíncrona com testes de regressão, sem ativar criptografia nem migrar dados. Depois, integrar primeiro em uma cópia de teste e só então desenvolver o fluxo de migração com staging. Nenhum dado real deve ser usado nesta fase.
+
+
+## 9. Primeira camada assíncrona de estado — protótipo não integrado
+
+Foi criado `encrypted_state_repository.js`, um wrapper assíncrono sobre a API do adaptador, que trata `app_state/root` como snapshot único. Ele captura cópia JSON no instante da chamada, serializa commits em fila e só avança a revisão depois de o adaptador confirmar o commit. Conflito CAS, corrupção e lock exigem novo `load()`; falha de armazenamento não retorna sucesso.
+
+O wrapper não foi conectado a `storage.js`, não lê dados reais e não altera o fluxo atual. É uma etapa intermediária para testar a semântica assíncrona antes da refatoração dos handlers. O snapshot principal não inclui anexos de documentos/holerites; estes permanecem uma migração coordenada separada.

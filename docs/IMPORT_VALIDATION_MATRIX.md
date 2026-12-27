@@ -269,3 +269,12 @@ Esta seção registra o estado observado **antes** da integração da seção 13
 - Nenhuma regra de backup/importação foi alterada. A migração permanece compatível com o comportamento existente; mudanças futuras exigem uma estratégia explícita de migração e rollback.
 - O teste de migração S8 passou na CI 52030557142, assim como a suíte completa; o CodeQL 52030557121 também concluiu com sucesso.
 - **Validação automatizada aprovada:** commit fa9f70e9e69ff61e3f5e7ccac2af4a6cefdb2b73; CI 52030557142 success; CodeQL 52030557121 success.
+
+
+## 17. Repositório assíncrono de snapshots cifrados — 2026-12-27
+
+- Criado encrypted_state_repository.js como camada de alto nível sobre o adaptador criptografado experimental. Usa um único registro lógico app_state/root para representar o snapshot principal, sem alterar o aplicativo.
+- A API oferece load, save, flush, getRevision e close. Cada save captura um snapshot JSON imutável no momento da chamada e enfileira commits assíncronos em ordem; a revisão só avança após confirmação do adaptador.
+- Conflito CAS, corrupção ou lock invalidam o estado local carregado e exigem novo load antes de gravar. Falha de armazenamento não é reportada como sucesso e não avança a revisão.
+- A camada é independente, não é usada por storage.js e não substitui ainda os fluxos síncronos. Anexos/documentos continuam fora deste snapshot e exigirão migração coordenada própria.
+- Testes usam adaptador falso para validar snapshots, fila serializada, commit confirmado, falha de persistência, conflito externo, recarga após conflito e fechamento. A aprovação depende da CI e CodeQL deste commit.

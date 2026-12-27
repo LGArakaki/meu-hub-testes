@@ -29,7 +29,7 @@ jobs:
       - name: Validate JavaScript syntax
         run: |
           set -eu
-          for file in app.js backup.js calculations.js dashboard.js documentos.js financas.js ponto.js storage.js vault.js vault_codec.js encrypted_storage.js revision_integrity.js relationship_validation.js; do
+          for file in app.js backup.js calculations.js dashboard.js documentos.js financas.js ponto.js storage.js vault.js vault_codec.js encrypted_storage.js revision_integrity.js relationship_validation.js financial_validation.js encrypted_state_repository.js; do
             node --check "$file"
           done
 
@@ -56,6 +56,9 @@ jobs:
 
       - name: Run financial transaction diagnostics tests
         run: node test_financial_validation.js
+
+      - name: Run encrypted state repository tests
+        run: node test_encrypted_state_repository.js
 
       - name: Run finance import date tests
         run: node test_finance_import.js
