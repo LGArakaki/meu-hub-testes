@@ -919,8 +919,39 @@ function splitMoneyIntoInstallments(total, count, currency = 'JPY') {
   if (!Number.isInteger(n) || n < 1 || n > 48) throw new RangeError('A quantidade de parcelas deve ser um inteiro entre 1 e 48.');
   const code = normalizeCurrencyCode(currency);
   const decimals = (CURRENCY_META[code] && CURRENCY_META[code].decimals) || 0;
-  const factor = 10 ** decimals;
-  const totalUnits = Math.round(amount * factor);
+  // Convert the decimal representation to minor units without binary-float rounding drift.
+  const raw = String(amount).toLowerCase();
+  const parts = raw.split('e');
+  const coefficient = parts[0];
+  const exponent = parts.length > 1 ? Number(parts[1]) : 0;
+  const dot = coefficient.indexOf('.');
+  const whole = dot >= 0 ? coefficient.slice(0, dot) : coefficient;
+  const fraction = dot >= 0 ? coefficient.slice(dot + 1) : '';
+  const digits = (whole + fraction).replace(/^0+(?=\d)/, '');
+  if (!/^\d+$/.test(digits) || !Number.isInteger(exponent)) throw new RangeError('O valor não pôde ser convertido com segurança.');
+  const shift = decimals - fraction.length + exponent;
+  let unitsText;
+  if (shift >= 0) {
+    if (shift > 20) throw new RangeError('O valor não é representável com precisão segura para a moeda.');
+    unitsText = digits + '0'.repeat(shift);
+  } else {
+    const cut = digits.length + shift;
+    let retained = cut > 0 ? digits.slice(0, cut) : '0';
+    const discarded = cut >= 0 ? digits.slice(cut) : '0'.repeat(-cut) + digits;
+    if (discarded[0] >= '5') {
+      const chars = retained.split('');
+      let carry = 1;
+      for (let i = chars.length - 1; i >= 0 && carry; i--) {
+        const next = Number(chars[i]) + carry;
+        chars[i] = String(next % 10);
+        carry = next >= 10 ? 1 : 0;
+      }
+      if (carry) chars.unshift('1');
+      retained = chars.join('');
+    }
+    unitsText = retained;
+  }
+  const totalUnits = Number(unitsText);
   if (!Number.isSafeInteger(totalUnits) || totalUnits <= 0) throw new RangeError('O valor não é representável com precisão segura para a moeda.');
   if (n > totalUnits) throw new RangeError('A quantidade de parcelas não pode gerar parcelas sem valor.');
   const baseUnits = Math.floor(totalUnits / n);

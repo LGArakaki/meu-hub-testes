@@ -869,3 +869,11 @@ test('42. Parcelamento monetário não cria parcelas de valor zero', () => {
   assert.throws(() => calc.splitMoneyIntoInstallments(1, 2, 'JPY'), RangeError);
   assert.deepStrictEqual(calc.splitMoneyIntoInstallments(0.02, 2, 'BRL'), [0.01, 0.01]);
 });
+
+
+test('43. Conversão para unidades mínimas evita deriva binária em arredondamentos decimais', () => {
+  assert.deepStrictEqual(calc.splitMoneyIntoInstallments(1.005, 1, 'BRL'), [1.01]);
+  assert.deepStrictEqual(calc.splitMoneyIntoInstallments(2.675, 1, 'BRL'), [2.68]);
+  assert.deepStrictEqual(calc.splitMoneyIntoInstallments(100.005, 1, 'BRL'), [100.01]);
+  assert.deepStrictEqual(calc.splitMoneyIntoInstallments(1.5, 1, 'JPY'), [2]);
+});

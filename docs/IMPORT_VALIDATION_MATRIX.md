@@ -217,3 +217,14 @@ Inspeção de `financas.js`, `index.html` e `backup.js` (formulário de lançame
 - Exemplo: R$ 100,00 em três parcelas resulta em R$ 33,34 + R$ 33,33 + R$ 33,33, em vez de R$ 33,33 × 3 = R$ 99,99.
 
 - Teste adicional: a quantidade de parcelas não pode exceder o total em unidades mínimas da moeda. Isso evita parcelas de valor zero (por exemplo, R$ 0,01 em duas vezes ou ¥ 1 em duas vezes). A regra foi adicionada apenas à função isolada e não altera dados existentes.
+
+
+## 12. Auditoria dos formulários de lançamentos e compras parceladas — 2026-12-27
+
+- **Lançamentos (form-transaction):** a interface define valor mínimo zero, passo livre e parcelas entre 1 e 48; o handler converte o valor com Number(...) || 0, mas não aplica validação explícita de valor finito/positivo. A quantidade de parcelas é normalizada com Math.max(1, Number(...) || 1), sem exigir inteiro nem reaplicar o limite 48. Se o handler for chamado fora das restrições nativas do formulário, uma quantidade fracionária pode produzir iterações incompatíveis com installmentsTotal.
+- **Arredondamento de lançamentos:** o handler calcula total / quantidade e grava o mesmo toFixed(2) em cada parcela. Isso pode perder unidades mínimas do total; também fixa duas casas mesmo quando a moeda é JPY (zero casas).
+- **Transferências:** a transferência força uma parcela. Em câmbio, o valor creditado no destino precisa ser positivo, mas não há validação explícita equivalente para o valor de origem e a tarifa. toAmount é persistido com duas casas independentemente da moeda de destino; a tarifa é convertida por Number(...) || 0. Nenhuma regra foi alterada nesta auditoria.
+- **Compras de cartão (form-card-purchase):** a interface define valor mínimo 0,01 e parcelas 1–48; o handler não reaplica limite inteiro de parcelas. Compras dividem o total e repetem toFixed(2), com a mesma perda potencial de centavos e divergência para moedas sem duas casas. Estornos e tarifas são forçados a uma única parcela.
+- **Datas:** ambos os formulários exigem data na interface, mas o handler usa a data local atual como fallback se o campo vier vazio. A função addMonthsToLocalDateStr também possui fallback local para strings fora do formato esperado. Isso é uma tolerância de interface, não validação semântica do backup.
+- **Precisão decimal da função isolada:** a conversão para unidades mínimas agora interpreta a representação decimal do número e arredonda explicitamente, evitando casos clássicos de ponto flutuante como 1.005 virar 100 unidades por erro binário. Testes cobrem BRL e JPY.
+- **Próximo passo:** antes de integrar, implementar validação explícita de valor, quantidade inteira (1–48), moeda/precisão e data; depois usar a função de distribuição de resíduo em ambos os fluxos, com testes do DOM/handler e confirmação de que o total das parcelas permanece idêntico ao total lançado. Não recalcular registros históricos.
