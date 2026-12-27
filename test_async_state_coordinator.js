@@ -109,6 +109,21 @@ async function run() {
   assert.deepStrictEqual(closing.getStatus(), { phase: 'closed' });
   assert.deepStrictEqual(await closing.transact(() => {}), { ok: false, code: 'LOCKED' });
 
+  // A lock request must not overtake an already accepted close barrier.
+  let finishClose;
+  const closeGate = new Promise(resolve => { finishClose = resolve; });
+  const closeBarrier = create({
+    getState: () => ({ ready: true }),
+    setState: () => {},
+    persist: async () => ({ ok: true }),
+    onClose: async () => { await closeGate; }
+  });
+  const closeInProgress = closeBarrier.close();
+  assert.deepStrictEqual(await closeBarrier.lock(), { ok: false, code: 'CLOSING' });
+  finishClose();
+  assert.deepStrictEqual(await closeInProgress, { ok: true });
+  assert.deepStrictEqual(closeBarrier.getStatus(), { phase: 'closed' });
+
   // Lock callback failure still leaves the coordinator locked.
   const lockFailure = create({
     getState: () => ({ ready: true }),
