@@ -66,11 +66,21 @@ function runConcurrencyTests() {
   {
     const shared = new Map();
     const tab1 = createTabEnv(shared);
-    vm.runInContext('state.companies = [{ id: "c1", name: "Inicial", currency: "JPY", hourlyRate: 1200 }]; saveState(true);', tab1.ctx);
+    const initialWrite = vm.runInContext('state.companies = [{ id: "c1", name: "Inicial", currency: "JPY", hourlyRate: 1200 }]; saveState(true);', tab1.ctx);
+    assert.strictEqual(initialWrite, true, 'Initial forced save failed: ' + JSON.stringify({
+      helperOnWindow: Boolean(tab1.win.MeuHubVerifiedStorageCommit),
+      conflict: vm.runInContext('externalStorageConflict.detected', tab1.ctx),
+      corrupted: vm.runInContext('storageRecoveryState.corrupted', tab1.ctx),
+      toasts: tab1.toasts
+    }));
     const tab2 = createTabEnv(shared);
     // Tab 1 atualiza
     vm.runInContext('state.companies[0].name = "Aba1-MaisRecente"; assert_ok = saveState();', tab1.ctx);
-    assert.strictEqual(vm.runInContext('assert_ok', tab1.ctx), true);
+    assert.strictEqual(vm.runInContext('assert_ok', tab1.ctx), true, 'Ordinary save failed: ' + JSON.stringify({
+      helperOnWindow: Boolean(tab1.win.MeuHubVerifiedStorageCommit),
+      conflict: vm.runInContext('externalStorageConflict.detected', tab1.ctx),
+      toasts: tab1.toasts
+    }));
     // Tab 2 tenta gravar versão desatualizada
     const okTab2 = vm.runInContext('state.companies[0].name = "Aba2-Antiga"; saveState();', tab2.ctx);
     assert.strictEqual(okTab2, false, 'Aba 2 não deve sobrescrever dados mais recentes da Aba 1');
