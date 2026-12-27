@@ -215,3 +215,5 @@ Inspeção de `financas.js`, `index.html` e `backup.js` (formulário de lançame
 - A função rejeita valor não finito/não positivo, quantidade não inteira ou fora de 1–48 e total que não possa ser representado com inteiro seguro. O limite superior coincide com o limite observado no formulário atual.
 - **Isolamento deliberado:** a função ainda não foi conectada ao fluxo de lançamentos nem ao fluxo de compras de cartão. Nenhum registro novo ou legado é recalculado; a integração exige auditoria dos dois formulários e decisão sobre valores menores que a quantidade de parcelas.
 - Exemplo: R$ 100,00 em três parcelas resulta em R$ 33,34 + R$ 33,33 + R$ 33,33, em vez de R$ 33,33 × 3 = R$ 99,99.
+
+- Teste adicional: a quantidade de parcelas não pode exceder o total em unidades mínimas da moeda. Isso evita parcelas de valor zero (por exemplo, R$ 0,01 em duas vezes ou ¥ 1 em duas vezes). A regra foi adicionada apenas à função isolada e não altera dados existentes.
