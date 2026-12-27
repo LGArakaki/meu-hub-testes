@@ -185,3 +185,23 @@ run('baseline update failure reports durable-but-unpublished state', () => {
   assert.strictEqual(result.durable, true);
   assert.strictEqual(result.recoveryRequired, true);
 });
+
+
+run('writer clones the caller snapshot before validation and persistence', () => {
+  const h = harness();
+  const source = { version: 2, nested: { safe: true } };
+  let validatedReference = null;
+  const writer = Writer.create({
+    storage: h.storage, key: 'state', getBaseline: h.getBaseline,
+    setBaseline: h.setBaseline,
+    validate: value => {
+      validatedReference = value;
+      return Boolean(value && value.nested && value.nested.safe);
+    }
+  });
+  const result = writer.persist(source);
+  assert.strictEqual(result.ok, true);
+  assert.notStrictEqual(validatedReference, source);
+  source.nested.safe = false;
+  assert.strictEqual(h.data.state, '{"version":2,"nested":{"safe":true}}');
+});
