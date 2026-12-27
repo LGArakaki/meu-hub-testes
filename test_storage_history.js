@@ -552,6 +552,37 @@ async function run() {
     assert.ok(toasts.some(item => item.type === 'info' && item.msg.includes('outra aba')));
   });
 
+  test('S21. Rollback de saveState preserva valor concorrente surgido durante verificação', () => {
+    const rawStore = {};
+    let injectForeignWrite = false;
+    const foreignRaw = '{"companies":[],"revision":"newer-context"}';
+    const mockLs = {
+      getItem: key => (key in rawStore ? rawStore[key] : null),
+      setItem: (key, value) => {
+        rawStore[key] = String(value);
+        if (key === 'meu_hub_testes_state_v1' && injectForeignWrite) {
+          injectForeignWrite = false;
+          rawStore[key] = foreignRaw;
+        }
+      },
+      removeItem: key => { delete rawStore[key]; }
+    };
+    const { sandbox, evalIn, toasts } = createStorageSandbox(mockLs);
+    evalIn('state = getDefaultState();');
+    assert.strictEqual(sandbox.saveState(), true);
+    const previousRaw = rawStore.meu_hub_testes_state_v1;
+
+    injectForeignWrite = true;
+    evalIn("state.companies.push({ id: 'candidate', name: 'Candidate' });");
+    assert.strictEqual(sandbox.saveState(), false);
+
+    assert.strictEqual(rawStore.meu_hub_testes_state_v1, foreignRaw,
+      'Rollback must not overwrite a value that differs from both the previous and attempted snapshots.');
+    assert.strictEqual(evalIn('externalStorageConflict.detected'), true);
+    assert.ok(toasts.some(item => item.type === 'error' && item.msg.includes('valor concorrente foi preservado')));
+    assert.notStrictEqual(rawStore.meu_hub_testes_state_v1, previousRaw);
+  });
+
   for (const t of tests) {
     try {
       await t.fn();
