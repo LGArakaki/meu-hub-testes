@@ -919,6 +919,7 @@ function splitMoneyIntoInstallments(total, count, currency = 'JPY') {
   if (!Number.isInteger(n) || n < 1 || n > 48) throw new RangeError('A quantidade de parcelas deve ser um inteiro entre 1 e 48.');
   const code = normalizeCurrencyCode(currency);
   const decimals = (CURRENCY_META[code] && CURRENCY_META[code].decimals) || 0;
+  const factor = 10 ** decimals;
   // Convert the decimal representation to minor units without binary-float rounding drift.
   const raw = String(amount).toLowerCase();
   const parts = raw.split('e');
