@@ -17,6 +17,7 @@ function makeEnv() {
   let docs = [{ id: 'doc-original', name: 'Documento original', pages: [new Blob(['original'], { type: 'text/plain' })] }];
   let payslips = [{ id: 'pay-original', companyId: 'company-original', name: 'Holerite original' }];
   let failNextDocsWrite = false, failNextPayslipsWrite = false, failNextSignatureWrite = false;
+  let failSaveAfterWrite = false;
   let corruptDocsAfterNextWrite = false, corruptPayslipsAfterNextWrite = false;
   let docsWriteCount = 0, payslipsWriteCount = 0;
   let failDocsWriteOnCall = 0, failPayslipsWriteOnCall = 0;
@@ -45,6 +46,10 @@ function makeEnv() {
     migrateState(value) { return value; }, saveState() {
       events.push('save-state');
       localStorage.setItem('meu_hub_testes_state_v1', JSON.stringify(ctx.state));
+      if (failSaveAfterWrite) {
+        failSaveAfterWrite = false;
+        return false;
+      }
       return true;
     },
     clearCorruptionState() { ctx.storageRecoveryState = { corrupted: false, rawBackup: null, reason: '' }; },
@@ -100,7 +105,8 @@ function makeEnv() {
     corruptDocsAfterNextWrite() { corruptDocsAfterNextWrite = true; },
     corruptPayslipsAfterNextWrite() { corruptPayslipsAfterNextWrite = true; },
     failDocsReadDuringVerification() { failDocsReadAt = docsReadCount + 1; },
-    failPayslipsReadDuringSnapshot() { failPayslipsRead = true; }
+    failPayslipsReadDuringSnapshot() { failPayslipsRead = true; },
+    failSaveAfterWrite() { failSaveAfterWrite = true; }
   };
 }
 
@@ -310,6 +316,46 @@ async function run() {
     assert.strictEqual(env.getDocs().length, 0,
       'fixture confirma que documentos permaneceram no estado restaurado vazio após falha do rollback');
     console.log('PASS: falha durante rollback é explicitamente reportada como recuperação incompleta');
+  }
+  {
+    const env = makeEnv();
+    env.failSaveAfterWrite();
+    const jsonBackup = {
+      schemaVersion: '3.8',
+      companies: [{ id: 'company-json', name: 'Empresa JSON' }],
+      records: [{ id: 'record-json' }]
+    };
+    const result = env.ctx.executeLegacyJsonRestore(jsonBackup);
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.stage, 'save');
+    const durable = JSON.parse(env.kv.get('meu_hub_testes_state_v1'));
+    assert.deepStrictEqual(
+      JSON.parse(vm.runInContext('JSON.stringify(state)', env.ctx)),
+      durable,
+      'se a escrita do backup JSON ocorreu mas não foi confirmada, memória e armazenamento devem permanecer alinhados'
+    );
+    assert.strictEqual(durable.companies[0].id, 'company-json');
+    console.log('PASS: JSON restore mantém memória alinhada quando a gravação ocorreu mas retornou não confirmada');
+  }
+  {
+    const env = makeEnv();
+    const jsonBackup = {
+      schemaVersion: '3.8',
+      companies: [{ id: 'company-json-ui', name: 'Empresa JSON UI' }],
+      records: [{ id: 'record-json-ui' }]
+    };
+    env.ctx.renderHome = () => { throw new Error('injected UI render failure'); };
+    const result = env.ctx.executeLegacyJsonRestore(jsonBackup);
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.stage, 'unexpected');
+    const durable = JSON.parse(env.kv.get('meu_hub_testes_state_v1'));
+    assert.deepStrictEqual(
+      JSON.parse(vm.runInContext('JSON.stringify(state)', env.ctx)),
+      durable,
+      'falha de interface depois do commit não pode reverter apenas a memória'
+    );
+    assert.strictEqual(durable.companies[0].id, 'company-json-ui');
+    console.log('PASS: JSON restore não diverge memória após falha de interface posterior ao commit');
   }
   console.log('TOTAL: testes de falhas por etapa e recuperação concluídos.');
 }
