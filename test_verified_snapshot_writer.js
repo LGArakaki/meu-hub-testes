@@ -6,6 +6,7 @@ const Writer = require('./verified_snapshot_writer.js');
 function harness(initialRaw = '{"version":1}') {
   const data = { state: initialRaw };
   const events = [];
+  let writeCalls = 0;
   let baseline = { known: true, raw: initialRaw };
   let corrupted = false;
   let conflict = false;
@@ -16,11 +17,12 @@ function harness(initialRaw = '{"version":1}') {
       return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
     },
     setItem(key, value) {
+      writeCalls++;
       if (behavior.foreignWriteOnSet) {
         data[key] = behavior.foreignWriteOnSet;
         return;
       }
-      if (behavior.mutateThenThrow) {
+      if (behavior.mutateThenThrow && writeCalls === 1) {
         data[key] = String(value);
         throw new Error('write interrupted after mutation');
       }
