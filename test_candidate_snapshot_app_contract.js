@@ -33,6 +33,7 @@ function makeHarness() {
     localStorage, document: { getElementById: () => null },
     showToast: () => {}, window: {}, module: { exports: {} }
   };
+  sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(calcCode, sandbox);
   vm.runInContext(commitCode, sandbox);
