@@ -37,6 +37,7 @@ function makeEnv() {
   const ctx = vm.createContext({
     window: { isCriticalOpRunning: false, notifyCriticalOpFinished() {} }, localStorage, document,
     CURRENT_SCHEMA_VERSION: '3.8',
+    STORAGE_KEY: 'meu_hub_testes_state_v1',
     console: { log() {}, warn() {}, error() {} }, showToast() {},
     state: { companies: [{ id: 'company-original', name: 'Estado original' }], records: [{ id: 'record-original' }] },
     storageRecoveryState: { corrupted: false, rawBackup: null, reason: '' },
