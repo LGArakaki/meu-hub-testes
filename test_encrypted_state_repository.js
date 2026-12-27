@@ -128,7 +128,7 @@ async function run() {
   assert.deepStrictEqual(await pendingSave, { ok: true, revision: 8 },
     'A write accepted before lock is serialized before the lock boundary.');
   assert.deepStrictEqual(await lockPromise, { ok: true });
-  assert.deepStrictEqual(repository.getRevision(), { ok: false, code: 'LOCKED' });
+  assert.deepStrictEqual(repository.getRevision(), { ok: false, code: 'NOT_LOADED' });
   const unlockedAgain = await repository.load();
   assert.strictEqual(unlockedAgain.state.version, 9);
 
