@@ -246,5 +246,6 @@ Esta seção registra o estado observado **antes** da integração da seção 13
 - O valor de origem é validado como positivo/finito e normalizado para a precisão da moeda de origem. Em transferências entre moedas, o valor de destino também é validado e normalizado para a moeda de destino.
 - A tarifa cambial deve ser finita e não negativa. Quando positiva, é normalizada para a precisão da moeda de origem; zero continua permitido.
 - A taxa efetiva e a taxa utilizada são calculadas sobre os valores normalizados que serão persistidos, evitando divergência entre metadados de câmbio e valores registrados.
-- Testes E2E 106–109 cobrem JPY → BRL, BRL → JPY, arredondamento do destino para duas/zero casas, origem zero e tarifa negativa. A aprovação depende da CI e CodeQL deste commit.
+- Testes E2E 106–109 cobrem JPY → BRL, BRL → JPY, arredondamento do destino para duas/zero casas, origem zero e tarifa negativa. Os logs do workflow CI 52029578074 confirmam os cenários e a suíte completa aprovados; CodeQL 52029578112 também concluiu com sucesso.
+- **Validação automatizada aprovada:** commit fb7ea6751a025ca83aeac35cb1463e574b28f472; CI 52029578074 success; CodeQL 52029578112 success.
 - Nenhum registro histórico, formato de backup ou schema foi alterado. A validação atua apenas em novas transferências pelo formulário.
