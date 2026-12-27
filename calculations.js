@@ -922,6 +922,7 @@ function splitMoneyIntoInstallments(total, count, currency = 'JPY') {
   const factor = 10 ** decimals;
   const totalUnits = Math.round(amount * factor);
   if (!Number.isSafeInteger(totalUnits) || totalUnits <= 0) throw new RangeError('O valor não é representável com precisão segura para a moeda.');
+  if (n > totalUnits) throw new RangeError('A quantidade de parcelas não pode gerar parcelas sem valor.');
   const baseUnits = Math.floor(totalUnits / n);
   const remainder = totalUnits % n;
   return Array.from({ length: n }, (_, index) => (baseUnits + (index < remainder ? 1 : 0)) / factor);
