@@ -829,15 +829,20 @@ async function persistedRecordSetsEqual(expected, actual) {
 }
 
 async function replaceAllPayslipsTransactional(items) {
-  const db = await openPayslipDB();
-  await new Promise((res, rej) => {
-    const tx = db.transaction(IDB_STORE, 'readwrite');
-    const store = tx.objectStore(IDB_STORE);
-    store.clear();
-    for (const item of items) store.put(item);
-    tx.oncomplete = res;
-    tx.onerror = tx.onabort = () => rej(tx.error || new Error('Falha na transação de holerites'));
-  });
+  try {
+    const db = await openPayslipDB();
+    await new Promise((res, rej) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      const store = tx.objectStore(IDB_STORE);
+      store.clear();
+      for (const item of items) store.put(item);
+      tx.oncomplete = res;
+      tx.onerror = tx.onabort = () => rej(tx.error || new Error('Falha na transação de holerites'));
+    });
+  } catch (e) {
+    setPayslipsStorageDegraded(true);
+    throw new Error(`Falha ao substituir holerites no IndexedDB: ${e && e.message ? e.message : 'falha na transação'}`, { cause: e });
+  }
   // A confirmação deve vir de uma nova leitura estrita do IndexedDB.
   // O fallback em memória nunca pode ser usado para declarar persistência.
   let verify;
@@ -896,15 +901,20 @@ async function listAllDocRecordsStrict() {
 }
 
 async function replaceAllDocsTransactional(docs) {
-  const db = await openDocsDB();
-  await new Promise((res, rej) => {
-    const t = db.transaction(DOCS_STORE, 'readwrite');
-    const store = t.objectStore(DOCS_STORE);
-    store.clear();
-    for (const rec of docs) store.put(rec);
-    t.oncomplete = res;
-    t.onerror = t.onabort = () => rej(t.error || new Error('Falha na transação de documentos'));
-  });
+  try {
+    const db = await openDocsDB();
+    await new Promise((res, rej) => {
+      const t = db.transaction(DOCS_STORE, 'readwrite');
+      const store = t.objectStore(DOCS_STORE);
+      store.clear();
+      for (const rec of docs) store.put(rec);
+      t.oncomplete = res;
+      t.onerror = t.onabort = () => rej(t.error || new Error('Falha na transação de documentos'));
+    });
+  } catch (e) {
+    setDocsStorageDegraded(true);
+    throw new Error(`Falha ao substituir documentos no IndexedDB: ${e && e.message ? e.message : 'falha na transação'}`, { cause: e });
+  }
   let verify;
   try {
     verify = await listAllDocRecordsStrict();
