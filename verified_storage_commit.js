@@ -72,6 +72,31 @@
       };
     }
 
+    // Re-read immediately before rollback. This narrows (but cannot eliminate)
+    // the cross-context race window because localStorage has no compare-and-swap.
+    let rollbackGuardRaw;
+    try {
+      rollbackGuardRaw = storage.getItem(key);
+    } catch (rollbackGuardError) {
+      return {
+        ok: false,
+        code: 'ROLLBACK_GUARD_READ_FAILED',
+        recoveryRequired: true,
+        writeError,
+        rollbackGuardError,
+        observedRaw
+      };
+    }
+    if (rollbackGuardRaw !== serialized) {
+      return {
+        ok: false,
+        code: 'CONFLICT_DURING_ROLLBACK',
+        recoveryRequired: true,
+        writeError,
+        observedRaw: rollbackGuardRaw
+      };
+    }
+
     try {
       if (previousRaw === null) {
         if (typeof storage.removeItem !== 'function') {
