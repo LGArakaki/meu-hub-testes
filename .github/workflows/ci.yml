@@ -51,7 +51,7 @@ jobs:
       - name: Run storage and history tests
         run: node test_storage_history.js
 
-      - name: Run verified snapshot writer fault-injection tests
+      - name: Run shared verified storage commit tests
         run: node test_verified_storage_commit.js
 
       - name: Run verified snapshot writer fault-injection tests
