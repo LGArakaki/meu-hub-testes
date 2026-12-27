@@ -37,6 +37,7 @@ function createStorageSandbox(customLocalStorage, hasIndexedDB = false) {
   if (hasIndexedDB) {
     sandbox.indexedDB = { open: () => ({}) };
   }
+  sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(calcCode, sandbox);
   vm.runInContext(commitCode, sandbox);
