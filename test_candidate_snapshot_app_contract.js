@@ -12,8 +12,9 @@ const calcCode = fs.readFileSync(path.join(root, 'calculations.js'), 'utf8');
 const commitCode = fs.readFileSync(path.join(root, 'verified_storage_commit.js'), 'utf8');
 const storageCode = fs.readFileSync(path.join(root, 'storage.js'), 'utf8');
 
-function makeHarness() {
+function makeHarness(initialRaw = null) {
   const raw = Object.create(null);
+  if (initialRaw !== null) raw.meu_hub_testes_state_v1 = initialRaw;
   let quota = false;
   const localStorage = {
     getItem(key) { return Object.prototype.hasOwnProperty.call(raw, key) ? raw[key] : null; },
@@ -114,6 +115,25 @@ async function run() {
   assert.strictEqual(h.raw(), foreignRaw);
 
   assert.deepStrictEqual(initial.companies, []);
+
+  const recovery = makeHarness('{invalid-json');
+  const corruptedRaw = recovery.raw();
+  const corruptedBackup = recovery.localStorage.getItem('meu_hub_testes_state_corrupted_backup_v1');
+  assert.strictEqual(recovery.evalIn('storageRecoveryState.corrupted'), true);
+  assert.strictEqual(corruptedBackup, corruptedRaw);
+
+  recovery.setQuota(true);
+  assert.strictEqual(recovery.evalIn('resetStateAfterRecovery()'), false);
+  assert.strictEqual(recovery.evalIn('storageRecoveryState.corrupted'), true);
+  assert.strictEqual(recovery.raw(), corruptedRaw);
+  assert.strictEqual(recovery.localStorage.getItem('meu_hub_testes_state_corrupted_backup_v1'), corruptedBackup);
+
+  recovery.setQuota(false);
+  assert.strictEqual(recovery.evalIn('resetStateAfterRecovery()'), true);
+  assert.strictEqual(recovery.evalIn('storageRecoveryState.corrupted'), false);
+  assert.strictEqual(recovery.raw(), JSON.stringify(recovery.getState()));
+  assert.strictEqual(recovery.localStorage.getItem('meu_hub_testes_state_corrupted_backup_v1'), null);
+  console.log('PASS: recovery reset preserves corrupted source on failed commit and clears it only after verified success.');
   console.log('PASS: candidate snapshot writer + coordinator against real Meu Hub state validation and storage globals.');
 }
 
