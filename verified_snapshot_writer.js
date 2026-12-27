@@ -17,6 +17,9 @@
     const getBaseline = options.getBaseline;
     const setBaseline = options.setBaseline;
     const validate = options.validate;
+    const clone = typeof options.clone === 'function'
+      ? options.clone
+      : value => JSON.parse(JSON.stringify(value));
     const isCorrupted = typeof options.isCorrupted === 'function' ? options.isCorrupted : () => false;
     const hasConflict = typeof options.hasConflict === 'function' ? options.hasConflict : () => false;
     const setConflict = typeof options.setConflict === 'function' ? options.setConflict : () => {};
@@ -57,15 +60,22 @@
         return result(false, 'CONFLICT', { observedRaw: previousRaw });
       }
 
+      let candidate;
+      try {
+        candidate = clone(snapshot);
+      } catch (error) {
+        return result(false, 'CLONE_FAILED', { error });
+      }
+
       let valid = false;
-      try { valid = validate(snapshot) === true; } catch (error) {
+      try { valid = validate(candidate) === true; } catch (error) {
         return result(false, 'VALIDATION_FAILED', { error });
       }
       if (!valid) return result(false, 'INVALID_STATE');
 
       let serialized;
       try {
-        serialized = JSON.stringify(snapshot);
+        serialized = JSON.stringify(candidate);
         if (typeof serialized !== 'string') return result(false, 'SERIALIZE_FAILED');
       } catch (error) {
         return result(false, 'SERIALIZE_FAILED', { error });
