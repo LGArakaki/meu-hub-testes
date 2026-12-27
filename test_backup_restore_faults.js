@@ -41,7 +41,11 @@ function makeEnv() {
     state: { companies: [{ id: 'company-original', name: 'Estado original' }], records: [{ id: 'record-original' }] },
     storageRecoveryState: { corrupted: false, rawBackup: null, reason: '' },
     memoryDocsFallback: [], memoryPayslipsFallback: [], idbDocsTemporary: false, idbPayslipsTemporary: false,
-    migrateState(value) { return value; }, saveState() { events.push('save-state'); return true; },
+    migrateState(value) { return value; }, saveState() {
+      events.push('save-state');
+      localStorage.setItem('meu_hub_testes_state_v1', JSON.stringify(ctx.state));
+      return true;
+    },
     clearCorruptionState() { ctx.storageRecoveryState = { corrupted: false, rawBackup: null, reason: '' }; },
     applyTheme() {}, renderHome() {}, renderDashboard() {}, renderFinanceHub() {}, loadAndRenderDocs() {}, saveBackupMeta() {},
     Date, Math, JSON, Array, Object, Number, String, Boolean, Error, RegExp, Map, Set, Promise,
@@ -233,8 +237,16 @@ async function run() {
       () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
       /rollback automático NÃO pôde ser concluído integralmente para: dados principais/
     );
-    assert.strictEqual(vm.runInContext('state.companies[0].id', env.ctx), 'company-original',
-      'o snapshot em memória anterior deve ser restaurado para a sessão');
+    assert.strictEqual(vm.runInContext('state.companies[0].id', env.ctx), 'company-restored',
+      'sem rollback primário confiável, a memória deve refletir o estado restaurado que permaneceu persistido');
+    const durablePrimary = JSON.parse(env.kv.get('meu_hub_testes_state_v1'));
+    assert.deepStrictEqual(durablePrimary.companies.map(company => company.id), ['company-restored'],
+      'o estado principal persistido deve continuar sendo o estado restaurado');
+    assert.deepStrictEqual(
+      JSON.parse(vm.runInContext('JSON.stringify(state)', env.ctx)),
+      durablePrimary,
+      'memória e estado principal persistido devem permanecer alinhados após rollback incompleto'
+    );
     assert.strictEqual(env.events.filter(event => event === 'save-state').length, 1,
       'sem snapshot íntegro anterior, não deve haver uma falsa gravação de rollback do state persistido');
     assert.strictEqual(env.ctx.storageRecoveryState.corrupted, true,
