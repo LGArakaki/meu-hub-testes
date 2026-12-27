@@ -8,6 +8,9 @@ const vm = require('vm');
 const { webcrypto } = require('crypto');
 const { Blob } = require('buffer');
 const backupCode = fs.readFileSync(require('path').join(__dirname, 'backup.js'), 'utf8');
+const documentsCode = fs.readFileSync(require('path').join(__dirname, 'documentos.js'), 'utf8');
+assert.ok(backupCode.includes("const SIG_STORAGE_KEY = 'meu_ponto_sig';"), 'backup deve usar a chave real da assinatura');
+assert.ok(documentsCode.includes("localStorage.setItem('meu_ponto_sig'"), 'módulo de documentos deve persistir a assinatura na mesma chave usada pelo backup');
 
 function makeEnv() {
   const kv = new Map();
