@@ -154,7 +154,7 @@ function makeBackupEnv() {
   let failSigRollback = false;
   let failSigRead = false;
   let downloadedBlob = null;
-  const sigKey = 'meu_ponto_sig';
+  const sigKey = 'meu_hub_testes_sig_v1';
   const localStorageMock = {
     getItem: (k) => { if (failSigRead && k === sigKey) throw new Error('SIG_READ_FAIL'); return store.has(k) ? store.get(k) : null; },
     setItem: (k, v) => {
@@ -239,7 +239,7 @@ async function runBackupTests() {
   // B1: MHBK1 sem assinatura e sem metadados MIME
   {
     const env = makeBackupEnv();
-    env.store.set('meu_ponto_sig', validSigB);
+    env.store.set('meu_hub_testes_sig_v1', validSigB);
     const st = vm.runInContext('state.companies = [{ id: "c_v1", name: "V1", currency: "JPY", hourlyRate: 1100 }]; state;', env.ctx);
     const blob = await buildCustomMhbk(env.ctx, 'MHBK1', {
       version: 1, state: st, payslips: [], docs: [{ id: 'd1', name: 'OldV1', pages: [jpgBytes.byteLength] }]
@@ -249,14 +249,14 @@ async function runBackupTests() {
     assert.strictEqual(res.formatVersion, 'MHBK1');
     assert.strictEqual(env.getDocs()[0].pages[0].type, 'image/jpeg');
     assert.strictEqual(env.getDocs()[0].pages[0].size, jpgBytes.byteLength);
-    assert.strictEqual(env.store.get('meu_ponto_sig'), validSigB, 'MHBK1 deve preservar assinatura existente');
+    assert.strictEqual(env.store.get('meu_hub_testes_sig_v1'), validSigB, 'MHBK1 deve preservar assinatura existente');
     console.log('PASS: B1. MHBK1 sem assinatura e sem MIME restaurado com fallback image/jpeg');
   }
 
   // B2: MHBK2 sem assinatura e sem metadados MIME
   {
     const env = makeBackupEnv();
-    env.store.set('meu_ponto_sig', validSigB);
+    env.store.set('meu_hub_testes_sig_v1', validSigB);
     const st = vm.runInContext('state.companies = [{ id: "c_v2", name: "V2", currency: "JPY", hourlyRate: 1200 }]; state;', env.ctx);
     const blob = await buildCustomMhbk(env.ctx, 'MHBK2', {
       version: 2, manifest: { docsCount: 1, payslipsCount: 0 }, state: st, payslips: [], docs: [{ id: 'd2', name: 'OldV2', pages: [pngBytes.byteLength] }]
@@ -265,14 +265,14 @@ async function runBackupTests() {
     assert.strictEqual(res.ok, true);
     assert.strictEqual(env.getDocs()[0].pages[0].type, 'image/jpeg');
     assert.strictEqual(env.getDocs()[0].pages[0].size, pngBytes.byteLength);
-    assert.strictEqual(env.store.get('meu_ponto_sig'), validSigB);
+    assert.strictEqual(env.store.get('meu_hub_testes_sig_v1'), validSigB);
     console.log('PASS: B2. MHBK2 legado sem assinatura e sem MIME restaurado preservando assinatura local');
   }
 
   // B3 + B5 + B6: MHBK2 com assinatura + páginas PNG e JPEG com verificação de tamanho e MIME
   {
     const env = makeBackupEnv();
-    env.store.set('meu_ponto_sig', validSigA);
+    env.store.set('meu_hub_testes_sig_v1', validSigA);
     env.setDocs([{
       id: 'd_mixed',
       name: 'Misto',
@@ -286,12 +286,12 @@ async function runBackupTests() {
     const mhbk = env.getDownloaded();
     assert.ok(mhbk && mhbk.size > 0);
     // Limpa tudo e restaura
-    env.store.delete('meu_ponto_sig');
+    env.store.delete('meu_hub_testes_sig_v1');
     env.setDocs([]);
     env.setPayslips([]);
     const res = await env.ctx.restoreUnifiedEncryptedBackup(mhbk, 'SenhaTeste123');
     assert.strictEqual(res.ok, true);
-    assert.strictEqual(env.store.get('meu_ponto_sig'), validSigA);
+    assert.strictEqual(env.store.get('meu_hub_testes_sig_v1'), validSigA);
     const d = env.getDocs()[0];
     assert.strictEqual(d.pages[0].type, 'image/png');
     assert.strictEqual(d.pages[0].size, pngBytes.byteLength);
@@ -303,7 +303,7 @@ async function runBackupTests() {
   // B4: Assinatura digital inválida rejeitada antes de alterar estado
   {
     const env = makeBackupEnv();
-    env.store.set('meu_ponto_sig', validSigB);
+    env.store.set('meu_hub_testes_sig_v1', validSigB);
     const st = vm.runInContext('state;', env.ctx);
     const blob = await buildCustomMhbk(env.ctx, 'MHBK2', {
       version: 2, state: st, payslips: [], docs: [], extras: { encryptedSignature: '[[1,2],[3,4],[5]]' }
@@ -311,7 +311,7 @@ async function runBackupTests() {
     let errMsg = '';
     try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123'); } catch (e) { errMsg = e.message; }
     assert.ok(errMsg.toLowerCase().includes('assinatura'));
-    assert.strictEqual(env.store.get('meu_ponto_sig'), validSigB);
+    assert.strictEqual(env.store.get('meu_hub_testes_sig_v1'), validSigB);
     console.log('PASS: B4. Assinatura digital malformada rejeitada sem alterar assinatura existente');
   }
 
@@ -342,7 +342,7 @@ async function runBackupTests() {
   // B9: Falha no rollback da assinatura
   {
     const env = makeBackupEnv();
-    env.store.set('meu_ponto_sig', validSigB);
+    env.store.set('meu_hub_testes_sig_v1', validSigB);
     const st = vm.runInContext('state;', env.ctx);
     const blob = await buildCustomMhbk(env.ctx, 'MHBK2', {
       version: 2, state: st, payslips: [], docs: [], extras: { encryptedSignature: validSigA }
@@ -357,7 +357,7 @@ async function runBackupTests() {
   // B10: Falha ao ler assinatura anterior durante restauração -> cancela antes de alterar state, IndexedDB ou assinatura
   {
     const env = makeBackupEnv();
-    env.store.set('meu_ponto_sig', validSigB);
+    env.store.set('meu_hub_testes_sig_v1', validSigB);
     const origCompany = 'Empresa Original';
     vm.runInContext(`state.companies = [{ id: "c_orig", name: "${origCompany}", currency: "JPY", hourlyRate: 1200 }]; saveState(true);`, env.ctx);
     env.setDocs([{ id: 'doc_orig', name: 'Original', pages: [new NodeBlob([pngBytes], { type: 'image/png' })] }]);
@@ -395,7 +395,7 @@ async function runBackupTests() {
     assert.strictEqual(vm.runInContext('state.companies[0].name', env.ctx), origCompany, 'state não pode ter sido alterado');
     assert.strictEqual(env.getDocs()[0].id, 'doc_orig', 'docs não podem ter sido alterados');
     assert.strictEqual(env.getPayslips()[0].id, 'ps_orig', 'payslips não podem ter sido alterados');
-    assert.strictEqual(env.store.get('meu_ponto_sig'), validSigB, 'assinatura não pode ter sido alterada');
+    assert.strictEqual(env.store.get('meu_hub_testes_sig_v1'), validSigB, 'assinatura não pode ter sido alterada');
     console.log('PASS: B10. Falha ao ler assinatura anterior cancela restauração sem alterar state, IndexedDB ou assinatura');
   }
 
@@ -415,11 +415,11 @@ async function runBackupTests() {
   {
     const env = makeBackupEnv();
     const badRaw = '{assinatura_corrompida';
-    env.store.set('meu_ponto_sig', badRaw);
+    env.store.set('meu_hub_testes_sig_v1', badRaw);
     let errMsg = '';
     try { await env.ctx.createUnifiedEncryptedBackup('SenhaTeste123'); } catch (e) { errMsg = e.message; }
     assert.ok(errMsg.includes('estrutura inválida'), `got: ${errMsg}`);
-    assert.strictEqual(env.store.get('meu_ponto_sig'), badRaw, 'assinatura original não pode ser alterada ou apagada');
+    assert.strictEqual(env.store.get('meu_hub_testes_sig_v1'), badRaw, 'assinatura original não pode ser alterada ou apagada');
     assert.strictEqual(env.getDownloaded(), null);
     console.log('PASS: B12. Assinatura malformada na exportação gera aviso e preserva chave original intacta');
   }
@@ -427,7 +427,7 @@ async function runBackupTests() {
   // B13: Exportação normal quando não existe assinatura cadastrada
   {
     const env = makeBackupEnv();
-    assert.strictEqual(env.store.has('meu_ponto_sig'), false);
+    assert.strictEqual(env.store.has('meu_hub_testes_sig_v1'), false);
     const report = await env.ctx.createUnifiedEncryptedBackup('SenhaTeste123');
     assert.strictEqual(report.ok, true);
     assert.ok(env.getDownloaded() && env.getDownloaded().size > 0);
