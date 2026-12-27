@@ -427,13 +427,14 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
     }
     memoryDocsFallback = [...restoredDocs];
     memoryPayslipsFallback = [...restoredPayslips];
-    clearCorruptionState();
 
     if (typeof applyTheme === 'function') applyTheme();
     if (typeof renderHome === 'function') renderHome();
     if (typeof renderDashboard === 'function') renderDashboard();
     if (!document.getElementById('view-finance-hub').classList.contains('hidden') && typeof renderFinanceHub === 'function') renderFinanceHub();
     if (!document.getElementById('view-docs-hub').classList.contains('hidden') && typeof loadAndRenderDocs === 'function') loadAndRenderDocs();
+    // Discard the preserved corrupt source only after all restore steps above succeed.
+    clearCorruptionState();
     const recModal = document.getElementById('modal-data-recovery');
     if (recModal) recModal.classList.add('hidden');
     const totalPagesRestored = restoredDocs.reduce((s, d) => s + (d.pages || []).filter(Boolean).length, 0);
@@ -472,6 +473,10 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
         console.error('[Rollback] Falha ao reverter dados principais:', e1);
         rollbackErrors.push('dados principais');
       }
+    } else {
+      // There is no trustworthy prior state snapshot to restore. Preserve the
+      // corruption evidence and report the primary-state rollback as incomplete.
+      rollbackErrors.push('dados principais (estado anterior corrompido; rollback indisponível)');
     }
     try {
       await replaceAllPayslipsTransactional(prevPayslips);
