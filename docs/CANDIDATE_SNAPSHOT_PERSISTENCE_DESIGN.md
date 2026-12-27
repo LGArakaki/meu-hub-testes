@@ -129,7 +129,7 @@ The encrypted repository remains a separate future migration target. It requires
 - `verified_storage_commit.js` is the shared synchronous persistence primitive. It performs the write, exact read-back, and conditional rollback without an asynchronous yield.
 - The active `saveState()` delegates its storage commit to this primitive while retaining the existing synchronous boolean API, corruption/conflict checks, baseline updates, and saved-time UI behavior.
 - `verified_snapshot_writer.js` now delegates its low-level write/verification/rollback work to the same primitive. It retains candidate cloning, validation, baseline comparison, and structured results.
-- The helper is loaded before `storage.js` in `index.html` and included in the Service Worker precache. The cache version was advanced to `meu-hub-testes-v55`.
+- The helper is loaded before `storage.js` in `index.html` and included in the Service Worker precache. The cache version is `meu-hub-testes-v56`; `storage.js` and `documentos.js` cache-busting query versions are `v51` and `v50` respectively.
 - Dedicated primitive tests cover exact read-back, write failure without mutation, write failure after mutation with confirmed rollback, foreign-value preservation, a late competing value before the rollback guard, guard-read failure, verification-read failure, rollback failure, and deletion of a newly created key during confirmed rollback.
 - Existing storage regression tests cover cross-tab conflict detection, a competing write during verification, successful conditional rollback, and unreadable read-back without destructive rollback.
 - The app-contract test exercises the candidate writer/coordinator against the real application state validator and storage globals. It also verifies that a failed recovery reset retains the corrupt source and that a successful reset removes it only after verified persistence. The coordinator itself remains isolated from live application state.
@@ -145,8 +145,10 @@ The encrypted repository remains a separate future migration target. It requires
 - `storage.js` define `meu_hub_testes_sig_v1` como chave de destino e migra de forma não destrutiva o valor legado de `meu_ponto_sig` para essa chave.
 - A auditoria encontrou que `documentos.js` continuava lendo e gravando a chave legada, enquanto `backup.js` já lia e gravava a chave de destino. Isso separava a assinatura usada pela interface da assinatura incluída no backup.
 - A correção preserva a direção da migração: `documentos.js` agora usa `meu_hub_testes_sig_v1`, igual ao backup e ao destino da migração. A chave legada não é apagada.
+- Como a migração geral pode já ter sido marcada antes de uma versão antiga da interface continuar gravando em `meu_ponto_sig`, a assinatura ganhou marcador próprio `meu_hub_testes_signature_storage_migrated_v1`. Isso permite uma única cópia tardia e não destrutiva mesmo em instalações já migradas, sem ressuscitar a assinatura após exclusão posterior.
 - Os fixtures de `test_backup_restore_faults.js` e `test_backup_sw_concurrency.js` usam a chave de destino; o teste de falhas verifica explicitamente que `documentos.js` e `backup.js` compartilham essa chave.
-- A verificação de chave foi adicionada ao teste de fault injection; o ajuste das transações em lote também ganhou testes para falha de quota/abort. Validação completa de CI, E2E offline e CodeQL após os commits atuais ainda pendente.
+- Os testes verificam o alinhamento entre `documentos.js` e `backup.js`, a migração inicial, a migração tardia após a marcação geral e a não ressurreição de assinatura apagada. O teste de segurança também valida a versão do cache e as referências de assets do PWA.
+- Validação final após os ajustes: CI completo aprovado (run `52050353734`, incluindo regressões, fault injection, segurança e E2E offline) e CodeQL aprovado (run `52050353658`).
 
 
 ## Falha de transação em substituições multi-registro
@@ -154,3 +156,5 @@ The encrypted repository remains a separate future migration target. It requires
 - `replaceAllPayslipsTransactional` e `replaceAllDocsTransactional` já marcavam a store como degradada quando a leitura estrita pós-gravação falhava ou o conteúdo persistido divergia, mas uma falha direta na transação `readwrite` (incluindo abort/quota) escapava antes de ativar o sinalizador.
 - Ambas as rotinas agora envolvem abertura e transação em tratamento de erro; falhas diretas ativam `idbPayslipsTemporary` ou `idbDocsTemporary` e propagam erro explícito. Uma substituição posterior que conclua e seja verificada limpa o estado degradado.
 - `test_storage_history.js` cobre falhas diretas nas duas stores e exige que o estado degradado seja ativado. Os testes existentes continuam cobrindo confirmação estrita, divergência de conteúdo e recuperação após nova gravação válida.
+
+- A cobertura das falhas diretas de transação e da migração tardia de assinatura foi executada com sucesso no CI `52050353734`.
