@@ -78,6 +78,42 @@ This rule reduces the risk of a failed write attempt overwriting a newer value p
 
 Tests must run against both a deterministic fake storage implementation and the existing storage regression suite. Browser-level same-origin multi-tab behavior remains a separate physical/browser validation item.
 
+
+## Call-site and forced-overwrite boundary
+
+The call-site audit found that `saveState(true)` is not an ordinary write mode:
+
+- `app.js`: confirmed reset to an empty database after explicit user confirmation.
+- `backup.js`: primary-state commit during encrypted backup restore.
+- `backup.js`: restoration of the pre-restore primary state during rollback.
+- `backup.js`: JSON backup restore after validation and migration.
+
+These flows intentionally bypass the ordinary cross-tab conflict guard today. They must not be silently routed through the candidate writer's ordinary `persist(snapshot)` method. A future refactor must give recovery/restore a separate explicit contract with:
+- a pre-operation snapshot and raw baseline captured before the first write;
+- an explicit operation reason and caller authorization;
+- strict validation and exact read-back verification;
+- conditional rollback that never overwrites a value changed by another context after the operation's own write;
+- coordinated handling of primary state, documents, payslips, and signature metadata;
+- a clear recovery-required result if any component cannot be reconciled.
+
+Until that contract exists, preserve the current recovery/restore callsites and migrate only ordinary writes. This is a compatibility boundary, not permission to broaden force-overwrite behavior.
+
+## Adapter mapping (ordinary writes only)
+
+The application adapter can map existing state without changing public callers:
+
+| Existing storage concern | Candidate writer adapter |
+|---|---|
+| `STORAGE_KEY` | fixed writer key |
+| `storageInitialized` + `lastKnownStorageRaw` | baseline getter/setter |
+| `storageRecoveryState.corrupted` | `isCorrupted` |
+| `externalStorageConflict.detected` | `hasConflict` |
+| `externalStorageConflict` | `setConflict` |
+| `validateStateStructure` | shared state validator |
+| saved-time label | update only after coordinator publication |
+
+The current UI uses synchronous `saveState()` and `atomicStateUpdate()` at many callsites. They must remain synchronous and retain their boolean return contract during the first extraction. The async coordinator remains an opt-in path for a later migration, not a wrapper around existing synchronous handlers.
+
 ## Integration boundary
 
 Only after the matrix passes may a later change extract a shared low-level writer from `saveState()`. That refactor must preserve the synchronous public API and existing callers. The async coordinator can then call the same verified persistence primitive and publish only on success.
