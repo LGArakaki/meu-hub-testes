@@ -15,6 +15,7 @@ function setup(initialState) {
   let conflict = false;
   let corrupt = false;
   let writeMode = 'normal';
+  let failBaseline = false;
   const events = [];
 
   const storage = {
@@ -42,6 +43,7 @@ function setup(initialState) {
     key: 'state',
     getBaseline: () => baseline,
     setBaseline: next => {
+      if (failBaseline) throw new Error('Injected baseline update failure.');
       baseline = next;
       events.push('baseline');
     },
@@ -71,6 +73,7 @@ function setup(initialState) {
     getBaseline: () => baseline,
     setWriteMode: value => { writeMode = value; },
     setCorrupt: value => { corrupt = value; },
+    setFailBaseline: value => { failBaseline = value; },
     setConflict: value => { conflict = value; }
   };
 }
@@ -114,6 +117,25 @@ async function run() {
   const locked = await h.coordinator.transact(draft => { draft.count = 9; });
   assert.deepStrictEqual(locked, { ok: false, code: 'CORRUPT' });
   assert.deepStrictEqual(h.getState(), beforeFailure);
+
+  // A durable write followed by baseline bookkeeping failure must lock the
+  // coordinator. Memory remains unpublished and no later transaction is accepted.
+  const recovery = setup({ count: 0, items: [] });
+  recovery.setFailBaseline(true);
+  const recoveryResult = await recovery.coordinator.transact(draft => {
+    draft.count = 5;
+    draft.items.push('durable-but-unpublished');
+  });
+  assert.deepStrictEqual(recoveryResult, {
+    ok: false, code: 'BASELINE_UPDATE_FAILED', recoveryRequired: true, durable: true
+  });
+  assert.deepStrictEqual(recovery.getState(), { count: 0, items: [] });
+  assert.strictEqual(recovery.getRaw(), '{"count":5,"items":["durable-but-unpublished"]}');
+  assert.deepStrictEqual(recovery.coordinator.getStatus(), { phase: 'locked' });
+  assert.deepStrictEqual(
+    await recovery.coordinator.transact(draft => { draft.count = 6; }),
+    { ok: false, code: 'LOCKED' }
+  );
 
   // Consecutive queued transactions serialize and use the latest committed
   // in-memory state as the next draft's starting point.
