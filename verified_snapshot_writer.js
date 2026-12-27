@@ -41,25 +41,7 @@
       if (isCorrupted()) return result(false, 'CORRUPT');
       if (hasConflict()) return result(false, 'CONFLICT');
 
-      let baseline;
-      try {
-        baseline = getBaseline();
-      } catch (error) {
-        return result(false, 'BASELINE_UNAVAILABLE', { error });
-      }
-      if (!baseline || baseline.known !== true) return result(false, 'BASELINE_UNKNOWN');
-
-      let previousRaw;
-      try {
-        previousRaw = storage.getItem(key);
-      } catch (error) {
-        return result(false, 'READ_FAILED', { error });
-      }
-      if (previousRaw !== baseline.raw) {
-        try { setConflict({ detected: true, reason: 'baseline_mismatch' }); } catch (error) {}
-        return result(false, 'CONFLICT', { observedRaw: previousRaw });
-      }
-
+      // Detach, validate and serialize before touching persistent storage.
       let candidate;
       try {
         candidate = clone(snapshot);
@@ -79,6 +61,30 @@
         if (typeof serialized !== 'string') return result(false, 'SERIALIZE_FAILED');
       } catch (error) {
         return result(false, 'SERIALIZE_FAILED', { error });
+      }
+
+      // Recheck guards, then compare the storage value with the known
+      // baseline immediately before the synchronous write/read-back sequence.
+      if (isCorrupted()) return result(false, 'CORRUPT');
+      if (hasConflict()) return result(false, 'CONFLICT');
+
+      let baseline;
+      try {
+        baseline = getBaseline();
+      } catch (error) {
+        return result(false, 'BASELINE_UNAVAILABLE', { error });
+      }
+      if (!baseline || baseline.known !== true) return result(false, 'BASELINE_UNKNOWN');
+
+      let previousRaw;
+      try {
+        previousRaw = storage.getItem(key);
+      } catch (error) {
+        return result(false, 'READ_FAILED', { error });
+      }
+      if (previousRaw !== baseline.raw) {
+        try { setConflict({ detected: true, reason: 'baseline_mismatch' }); } catch (error) {}
+        return result(false, 'CONFLICT', { observedRaw: previousRaw });
       }
 
       let writeError = null;
@@ -145,7 +151,6 @@
         });
       }
     }
-
     return Object.freeze({ persist });
   }
 
