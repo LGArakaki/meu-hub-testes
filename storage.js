@@ -303,6 +303,18 @@ function clearCorruptionState() {
   try { localStorage.removeItem(CORRUPTED_BACKUP_KEY); } catch (e) {}
 }
 
+// Recovery reset is committed before the preserved corrupted source is discarded.
+function resetStateAfterRecovery() {
+  const previousState = state;
+  state = getDefaultState();
+  if (!saveState(true)) {
+    state = previousState;
+    return false;
+  }
+  clearCorruptionState();
+  return true;
+}
+
 function esc(v) {
   return String(v ?? '')
     .replace(/&/g, '&amp;')
