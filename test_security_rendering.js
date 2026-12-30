@@ -54,6 +54,12 @@ for (const snippet of [
 ]) assert.ok(docsCode.includes(snippet), `Missing escaped document template: ${snippet}`);
 assert.ok(pontoCode.includes('class="text-xl font-extrabold">${esc(compInitials)}</span>'));
 assert.ok(pontoCode.includes('data-cal-day="${esc(isoPrefix)}"'));
+assert.strictEqual((pontoCode.match(/const ok = atomicStateUpdate\(/g) || []).length, 4,
+  'As quatro ações de lixeira do Ponto devem verificar o resultado da persistência atômica.');
+assert.strictEqual((pontoCode.match(/if \(!ok\) \{/g) || []).length >= 4, true,
+  'As ações de lixeira devem interromper a interface quando a gravação atômica falhar.');
+assert.ok(pontoCode.includes('Os dados foram preservados.'),
+  'Falhas de persistência devem informar que os dados foram preservados.');
 
 for (const snippet of [
   'data-edit-goal="${esc(g.id)}"',
