@@ -81,3 +81,16 @@ O validador não altera o estado, não repara IDs, não bloqueia gravação/impo
 ## Limites
 
 Esta documentação registra inspeção estática dos fluxos identificados; não constitui prova de comportamento em execução. Nenhum dado real foi alterado. Nenhuma migração, exclusão, reparo automático ou mudança no comportamento do aplicativo foi realizada. A criptografia integral do armazenamento local continua planejada e não está ativada.
+
+
+## Falha de persistência nas ações de lixeira do Ponto
+
+A revisão dos fluxos de exclusão encontrou quatro ações em `ponto.js` (empresa, registro de ponto, dependente e despesa fixa) que chamavam `atomicStateUpdate()` sem verificar o retorno booleano.
+
+`atomicStateUpdate()` restaura o snapshot em memória e retorna `false` quando a persistência falha. Sem verificar esse retorno, a interface podia fechar o modal, atualizar a tela e mostrar uma mensagem de sucesso mesmo que a exclusão para a lixeira não tivesse sido persistida. Os dados permaneciam no estado anterior, mas a confirmação visual era incorreta.
+
+As quatro ações agora verificam o resultado. Em caso de falha, interrompem o fluxo, mantêm o modal/estado coerente e exibem mensagem de erro informando que os dados foram preservados. Não foi alterada a semântica de exclusão, lixeira ou histórico.
+
+O teste de regressão em `test_security_rendering.js` verifica que as quatro ações tratam o retorno de `atomicStateUpdate()`. A referência de `ponto.js` e o cache do Service Worker foram atualizados para `v50` e `meu-hub-testes-v57`, respectivamente.
+
+**Limite da validação:** o teste estrutural protege a presença dos guardas no código; a execução em navegador e o comportamento real de quota/abort continuam sujeitos à validação de CI e, depois, aos testes físicos no Android.
