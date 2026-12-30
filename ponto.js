@@ -1506,7 +1506,7 @@
         const comp = state.companies.find(c => c.id === id);
         if (!comp) return;
         openConfirm('Mover empresa para lixeira', `A empresa "${comp.name}" e seus registros serão movidos para a lixeira recuperável. Continuar?`, () => {
-          atomicStateUpdate((st) => {
+          const ok = atomicStateUpdate((st) => {
             if (!Array.isArray(st.trash)) st.trash = [];
             const compRecs = st.records.filter(r => r.companyId === id);
             const compPays = st.payments.filter(p => p.companyId === id);
@@ -1523,6 +1523,10 @@
             st.payments = st.payments.filter(p => p.companyId !== id);
             logHistory(id, 'Lixeira', `Empresa "${comp.name}" movida para lixeira`, comp, id);
           });
+          if (!ok) {
+            showToast('Não foi possível mover a empresa para a lixeira. Os dados foram preservados.', 'error');
+            return;
+          }
           closeModal('modal-company');
           if (activeCompanyId === id) {
             activeCompanyId = null;
@@ -1678,7 +1682,7 @@
       document.getElementById('btn-delete-record').addEventListener('click', () => {
         const id = document.getElementById('rec-id').value;
         openConfirm('Mover registro para lixeira', 'Deseja mover este registro de ponto para a lixeira recuperável?', () => {
-          atomicStateUpdate((st) => {
+          const ok = atomicStateUpdate((st) => {
             const target = st.records.find(r => r.id === id);
             if (!target) return false;
             if (!Array.isArray(st.trash)) st.trash = [];
@@ -1693,6 +1697,10 @@
             logHistory(activeCompanyId, 'Lixeira', `Movido para lixeira registro de ${(target.start || '').slice(0, 10)}`, target, id);
             st.records = st.records.filter(r => r.id !== id);
           });
+          if (!ok) {
+            showToast('Não foi possível mover o registro para a lixeira. Os dados foram preservados.', 'error');
+            return;
+          }
           closeModal('modal-record');
           renderCompanyView();
           showToast('Registro movido para a lixeira.', 'info');
@@ -1871,7 +1879,7 @@
           const dep = (state.dependents || []).find(d => d.id === delDep.dataset.delDep);
           if (!dep) return;
           openConfirm('Mover dependente para lixeira', `Deseja mover "${dep.name}" para a lixeira recuperável?`, () => {
-            atomicStateUpdate((st) => {
+            const ok = atomicStateUpdate((st) => {
               if (!Array.isArray(st.trash)) st.trash = [];
               st.trash.unshift({
                 id: `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1884,6 +1892,10 @@
               st.dependents = (st.dependents || []).filter(d => d.id !== dep.id);
               logHistory(activeCompanyId || 'geral', 'Lixeira', `Dependente movido para lixeira: ${dep.name}`, dep, dep.id);
             });
+            if (!ok) {
+              showToast('Não foi possível mover o dependente para a lixeira. Os dados foram preservados.', 'error');
+              return;
+            }
             renderFinanceModal();
             showToast('Dependente movido para a lixeira.', 'info');
           });
@@ -1894,7 +1906,7 @@
           const exp = (state.expenses || []).find(x => x.id === delExp.dataset.delExp);
           if (!exp) return;
           openConfirm('Mover despesa fixa para lixeira', `Deseja mover "${exp.name}" para a lixeira recuperável?`, () => {
-            atomicStateUpdate((st) => {
+            const ok = atomicStateUpdate((st) => {
               if (!Array.isArray(st.trash)) st.trash = [];
               st.trash.unshift({
                 id: `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1911,6 +1923,10 @@
                 });
               }
             });
+            if (!ok) {
+              showToast('Não foi possível mover a despesa fixa para a lixeira. Os dados foram preservados.', 'error');
+              return;
+            }
             renderFinanceModal();
             if (typeof renderFinanceHub === 'function' && !document.getElementById('view-finance-hub').classList.contains('hidden')) renderFinanceHub();
             showToast('Despesa fixa movida para a lixeira.', 'info');
