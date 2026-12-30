@@ -2917,15 +2917,20 @@
                 card: 'cards'
               };
               const collectionName = collections[entry.entityType];
-              if (!collectionName || hasIdCollision(st.finance[collectionName], entry.item)) return false;
+              if (!collectionName) return false;
+              if (!Array.isArray(st.finance[collectionName])) st.finance[collectionName] = [];
+              if (hasIdCollision(st.finance[collectionName], entry.item)) return false;
               if (entry.entityType === 'investment') {
                 const events = entry.extra && Array.isArray(entry.extra.investmentEvents) ? entry.extra.investmentEvents : [];
+                if (!Array.isArray(st.finance.investmentEvents)) st.finance.investmentEvents = [];
                 if (hasLinkedIdCollision(st.finance.investmentEvents, events)) return false;
                 if (events.some(event => event.investmentId !== entry.item.id)) return false;
                 st.finance.investmentEvents.push(...events);
               } else if (entry.entityType === 'card') {
                 const purchases = entry.extra && Array.isArray(entry.extra.cardPurchases) ? entry.extra.cardPurchases : [];
                 const payments = entry.extra && Array.isArray(entry.extra.cardInvoicePayments) ? entry.extra.cardInvoicePayments : [];
+                if (!Array.isArray(st.finance.cardPurchases)) st.finance.cardPurchases = [];
+                if (!Array.isArray(st.finance.cardInvoicePayments)) st.finance.cardInvoicePayments = [];
                 if (hasLinkedIdCollision(st.finance.cardPurchases, purchases) ||
                     hasLinkedIdCollision(st.finance.cardInvoicePayments, payments)) return false;
                 if (purchases.some(item => item.cardId !== entry.item.id) ||
