@@ -3292,7 +3292,7 @@
           return;
         }
         const currency = normalizeCurrencyCode(record.currency || 'JPY');
-        const month = /^\d{4}-\d{2}$/.test(record.referenceMonth || '')
+        const month = /^\\d{4}-\\d{2}$/.test(record.referenceMonth || '')
           ? new Date(Number(record.referenceMonth.slice(0, 4)), Number(record.referenceMonth.slice(5, 7)) - 1, 1)
               .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
           : String(record.referenceMonth || 'Sem referência');
@@ -3310,73 +3310,90 @@
         root.id = 'payslip-print-root';
         root.innerHTML = `
           <div class="document">
-            <header class="document-header">
-              <div>
-                <p class="eyebrow">MEU HUB · REGISTRO PESSOAL</p>
-                <h1>Demonstrativo de pagamento</h1>
-                <p class="period">${esc(month)}</p>
+            <header class="hero">
+              <div class="brandline"><span class="brand-icon">MH</span><span>MEU HUB <i>•</i> FINANÇAS</span></div>
+              <div class="hero-row">
+                <div><p class="eyebrow">DEMONSTRATIVO DE PAGAMENTO</p><h1>Seu holerite</h1><p class="period">${esc(month)}</p></div>
+                <div class="doc-badge">DOCUMENTO<br><strong>PESSOAL</strong></div>
               </div>
-              <div class="document-mark">HOLERITE</div>
             </header>
-            <section class="metadata">
-              <div><span>Empresa</span><strong>${esc(company)}</strong></div>
-              <div><span>Vínculo</span><strong>${esc(employment)}</strong></div>
-              <div><span>Data de pagamento</span><strong>${esc(dateLabel)}</strong></div>
+            <section class="identity-card">
+              <div class="identity-main"><span class="label">EMPRESA</span><strong>${esc(company)}</strong></div>
+              <div class="identity-grid">
+                <div><span class="label">TIPO DE VÍNCULO</span><strong>${esc(employment)}</strong></div>
+                <div><span class="label">DATA DE PAGAMENTO</span><strong>${esc(dateLabel)}</strong></div>
+              </div>
             </section>
-            <section class="entries">
-              <h2>Proventos</h2>
+            <section class="summary-grid">
+              <div class="summary-card gross"><span class="label">TOTAL BRUTO</span><strong>${esc(formatCurrency(Number(record.grossTotal) || 0, currency))}</strong><small>Proventos</small></div>
+              <div class="summary-card deductions"><span class="label">DESCONTOS</span><strong>${esc(formatCurrency(Number(record.deductionsTotal) || 0, currency))}</strong><small>Deduções</small></div>
+              <div class="summary-card net"><span class="label">VALOR LÍQUIDO</span><strong>${esc(formatCurrency(Number(record.netTotal) || 0, currency))}</strong><small>Valor recebido</small></div>
+            </section>
+            <section class="detail-card earnings-card">
+              <div class="section-heading"><span class="section-icon plus">＋</span><div><h2>Proventos</h2><p>Valores que compõem sua remuneração</p></div></div>
               <table><thead><tr><th>Descrição</th><th class="amount">Valor</th></tr></thead><tbody>${renderRows(record.earnings)}</tbody></table>
             </section>
-            <section class="entries">
-              <h2>Descontos</h2>
+            <section class="detail-card deductions-card">
+              <div class="section-heading"><span class="section-icon minus">−</span><div><h2>Descontos</h2><p>Valores deduzidos da remuneração</p></div></div>
               <table><thead><tr><th>Descrição</th><th class="amount">Valor</th></tr></thead><tbody>${renderRows(record.deductions)}</tbody></table>
             </section>
-            <section class="totals">
-              <div><span>Total bruto</span><strong>${esc(formatCurrency(Number(record.grossTotal) || 0, currency))}</strong></div>
-              <div><span>Total de descontos</span><strong>${esc(formatCurrency(Number(record.deductionsTotal) || 0, currency))}</strong></div>
-              <div class="net"><span>Valor líquido</span><strong>${esc(formatCurrency(Number(record.netTotal) || 0, currency))}</strong></div>
-            </section>
-            ${record.notes ? `<section class="notes"><h2>Observações</h2><p>${esc(record.notes)}</p></section>` : ''}
-            <footer>
-              Documento elaborado no Meu Hub com informações cadastradas manualmente pelo usuário.
-              Este demonstrativo pessoal não substitui o holerite oficial emitido pela empresa.
-            </footer>
+            ${record.notes ? `<section class="notes-card"><span class="label">OBSERVAÇÕES</span><p>${esc(record.notes)}</p></section>` : ''}
+            <footer><strong>Meu Hub · Registro pessoal</strong><span>Documento elaborado com informações cadastradas manualmente pelo usuário. Não substitui o holerite oficial emitido pela empresa.</span></footer>
           </div>`;
         const style = document.createElement('style');
         style.id = 'payslip-print-styles';
         style.textContent = `
           #payslip-print-root { display:none; }
-          @page { size: A4; margin: 14mm; }
+          @page { size:A4; margin:12mm; }
           @media print {
+            * { box-sizing:border-box; -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+            body.payslip-print-mode { margin:0; background:#fff !important; color:#182338; font:11px/1.45 Arial,sans-serif; }
             body.payslip-print-mode > *:not(#payslip-print-root) { display:none !important; }
-            body.payslip-print-mode #payslip-print-root { display:block !important; color:#172033; background:#fff; font:12px/1.5 Arial,sans-serif; }
-            #payslip-print-root .document { width:100%; max-width:180mm; margin:0 auto; }
-            #payslip-print-root .document-header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; padding-bottom:18px; border-bottom:2px solid #334155; }
-            #payslip-print-root .eyebrow { margin:0 0 5px; color:#64748b; font-size:9px; font-weight:700; letter-spacing:1.2px; }
-            #payslip-print-root h1 { margin:0; font-size:22px; line-height:1.2; }
-            #payslip-print-root .period { margin:5px 0 0; color:#475569; text-transform:capitalize; }
-            #payslip-print-root .document-mark { padding:6px 9px; border:1px solid #cbd5e1; border-radius:6px; color:#475569; font-size:10px; font-weight:700; letter-spacing:1px; }
-            #payslip-print-root .metadata { display:grid; grid-template-columns:2fr 1.3fr 1fr; gap:12px; padding:16px 0; border-bottom:1px solid #e2e8f0; }
-            #payslip-print-root .metadata span, #payslip-print-root .totals span { display:block; color:#64748b; font-size:10px; }
-            #payslip-print-root .metadata strong { display:block; overflow-wrap:anywhere; font-size:11px; }
-            #payslip-print-root .entries { margin-top:18px; break-inside:avoid; }
-            #payslip-print-root h2 { margin:0 0 7px; font-size:12px; }
+            body.payslip-print-mode #payslip-print-root { display:block !important; }
+            #payslip-print-root .document { width:100%; max-width:186mm; margin:0 auto; }
+            #payslip-print-root .hero { padding:20px 22px 22px; color:#fff; background:#172b4d; border-radius:13px; }
+            #payslip-print-root .brandline { display:flex; align-items:center; gap:8px; color:#dbeafe; font-size:9px; font-weight:700; letter-spacing:1.4px; }
+            #payslip-print-root .brandline i { color:#7dd3fc; font-style:normal; }
+            #payslip-print-root .brand-icon { display:inline-flex; width:25px; height:25px; align-items:center; justify-content:center; border-radius:7px; background:#ffffff24; color:#fff; font-size:10px; letter-spacing:0; }
+            #payslip-print-root .hero-row { display:flex; justify-content:space-between; align-items:flex-end; gap:15px; margin-top:22px; }
+            #payslip-print-root .eyebrow { margin:0 0 5px; color:#bfdbfe; font-size:8px; font-weight:700; letter-spacing:1.3px; }
+            #payslip-print-root h1 { margin:0; color:#fff; font-size:25px; line-height:1.1; }
+            #payslip-print-root .period { margin:7px 0 0; color:#dbeafe; font-size:12px; text-transform:capitalize; }
+            #payslip-print-root .doc-badge { padding:7px 10px; border:1px solid #ffffff55; border-radius:8px; color:#dbeafe; text-align:center; font-size:7px; letter-spacing:1px; line-height:1.5; }
+            #payslip-print-root .doc-badge strong { color:#fff; font-size:9px; }
+            #payslip-print-root .identity-card { margin-top:13px; padding:15px 17px; border:1px solid #e1e8f0; border-radius:11px; background:#f8fafc; }
+            #payslip-print-root .label { display:block; color:#718096; font-size:8px; font-weight:700; letter-spacing:1px; }
+            #payslip-print-root .identity-main strong { display:block; margin-top:4px; color:#182338; font-size:14px; overflow-wrap:anywhere; }
+            #payslip-print-root .identity-grid { display:grid; grid-template-columns:1fr 1fr; gap:15px; margin-top:13px; padding-top:11px; border-top:1px solid #e2e8f0; }
+            #payslip-print-root .identity-grid strong { display:block; margin-top:4px; color:#334155; font-size:10px; overflow-wrap:anywhere; }
+            #payslip-print-root .summary-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:13px; }
+            #payslip-print-root .summary-card { min-width:0; padding:13px 12px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; }
+            #payslip-print-root .summary-card strong { display:block; margin-top:7px; color:#182338; font-size:14px; overflow-wrap:anywhere; }
+            #payslip-print-root .summary-card small { display:block; margin-top:3px; color:#8290a3; font-size:8px; }
+            #payslip-print-root .summary-card.deductions { background:#fffafa; border-color:#f3dede; }
+            #payslip-print-root .summary-card.deductions strong { color:#b45353; }
+            #payslip-print-root .summary-card.net { background:#effaf6; border-color:#bfe8d8; }
+            #payslip-print-root .summary-card.net strong { color:#087f5b; font-size:16px; }
+            #payslip-print-root .detail-card { margin-top:13px; padding:14px 16px 8px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; break-inside:avoid; }
+            #payslip-print-root .section-heading { display:flex; align-items:center; gap:9px; margin-bottom:9px; }
+            #payslip-print-root .section-icon { display:flex; width:25px; height:25px; align-items:center; justify-content:center; border-radius:7px; font-size:16px; font-weight:700; }
+            #payslip-print-root .section-icon.plus { color:#087f5b; background:#e8f7f0; }
+            #payslip-print-root .section-icon.minus { color:#b45353; background:#fff0f0; }
+            #payslip-print-root h2 { margin:0; color:#182338; font-size:12px; }
+            #payslip-print-root .section-heading p { margin:2px 0 0; color:#8290a3; font-size:8px; }
             #payslip-print-root table { width:100%; border-collapse:collapse; }
-            #payslip-print-root th, #payslip-print-root td { padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:left; }
-            #payslip-print-root th { background:#f1f5f9; color:#475569; font-size:10px; }
+            #payslip-print-root th, #payslip-print-root td { padding:7px 5px; border-bottom:1px solid #edf1f5; text-align:left; }
+            #payslip-print-root th { color:#8290a3; font-size:8px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; }
+            #payslip-print-root td { color:#334155; font-size:10px; }
             #payslip-print-root .amount { text-align:right; white-space:nowrap; }
             #payslip-print-root .empty { color:#94a3b8; font-style:italic; }
-            #payslip-print-root .totals { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:20px; padding:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; break-inside:avoid; }
-            #payslip-print-root .totals strong { display:block; margin-top:3px; font-size:13px; }
-            #payslip-print-root .totals .net { padding-left:10px; border-left:2px solid #0f766e; }
-            #payslip-print-root .totals .net strong { color:#0f766e; font-size:16px; }
-            #payslip-print-root .notes { margin-top:18px; padding-top:12px; border-top:1px solid #e2e8f0; }
-            #payslip-print-root .notes p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
-            #payslip-print-root footer { margin-top:28px; padding-top:10px; border-top:1px solid #cbd5e1; color:#64748b; font-size:9px; }
+            #payslip-print-root .notes-card { margin-top:13px; padding:12px 15px; border:1px solid #e2e8f0; border-radius:9px; background:#f8fafc; }
+            #payslip-print-root .notes-card p { margin:5px 0 0; color:#475569; white-space:pre-wrap; overflow-wrap:anywhere; }
+            #payslip-print-root footer { display:flex; flex-direction:column; gap:4px; margin-top:20px; padding-top:10px; border-top:1px solid #e2e8f0; color:#8290a3; font-size:8px; }
+            #payslip-print-root footer strong { color:#475569; font-size:9px; }
           }
         `;
-        // A impressão é aberta em uma página isolada para não depender do layout/PWA atual.
-        // Abrir a janela diretamente no clique evita bloqueio de popup em navegadores móveis.
+        // Página isolada para evitar interferência do layout e dos estilos do aplicativo.
         const printWindow = window.open('', '_blank');
         if (!printWindow) {
           showToast('O navegador bloqueou a janela do PDF. Permita pop-ups para este aplicativo e tente novamente.', 'error');
@@ -3385,36 +3402,20 @@
         const printTitle = 'Holerite - ' + company + ' - ' + String(record.referenceMonth || '');
         printWindow.document.open();
         printWindow.document.write(`<!DOCTYPE html>
-          <html lang="pt-BR">
-          <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>${esc(printTitle)}</title>
-          </head>
-          <body class="payslip-print-mode">${root.outerHTML}</body>
-          </html>`);
+          <html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(printTitle)}</title></head>
+          <body class="payslip-print-mode">${root.outerHTML}</body></html>`);
         printWindow.document.close();
         printWindow.document.head.appendChild(style.cloneNode(true));
         let printStarted = false;
         const runPrint = () => {
           if (printStarted || printWindow.closed) return;
           printStarted = true;
-          try {
-            printWindow.focus();
-            printWindow.print();
-          } catch (error) {
-            printWindow.close();
-            showToast('Não foi possível abrir a impressão neste navegador.', 'error');
-          }
+          try { printWindow.focus(); printWindow.print(); }
+          catch (error) { printWindow.close(); showToast('Não foi possível abrir a impressão neste navegador.', 'error'); }
         };
-        printWindow.addEventListener('afterprint', () => {
-          try { printWindow.close(); } catch (_) {}
-        }, { once: true });
-        // Aguarda o navegador montar a página isolada antes de abrir a impressão.
-        printWindow.addEventListener('load', runPrint, { once: true });
-        window.setTimeout(() => {
-          if (!printWindow.closed) runPrint();
-        }, 500);
+        printWindow.addEventListener('afterprint', () => { try { printWindow.close(); } catch (_) {} }, { once:true });
+        printWindow.addEventListener('load', runPrint, { once:true });
+        window.setTimeout(() => { if (!printWindow.closed) runPrint(); }, 500);
       }
 
       function savePayslipStatementFromForm(event) {
