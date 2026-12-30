@@ -84,6 +84,9 @@ assert.ok(financeCode.includes("!Array.isArray(entry.extra.cardPurchases) || !Ar
 assert.ok(financeCode.includes("!Array.isArray(entry.extra.records) || !Array.isArray(entry.extra.payments)) return false;"),
   'Incomplete company package must block restoration.');
 for (const snippet of [
+  "Object.prototype.hasOwnProperty.call(entry.extra, 'version')",
+  'if (hasPackageVersion && entry.extra.version !== 2) return false;',
+  'entry.extra.paymentConferences !== undefined',
   'const isVersion2 = entry.extra.version === 2',
   '!Array.isArray(entry.extra.paymentConferences)',
   '!Array.isArray(entry.extra.payslipStatements)',
