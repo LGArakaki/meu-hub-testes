@@ -66,6 +66,13 @@ assert.ok(pontoCode.includes('Os dados foram preservados.'),
 // Trash restore must reject identity collisions and keep the archived item on failure.
 assert.ok(financeCode.includes('const hasIdCollision = (list, item) =>'));
 assert.ok(financeCode.includes('hasLinkedIdCollision(st.finance.investmentEvents, events)'));
+assert.ok(financeCode.includes("!Array.isArray(entry.extra.investmentEvents)) return false;"),
+  'Missing investment event package must block restoration.');
+assert.ok(financeCode.includes("!Array.isArray(entry.extra.cardPurchases) || !Array.isArray(entry.extra.cardInvoicePayments)) return false;"),
+  'Incomplete card package must block restoration.');
+assert.ok(financeCode.includes("!Array.isArray(entry.extra.records) || !Array.isArray(entry.extra.payments)) return false;"),
+  'Incomplete company package must block restoration.');
+
 assert.ok(financeCode.includes('hasLinkedIdCollision(st.finance.cardPurchases, purchases)'));
 assert.ok(financeCode.includes('hasLinkedIdCollision(st.records, records)'));
 assert.ok(financeCode.includes('hasLinkedIdCollision(st.payments, payments)'));
