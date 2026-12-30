@@ -2921,14 +2921,17 @@
               if (!Array.isArray(st.finance[collectionName])) st.finance[collectionName] = [];
               if (hasIdCollision(st.finance[collectionName], entry.item)) return false;
               if (entry.entityType === 'investment') {
-                const events = entry.extra && Array.isArray(entry.extra.investmentEvents) ? entry.extra.investmentEvents : [];
+                if (!entry.extra || typeof entry.extra !== 'object' || !Array.isArray(entry.extra.investmentEvents)) return false;
+                const events = entry.extra.investmentEvents;
                 if (!Array.isArray(st.finance.investmentEvents)) st.finance.investmentEvents = [];
                 if (hasLinkedIdCollision(st.finance.investmentEvents, events)) return false;
                 if (events.some(event => event.investmentId !== entry.item.id)) return false;
                 st.finance.investmentEvents.push(...events);
               } else if (entry.entityType === 'card') {
-                const purchases = entry.extra && Array.isArray(entry.extra.cardPurchases) ? entry.extra.cardPurchases : [];
-                const payments = entry.extra && Array.isArray(entry.extra.cardInvoicePayments) ? entry.extra.cardInvoicePayments : [];
+                if (!entry.extra || typeof entry.extra !== 'object' ||
+                    !Array.isArray(entry.extra.cardPurchases) || !Array.isArray(entry.extra.cardInvoicePayments)) return false;
+                const purchases = entry.extra.cardPurchases;
+                const payments = entry.extra.cardInvoicePayments;
                 if (!Array.isArray(st.finance.cardPurchases)) st.finance.cardPurchases = [];
                 if (!Array.isArray(st.finance.cardInvoicePayments)) st.finance.cardInvoicePayments = [];
                 if (hasLinkedIdCollision(st.finance.cardPurchases, purchases) ||
@@ -2960,8 +2963,10 @@
             if (!entry || !entry.item || typeof entry.item !== 'object') return;
             const ok = safeAtomicFinUpdate((st) => {
               if (entry.entityType === 'company') {
-                const records = entry.extra && Array.isArray(entry.extra.records) ? entry.extra.records : [];
-                const payments = entry.extra && Array.isArray(entry.extra.payments) ? entry.extra.payments : [];
+                if (!entry.extra || typeof entry.extra !== 'object' ||
+                    !Array.isArray(entry.extra.records) || !Array.isArray(entry.extra.payments)) return false;
+                const records = entry.extra.records;
+                const payments = entry.extra.payments;
                 if (hasIdCollision(st.companies, entry.item) ||
                     hasLinkedIdCollision(st.records, records) ||
                     hasLinkedIdCollision(st.payments, payments)) return false;
