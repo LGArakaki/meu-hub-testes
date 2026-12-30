@@ -106,3 +106,7 @@ body.privacy-masked .money-val { filter: blur(6px); }
   .hub-nav-item { gap: 4px !important; font-size: 10px !important; }
   .hub-header { padding-left: 14px !important; padding-right: 14px !important; }
 }
+
+
+.preview-notice{padding:9px 14px;text-align:center;font:600 12px/1.4 system-ui,sans-serif;color:#513b08;background:#fff3cd;border-bottom:1px solid #ead69b;letter-spacing:0}
+html.dark-theme .preview-notice{color:#f8e5a8;background:#3b321d;border-color:#65552a}
