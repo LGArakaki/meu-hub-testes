@@ -27,12 +27,14 @@ assert.ok(!indexCode.includes('<script>'), 'Inline script block detected in inde
 assert.ok(indexCode.includes('fallbacks.js?v=1'));
 assert.ok(fallbackCode.includes('window.lucide'));
 
-assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v56';"));
+assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v57';"));
 assert.ok(swCode.includes("const CDN_CACHE = 'meu-hub-testes-cdn-v3';"));
 assert.ok(swCode.includes("./verified_storage_commit.js?v=2"), 'Verified commit primitive must be precached for offline use.');
 assert.ok(indexCode.includes('documentos.js?v=50'));
 assert.ok(swCode.includes('./storage.js?v=51'));
 assert.ok(swCode.includes('./documentos.js?v=50'));
+assert.ok(indexCode.includes('ponto.js?v=50'));
+assert.ok(swCode.includes('./ponto.js?v=50'));
 assert.ok(indexCode.indexOf('verified_storage_commit.js?v=2') < indexCode.indexOf('storage.js?v=51'), 'Commit primitive must load before storage.js.');
 
 assert.ok(swCode.includes("k.startsWith('meu-hub-testes-')"));
