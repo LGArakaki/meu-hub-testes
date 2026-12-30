@@ -3393,7 +3393,7 @@
         window.addEventListener('afterprint', cleanup, { once: true });
         try {
           window.print();
-          window.setTimeout(cleanup, 60000);
+          window.setTimeout(cleanup, 300000);
         } catch (error) {
           cleanup();
           showToast('Não foi possível abrir a impressão neste navegador.', 'error');
