@@ -3292,7 +3292,7 @@
           return;
         }
         const currency = normalizeCurrencyCode(record.currency || 'JPY');
-        const month = /^\\d{4}-\\d{2}$/.test(record.referenceMonth || '')
+        const month = /^\d{4}-\d{2}$/.test(record.referenceMonth || '')
           ? new Date(Number(record.referenceMonth.slice(0, 4)), Number(record.referenceMonth.slice(5, 7)) - 1, 1)
               .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
           : String(record.referenceMonth || 'Sem referência');
