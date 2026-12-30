@@ -120,3 +120,24 @@ Uma segunda verificação identificou que tratar um campo de relações ausente 
 A restauração agora exige que os pacotes contenham explicitamente as coleções relacionadas esperadas, mesmo quando vazias: `records` e `payments` para empresas; `investmentEvents` para investimentos; `cardPurchases` e `cardInvoicePayments` para cartões. Campo ausente ou com tipo incorreto interrompe a restauração e mantém o pacote na lixeira. A validação estrutural correspondente foi acrescentada à suíte de regressão.
 
 Isso não reconstitui relações que já tenham sido perdidas antes de o pacote ser criado; evita, porém, que uma estrutura incompleta seja tratada silenciosamente como uma restauração completa.
+
+
+## Empresa na lixeira: vínculos financeiros, histórico e anexos
+
+A inspeção dos fluxos de exclusão/restauração da empresa confirmou os seguintes comportamentos:
+
+- A entrada de lixeira da empresa contém o snapshot da empresa e os arrays completos de registros de ponto e pagamentos associados por `companyId`. As três coleções ativas são removidas na mesma atualização atômica.
+- A restauração exige que os arrays `extra.records` e `extra.payments` existam, sejam arrays, não contenham IDs duplicados/colidentes e que todos os registros apontem para o ID da empresa restaurada. Se a validação falhar, o pacote permanece na lixeira.
+- Pagamentos registrados pelo Ponto podem gerar lançamentos independentes em `finance.transactions`, com `linkedPaymentId`. A exclusão da empresa não remove esses lançamentos financeiros. O pagamento original passa para a lixeira da área Ponto, enquanto a transação permanece no livro financeiro. Portanto, a ausência do pagamento ativo não deve ser tratada automaticamente como corrupção; o vínculo pode apontar para um pagamento arquivado.
+- `paymentConferences` e `payslipStatements` não são incluídos no pacote de exclusão da empresa. Permanecem como registros separados. Os demonstrativos de holerite mantêm snapshots de nome e tipo de vínculo da empresa, permitindo preservar o contexto mesmo sem a empresa ativa.
+- Fotos de relatórios diários ficam em IndexedDB, separadas do estado principal, com IDs derivados de `recordId` (`dr_<recordId>`). A exclusão da empresa move os registros para a lixeira sem apagar essas fotos, o que preserva a possibilidade de restauração.
+- A exclusão definitiva de uma entrada de lixeira do tipo `company` atualmente remove o pacote do estado principal, mas não percorre os registros contidos em `extra.records` para remover suas fotos diárias do IndexedDB. Isso pode deixar anexos órfãos ocupando armazenamento. Não foi adicionada limpeza automática nesta etapa: apagar anexos antes/depois da confirmação do estado exige um protocolo de falha parcial e recuperação para não destruir fotos se a exclusão da lixeira não persistir. O comportamento fica registrado como pendência de projeto.
+
+## Retenção e alcance do histórico
+
+- `logHistory` acrescenta eventos à coleção `state.history`, incluindo exclusão/restauração de empresa, com ID da empresa, ação, data/hora, resumo, ID relacionado e snapshot anterior quando fornecido. A coleção é limitada aos **100 eventos mais recentes**; eventos mais antigos são descartados em novas gravações.
+- `logFinHistory` grava em `finance.finHistory`, com data/hora, origem, tipo, entidade/ID, valores e snapshot opcional. A coleção é limitada aos **300 eventos mais recentes**.
+- A exclusão de empresa observada registra evento no histórico geral, mas não gera por si só um evento financeiro específico. A transação financeira vinculada permanece com seu próprio registro; o histórico financeiro não é uma trilha imutável ou ilimitada.
+- O backup JSON serializa o estado principal, incluindo `history`, `trash`, `finance.finHistory` e `finance.trash`, mas não exporta os anexos armazenados em IndexedDB. O backup criptografado unificado inclui os registros de holerites/fotos e documentos lidos dos respectivos bancos IndexedDB, além do estado principal.
+
+**Conclusão:** a lixeira e a restauração da empresa preservam os registros operacionais associados e não apagam transações financeiras derivadas. Porém, o histórico tem limites de retenção e a exclusão definitiva de uma empresa pode deixar fotos diárias órfãs no IndexedDB. Esses dois pontos devem ser considerados antes de tratar o histórico como auditoria de longo prazo ou a lixeira como mecanismo completo de descarte de anexos.
