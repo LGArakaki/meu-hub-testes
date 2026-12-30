@@ -55,6 +55,56 @@ let confirmCallback = null;
       function closeDrawer() {
         document.getElementById('side-drawer-overlay').classList.add('hidden');
       }
+
+      function navigateHubMain(targetId) {
+        if (targetId === 'more') {
+          openDrawer();
+          return;
+        }
+        if (targetId === 'view-dashboard') {
+          showMainView(targetId);
+          renderDashboard();
+        } else if (targetId === 'view-home') {
+          showMainView(targetId);
+          renderHome();
+        } else if (targetId === 'view-finance-hub') {
+          openFinanceHub();
+        } else if (targetId === 'view-docs-hub') {
+          openDocsHub();
+        } else {
+          return;
+        }
+        document.querySelectorAll('[data-hub-nav]').forEach((button) => {
+          const active = button.dataset.hubNav === targetId;
+          button.classList.toggle('is-active', active);
+          if (active) button.setAttribute('aria-current', 'page');
+          else button.removeAttribute('aria-current');
+        });
+      }
+
+      // A navegação superior, inferior e os atalhos usam os mesmos módulos funcionais.
+      document.addEventListener('click', (event) => {
+        const navButton = event.target.closest('[data-hub-nav], [data-main-nav]');
+        if (navButton) {
+          const target = navButton.dataset.hubNav || navButton.dataset.mainNav;
+          if (target) {
+            event.preventDefault();
+            navigateHubMain(target);
+          }
+          return;
+        }
+
+        const shortcut = event.target.closest('[data-hub-action]');
+        if (!shortcut) return;
+        const action = shortcut.dataset.hubAction;
+        if (action === 'ponto') navigateHubMain('view-home');
+        else if (action === 'financas') navigateHubMain('view-finance-hub');
+        else if (action === 'documentos') navigateHubMain('view-docs-hub');
+        else if (action === 'holerites') {
+          navigateHubMain('view-finance-hub');
+          switchFinanceTab('holerites');
+        }
+      });
       document.getElementById('btn-open-drawer').addEventListener('click', openDrawer);
       document.getElementById('btn-close-drawer').addEventListener('click', closeDrawer);
       document.getElementById('side-drawer-overlay').addEventListener('click', (e) => {
