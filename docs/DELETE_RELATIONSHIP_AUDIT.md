@@ -128,8 +128,9 @@ A inspeção dos fluxos de exclusão/restauração da empresa confirmou os segui
 
 - A entrada de lixeira da empresa contém o snapshot da empresa e os arrays completos de registros de ponto e pagamentos associados por `companyId`. As três coleções ativas são removidas na mesma atualização atômica.
 - A restauração exige que os arrays `extra.records` e `extra.payments` existam, sejam arrays, não contenham IDs duplicados/colidentes e que todos os registros apontem para o ID da empresa restaurada. Se a validação falhar, o pacote permanece na lixeira.
-- Pagamentos registrados pelo Ponto podem gerar lançamentos independentes em `finance.transactions`, com `linkedPaymentId`. A exclusão da empresa não remove esses lançamentos financeiros. O pagamento original passa para a lixeira da área Ponto, enquanto a transação permanece no livro financeiro. Portanto, a ausência do pagamento ativo não deve ser tratada automaticamente como corrupção; o vínculo pode apontar para um pagamento arquivado.
-- `paymentConferences` e `payslipStatements` não são incluídos no pacote de exclusão da empresa. Permanecem como registros separados. Os demonstrativos de holerite mantêm snapshots de nome e tipo de vínculo da empresa, permitindo preservar o contexto mesmo sem a empresa ativa.
+- Pagamentos registrados pelo Ponto podem gerar lançamentos em `finance.transactions`, com `linkedPaymentId`. O pacote de empresa versão 2 captura os pagamentos e os lançamentos financeiros que apontam para esses pagamentos. A exclusão move ambos para a lixeira, removendo-os das coleções ativas; a restauração recoloca o conjunto em uma única atualização atômica.
+- `paymentConferences` e `payslipStatements` vinculados por `companyId` também integram o pacote versão 2. São removidos das coleções ativas junto com a empresa e restaurados com ela. A restauração valida IDs duplicados/colidentes e confirma que os registros apontam para a empresa e que cada transação incluída aponta para um pagamento do mesmo pacote.
+- Pacotes antigos de empresa (sem `extra.version: 2`) continuam restauráveis usando os arrays históricos `records` e `payments`; as novas coleções relacionadas são tratadas como vazias apenas para esses pacotes legados. Pacotes versão 2 precisam conter explicitamente todos os arrays relacionados, mesmo quando vazios.
 - Fotos de relatórios diários ficam em IndexedDB, separadas do estado principal, com IDs derivados de `recordId` (`dr_<recordId>`). A exclusão da empresa move os registros para a lixeira sem apagar essas fotos, o que preserva a possibilidade de restauração.
 - A exclusão definitiva de uma entrada de lixeira do tipo `company` atualmente remove o pacote do estado principal, mas não percorre os registros contidos em `extra.records` para remover suas fotos diárias do IndexedDB. Isso pode deixar anexos órfãos ocupando armazenamento. Não foi adicionada limpeza automática nesta etapa: apagar anexos antes/depois da confirmação do estado exige um protocolo de falha parcial e recuperação para não destruir fotos se a exclusão da lixeira não persistir. O comportamento fica registrado como pendência de projeto.
 
@@ -140,4 +141,19 @@ A inspeção dos fluxos de exclusão/restauração da empresa confirmou os segui
 - A exclusão de empresa observada registra evento no histórico geral, mas não gera por si só um evento financeiro específico. A transação financeira vinculada permanece com seu próprio registro; o histórico financeiro não é uma trilha imutável ou ilimitada.
 - O backup JSON serializa o estado principal, incluindo `history`, `trash`, `finance.finHistory` e `finance.trash`, mas não exporta os anexos armazenados em IndexedDB. O backup criptografado unificado inclui os registros de holerites/fotos e documentos lidos dos respectivos bancos IndexedDB, além do estado principal.
 
-**Conclusão:** a lixeira e a restauração da empresa preservam os registros operacionais associados e não apagam transações financeiras derivadas. Porém, o histórico tem limites de retenção e a exclusão definitiva de uma empresa pode deixar fotos diárias órfãs no IndexedDB. Esses dois pontos devem ser considerados antes de tratar o histórico como auditoria de longo prazo ou a lixeira como mecanismo completo de descarte de anexos.
+**Atualização após a correção do pacote de empresa:** a lixeira e a restauração agora preservam em conjunto registros de ponto, pagamentos, conferências, demonstrativos manuais e transações financeiras vinculadas aos pagamentos. A restauração verifica a integridade do pacote antes de reativá-lo. A compatibilidade com pacotes antigos foi mantida. Permanecem duas limitações importantes: o histórico tem limites de retenção e a exclusão definitiva de uma empresa ainda pode deixar fotos diárias órfãs no IndexedDB. Portanto, o histórico não deve ser tratado como auditoria de longo prazo e a lixeira ainda não é um mecanismo completo de descarte de anexos.
+
+
+## Pacote ampliado de exclusão/restauração de empresa — versão 2
+
+A exclusão de empresa agora grava em `extra.version: 2` um pacote contendo:
+
+- `records` e `payments` da empresa;
+- `paymentConferences` e `payslipStatements` relacionados por `companyId`;
+- transações financeiras cujo `linkedPaymentId` corresponde a um dos pagamentos capturados.
+
+A remoção dessas coleções ativas e a criação do pacote ocorrem dentro da mesma atualização atômica do estado principal. A restauração verifica os arrays obrigatórios, colisões de IDs e a consistência dos vínculos antes de reintroduzir todos os registros. Uma falha mantém a entrada na lixeira.
+
+O pacote legado sem versão continua aceito, preservando a compatibilidade com registros antigos que continham somente `records` e `payments`. Os anexos binários de holerites/fotos permanecem no IndexedDB, não são copiados para `extra`; continuam incluídos no backup unificado e podem voltar a ser acessíveis quando a empresa é restaurada. A limpeza segura desses anexos após exclusão definitiva permanece pendente, pois requer coordenação transacional entre o estado principal e o IndexedDB.
+
+O teste estrutural em `test_security_rendering.js` verifica a captura, remoção, validação e restauração das novas relações. A execução final de CI e CodeQL ainda deve ser consultada para o commit desta alteração.
