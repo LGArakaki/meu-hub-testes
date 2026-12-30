@@ -11,6 +11,7 @@ const financeCode = fs.readFileSync(path.join(__dirname, 'financas.js'), 'utf8')
 const pontoCode = fs.readFileSync(path.join(__dirname, 'ponto.js'), 'utf8');
 const swCode = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 const indexCode = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const appCode = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
 const fallbackCode = fs.readFileSync(path.join(__dirname, 'fallbacks.js'), 'utf8');
 assert.ok(storageCode.includes("const STORAGE_KEY = 'meu_hub_testes_state_v1';"));
 assert.ok(storageCode.includes("const IDB_NAME = 'meu_hub_testes_files_db_v1';"));
@@ -27,8 +28,15 @@ assert.ok(!indexCode.includes('<script>'), 'Inline script block detected in inde
 assert.ok(indexCode.includes('fallbacks.js?v=1'));
 assert.ok(fallbackCode.includes('window.lucide'));
 
-assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v58';"));
+assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v59';"));
 assert.ok(swCode.includes("const CDN_CACHE = 'meu-hub-testes-cdn-v3';"));
+assert.ok(indexCode.includes('hub-visual-refresh.css?v=1'), 'The progressive visual layer must be linked.');
+assert.ok(swCode.includes("'./hub-visual-refresh.css?v=1'"), 'The progressive visual layer must be precached for offline use.');
+assert.ok(indexCode.includes('data-hub-nav="view-dashboard"') && indexCode.includes('data-hub-nav="view-docs-hub"'));
+assert.ok(indexCode.includes('data-hub-action="holerites"') && indexCode.includes('id="dash-date-label"'));
+assert.ok(appCode.includes('function navigateHubMain(targetId)'));
+assert.ok(appCode.includes("switchFinanceTab('holerites')"), 'The payslip shortcut must open the existing payslips module.');
+assert.ok(swCode.includes("'./dashboard.js?v=50'") && swCode.includes("'./app.js?v=50'"));
 assert.ok(swCode.includes("./verified_storage_commit.js?v=2"), 'Verified commit primitive must be precached for offline use.');
 assert.ok(indexCode.includes('documentos.js?v=50'));
 assert.ok(swCode.includes('./storage.js?v=51'));
