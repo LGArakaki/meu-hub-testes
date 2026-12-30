@@ -91,7 +91,7 @@ A revisão dos fluxos de exclusão encontrou quatro ações em `ponto.js` (empre
 
 As quatro ações agora verificam o resultado. Em caso de falha, interrompem o fluxo, mantêm o modal/estado coerente e exibem mensagem de erro informando que os dados foram preservados. Não foi alterada a semântica de exclusão, lixeira ou histórico.
 
-O teste de regressão em `test_security_rendering.js` verifica que as quatro ações tratam o retorno de `atomicStateUpdate()`. A referência de `ponto.js` e o cache do Service Worker foram atualizados para `v50` e `meu-hub-testes-v57`, respectivamente.
+O teste de regressão em `test_security_rendering.js` verifica que as quatro ações tratam o retorno de `atomicStateUpdate()`. As referências de `ponto.js` e `financas.js` foram atualizadas para `v51` e `v50`; o cache do Service Worker foi atualizado para `meu-hub-testes-v58`.
 
 **Limite da validação:** o teste estrutural protege a presença dos guardas no código; a execução em navegador e o comportamento real de quota/abort continuam sujeitos à validação de CI e, depois, aos testes físicos no Android.
 
@@ -156,4 +156,4 @@ A remoção dessas coleções ativas e a criação do pacote ocorrem dentro da m
 
 O pacote legado sem versão continua aceito, preservando a compatibilidade com registros antigos que continham somente `records` e `payments`; versões explicitamente desconhecidas ou pacotes sem versão que tragam campos novos são rejeitados para evitar descarte silencioso de relações. Os anexos binários de holerites/fotos permanecem no IndexedDB, não são copiados para `extra`; continuam incluídos no backup unificado e podem voltar a ser acessíveis quando a empresa é restaurada. A limpeza segura desses anexos após exclusão definitiva permanece pendente, pois requer coordenação transacional entre o estado principal e o IndexedDB.
 
-O teste estrutural em `test_security_rendering.js` verifica a captura, remoção, validação e restauração das novas relações. A execução final de CI e CodeQL ainda deve ser consultada para o commit desta alteração.
+O teste estrutural em `test_security_rendering.js` verifica a captura, remoção, validação e restauração das novas relações. A execução final de CI e CodeQL deve ser consultada no commit mais recente da branch.
