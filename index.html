@@ -17,6 +17,7 @@
   <script src="./lucide.min.js?v=1"></script>
   <script src="./xlsx.mini.min.js?v=1"></script>
     <link rel="stylesheet" href="styles.css?v=322" />
+    <link rel="stylesheet" href="hub-visual-refresh.css?v=1" />
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
 
@@ -24,7 +25,7 @@
   <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none no-print"></div>
 
   <!-- App Shell -->
-  <div id="app" class="flex-1 flex flex-col max-w-2xl w-full mx-auto bg-white sm:my-4 sm:rounded-3xl sm:shadow-xl sm:border sm:border-slate-200/80 overflow-hidden min-h-screen sm:min-h-[85vh] relative">
+  <div id="app" class="hub-app-shell flex-1 flex flex-col max-w-2xl w-full mx-auto bg-white sm:my-4 sm:rounded-3xl sm:shadow-xl sm:border sm:border-slate-200/80 overflow-hidden min-h-screen sm:min-h-[85vh] relative">
 
     <!-- ==================== DASHBOARD VIEW (INÍCIO) ==================== -->
     <div id="view-dashboard" class="flex-1 flex flex-col">
@@ -67,7 +68,11 @@
         </nav>
       </header>
 
-      <main class="flex-1 p-4 sm:p-5 space-y-4 overflow-y-auto bg-slate-50/70">
+      <main class="hub-dashboard-main flex-1 p-4 sm:p-5 space-y-4 overflow-y-auto bg-slate-50/70">
+        <section class="hub-welcome" aria-label="Boas-vindas">
+          <div><div class="eyebrow">Seu espaço pessoal</div><h2>Organize sua rotina em um só lugar</h2><p>O que você gostaria de organizar hoje?</p></div>
+          <time id="dash-date-label" datetime="">--</time>
+        </section>
         <!-- Smart Alerts -->
         <div id="dash-alerts" class="space-y-2 empty:hidden"></div>
 
@@ -79,6 +84,16 @@
           </div>
           <div id="dash-kpi-grid" class="grid grid-cols-2 gap-2.5"></div>
         </div>
+
+        <section aria-label="Acesso rápido">
+          <div class="hub-section-heading"><h3>Acesso rápido</h3><span>Seus atalhos</span></div>
+          <div class="hub-quick-grid">
+            <button type="button" class="hub-quick-action" data-hub-action="ponto"><span class="hub-quick-icon"><i data-lucide="clock"></i></span><span><strong>Meu Ponto</strong><small>Jornadas e horários</small></span></button>
+            <button type="button" class="hub-quick-action" data-hub-action="financas"><span class="hub-quick-icon"><i data-lucide="wallet"></i></span><span><strong>Finanças</strong><small>Contas e movimentações</small></span></button>
+            <button type="button" class="hub-quick-action" data-hub-action="documentos"><span class="hub-quick-icon"><i data-lucide="files"></i></span><span><strong>Documentos</strong><small>Arquivos e vencimentos</small></span></button>
+            <button type="button" class="hub-quick-action" data-hub-action="holerites"><span class="hub-quick-icon"><i data-lucide="file-check-2"></i></span><span><strong>Holerites</strong><small>Demonstrativos salariais</small></span></button>
+          </div>
+        </section>
 
         <!-- Recent Activity Feed -->
         <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
@@ -2834,6 +2849,16 @@
       </div>
     </div>
   </div>
+
+  <nav class="hub-bottom-nav" aria-label="Navegação inferior">
+    <div class="hub-bottom-nav-inner">
+      <button type="button" data-hub-nav="view-dashboard" class="is-active" aria-current="page"><i data-lucide="layout-dashboard"></i><span>Início</span></button>
+      <button type="button" data-hub-nav="view-home"><i data-lucide="clock"></i><span>Ponto</span></button>
+      <button type="button" data-hub-nav="view-finance-hub"><i data-lucide="wallet"></i><span>Finanças</span></button>
+      <button type="button" data-hub-nav="view-docs-hub"><i data-lucide="files"></i><span>Documentos</span></button>
+      <button type="button" data-hub-nav="more"><i data-lucide="menu"></i><span>Mais</span></button>
+    </div>
+  </nav>
 
   <script src="./fallbacks.js?v=1"></script>
   <script src="calculations.js?v=49"></script>
