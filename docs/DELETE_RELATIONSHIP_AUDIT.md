@@ -177,3 +177,24 @@ A leitura dos fluxos de armazenamento e descarte confirmou que há dois reposit�
 Não executar a limpeza dos anexos antes de a exclusão principal estar confirmada. Também não considerar a exclusão concluída apenas porque a Promise foi iniciada. Uma correção deve usar um estado persistente e retomável de descarte (ou uma fila/tombstone equivalente), impedir restauração concorrente enquanto o descarte estiver em andamento e manter a operação pendente/repetível se qualquer remoção binária falhar. A rotina precisa ser idempotente para suportar encerramento do navegador, falha de quota e retomada posterior.
 
 **Status:** achados confirmados por inspeção estática dos fluxos em `ponto.js`, `financas.js` e `storage.js`. Nenhuma exclusão, limpeza de anexos ou alteração de dados foi executada. A implementação do protocolo de descarte fica pendente até que possa ser testada com falhas injetadas e restauração concorrente simulada.
+
+### Holerites anexados às conferências e descarte definitivo
+
+A revisão dos fluxos de anexos encontrou uma segunda categoria de arquivo binário vinculado à empresa:
+
+- Holerites anexados diretamente à empresa e às conferências são gravados na store `payslips` com `companyId`; os anexos de conferência recebem um ID `ps_<timestamp>` e a conferência guarda esse ID em `payslipId`.
+- Esses arquivos não são copiados para `entry.extra` no pacote de empresa versão 2. Permanecem no IndexedDB quando a empresa vai para a lixeira, o que permite que voltem a aparecer quando a empresa é restaurada.
+- A exclusão definitiva da empresa também não percorre os registros binários por `companyId`. Portanto, holerites anexados podem ficar órfãos junto com as fotos diárias.
+- A exclusão manual de um holerite individual aguarda `deletePayslipById` e verifica o resultado retornado; esse fluxo é diferente do descarte em lote da empresa.
+
+### Ordem da exclusão de foto de registro individual
+
+Há um risco adicional no descarte definitivo de um `ponto_record`: a chamada assíncrona `removeDailyReportPhoto(entry.item.id)` é iniciada dentro do mutator síncrono de `safeAtomicFinUpdate`, antes de a atualização principal confirmar sua persistência. Como a Promise não é aguardada, a exclusão binária pode terminar mesmo que a atualização do estado principal falhe e mantenha a entrada na lixeira. Nesse cenário, o registro continuaria restaurável, mas sua foto poderia já ter sido apagada.
+
+Isso é mais grave que um simples anexo órfão: a ordem atual permite que uma operação de descarte secundária se conclua antes da confirmação da operação principal. A chamada não deve permanecer como efeito colateral dentro do mutator atômico.
+
+### Trilha de auditoria do descarte
+
+A restauração de entidades do Ponto registra evento em `state.history`. A exclusão definitiva de entidades financeiras registra `permanent_delete` em `finance.finHistory`. Já a exclusão definitiva pelo escopo Ponto apenas remove a entrada de `state.trash`; não registra evento correspondente em `history` ou `finHistory`. Assim, após o descarte, o histórico não permite distinguir que uma empresa, registro de ponto, dependente ou despesa fixa foi apagado definitivamente. Mesmo quando eventos são registrados, a retenção geral permanece limitada a 100 eventos e a financeira a 300; nenhum dos dois históricos é imutável ou ilimitado.
+
+**Conclusão desta rodada:** o pacote versão 2 preserva as relações estruturadas no estado principal, mas ainda não implementa um ciclo de vida coordenado para os binários da empresa. O descarte definitivo precisa abranger holerites e fotos diárias, aguardar a confirmação do estado principal antes de iniciar operações irreversíveis, registrar falhas e permitir retomada idempotente. A trilha de auditoria também deve registrar o descarte definitivo sem reintroduzir dados pessoais desnecessários.
