@@ -112,3 +112,11 @@ Se a validação falhar, o mutator retorna `false`, a atualização atômica é 
 O teste estrutural em `test_security_rendering.js` verifica a presença dos guardas para entidades e relações associadas. A suíte de CI deve confirmar sintaxe e regressões gerais.
 
 **Limite da validação:** os guardas são preventivos e conservadores. Não constituem uma rotina automática de reconciliação de dados legados, não corrigem colisões existentes e não substituem testes manuais de restauração em navegador com cópias descartáveis. Nenhum dado real foi alterado.
+
+### Integridade estrutural dos pacotes restaurados
+
+Uma segunda verificação identificou que tratar um campo de relações ausente ou malformado como uma lista vazia poderia restaurar a entidade principal e descartar, junto com a remoção do item da lixeira, a informação associada que não pôde ser interpretada. Isso é especialmente relevante para pacotes de empresas, investimentos e cartões.
+
+A restauração agora exige que os pacotes contenham explicitamente as coleções relacionadas esperadas, mesmo quando vazias: `records` e `payments` para empresas; `investmentEvents` para investimentos; `cardPurchases` e `cardInvoicePayments` para cartões. Campo ausente ou com tipo incorreto interrompe a restauração e mantém o pacote na lixeira. A validação estrutural correspondente foi acrescentada à suíte de regressão.
+
+Isso não reconstitui relações que já tenham sido perdidas antes de o pacote ser criado; evita, porém, que uma estrutura incompleta seja tratada silenciosamente como uma restauração completa.
