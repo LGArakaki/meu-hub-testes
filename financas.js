@@ -1,7 +1,7 @@
 // Meu Hub - Módulo Minhas Finanças
 
       let finViewDate = new Date();
-      let activeFinTab = 'resumo';
+      let activeFinTab = 'inicio';
       let finEvoMode = 'monthly';
       let showArchivedAccounts = false;
       let showArchivedInvestments = false;
@@ -54,21 +54,33 @@
       }
 
       function switchFinanceTab(tab) {
+        const validTabs = ['inicio', 'resumo', 'categorias', 'investimentos', 'metas', 'calendario', 'holerites'];
+        if (!validTabs.includes(tab)) return;
         activeFinTab = tab;
-        document.querySelectorAll('.fin-tab-btn').forEach(btn => {
-          const isTarget = btn.dataset.finTab === tab;
-          btn.classList.toggle('tab-active', isTarget);
-          btn.classList.toggle('text-slate-600', !isTarget);
-        });
-        ['resumo', 'categorias', 'investimentos', 'metas', 'calendario', 'holerites'].forEach(t => {
+        validTabs.forEach(t => {
           const tabEl = document.getElementById(`fin-tab-${t}`);
           if (tabEl) tabEl.classList.toggle('hidden', t !== tab);
         });
+        const backbar = document.getElementById('fin-section-backbar');
+        if (backbar) backbar.classList.toggle('hidden', tab === 'inicio');
+        const titles = {
+          resumo: 'Carteira',
+          categorias: 'Análise de gastos',
+          investimentos: 'Carteira de investimentos',
+          metas: 'Meta financeira',
+          calendario: 'Calendário financeiro',
+          holerites: 'Holerite'
+        };
+        const title = document.getElementById('fin-section-title');
+        if (title) title.textContent = titles[tab] || '';
         if (tab === 'categorias') renderFinCategories();
         if (tab === 'investimentos') renderFinInvestments();
         if (tab === 'metas') renderFinGoals();
         if (tab === 'calendario') renderFinCalendar();
         if (tab === 'holerites') renderFinPayslips();
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+        const panel = document.getElementById(`fin-tab-${tab}`);
+        if (panel) panel.scrollTop = 0;
       }
 
       function renderFinanceHub() {
@@ -790,8 +802,11 @@
       document.getElementById('btn-fin-open-drawer').addEventListener('click', () => openDrawer());
       document.getElementById('drawer-go-financas').addEventListener('click', () => { closeDrawer(); openFinanceHub(); });
 
-      document.querySelectorAll('.fin-tab-btn').forEach(btn => {
+      document.querySelectorAll('[data-fin-tab]').forEach(btn => {
         btn.addEventListener('click', () => switchFinanceTab(btn.dataset.finTab));
+      });
+      document.querySelectorAll('[data-fin-back]').forEach(btn => {
+        btn.addEventListener('click', () => switchFinanceTab('inicio'));
       });
       document.getElementById('btn-fin-prev-month').addEventListener('click', () => { finViewDate = new Date(finViewDate.getFullYear(), finViewDate.getMonth() - 1, 1); renderFinanceHub(); });
       document.getElementById('btn-fin-next-month').addEventListener('click', () => { finViewDate = new Date(finViewDate.getFullYear(), finViewDate.getMonth() + 1, 1); renderFinanceHub(); });
