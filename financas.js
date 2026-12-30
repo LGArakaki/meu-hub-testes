@@ -3395,7 +3395,10 @@
           </html>`);
         printWindow.document.close();
         printWindow.document.head.appendChild(style.cloneNode(true));
+        let printStarted = false;
         const runPrint = () => {
+          if (printStarted || printWindow.closed) return;
+          printStarted = true;
           try {
             printWindow.focus();
             printWindow.print();
