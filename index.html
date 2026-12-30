@@ -570,30 +570,82 @@
         </nav>
       </header>
 
-      <!-- Finance Sub-tabs -->
-      <nav class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex gap-1.5 overflow-x-auto">
-        <button type="button" data-fin-tab="resumo" title="Resumo e Lançamentos" class="fin-tab-btn flex-1 min-w-0 py-2.5 rounded-xl transition tab-active flex items-center justify-center">
-          <i data-lucide="wallet" class="w-4 h-4"></i>
+      <div id="fin-section-backbar" class="hidden px-4 sm:px-5 pt-4">
+        <button type="button" data-fin-back class="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-slate-600 hover:bg-white hover:text-indigo-700 transition">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          <span>Todas as áreas</span>
         </button>
-        <button type="button" data-fin-tab="categorias" title="Análise de Gastos" class="fin-tab-btn flex-1 min-w-0 py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
-          <i data-lucide="pie-chart" class="w-4 h-4"></i>
-        </button>
-        <button type="button" data-fin-tab="investimentos" title="Patrimônio e Dívidas" class="fin-tab-btn flex-1 min-w-0 py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
-          <i data-lucide="trending-up" class="w-4 h-4"></i>
-        </button>
-        <button type="button" data-fin-tab="metas" title="Metas Financeiras" class="fin-tab-btn flex-1 min-w-0 py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
-          <i data-lucide="target" class="w-4 h-4"></i>
-        </button>
-        <button type="button" data-fin-tab="calendario" title="Calendário Financeiro" class="fin-tab-btn flex-1 min-w-0 py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
-          <i data-lucide="calendar" class="w-4 h-4"></i>
-        </button>
-        <button type="button" data-fin-tab="holerites" title="Holerites" aria-label="Holerites" class="fin-tab-btn flex-1 min-w-0 py-2.5 rounded-xl transition text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
-          <i data-lucide="file-text" class="w-4 h-4"></i>
-        </button>
-      </nav>
+        <h2 id="fin-section-title" class="mt-2 text-xl font-bold tracking-tight text-slate-900"></h2>
+      </div>
+
+      <!-- Visão geral: acesso às seis áreas financeiras -->
+      <section id="fin-tab-inicio" class="flex-1 p-4 sm:p-5 space-y-5 overflow-y-auto pb-24">
+        <div class="fin-home-intro">
+          <span class="fin-home-eyebrow">Seu painel financeiro</span>
+          <h2>Organize suas finanças</h2>
+          <p>Acesse cada área sem menus apertados ou ícones difíceis de tocar.</p>
+        </div>
+
+        <section class="fin-home-group" aria-labelledby="fin-group-daily">
+          <div class="fin-home-group-heading">
+            <h3 id="fin-group-daily">Dia a dia</h3>
+            <span>Contas e compromissos</span>
+          </div>
+          <div class="fin-home-grid">
+            <button type="button" class="fin-home-card" data-fin-tab="resumo">
+              <span class="fin-home-icon"><i data-lucide="wallet"></i></span>
+              <span class="fin-home-card-copy"><strong>Carteira</strong><small>Contas, saldos e lançamentos</small></span>
+              <i data-lucide="chevron-right" class="fin-home-chevron"></i>
+            </button>
+            <button type="button" class="fin-home-card" data-fin-tab="calendario">
+              <span class="fin-home-icon"><i data-lucide="calendar-days"></i></span>
+              <span class="fin-home-card-copy"><strong>Calendário financeiro</strong><small>Recebimentos e vencimentos</small></span>
+              <i data-lucide="chevron-right" class="fin-home-chevron"></i>
+            </button>
+          </div>
+        </section>
+
+        <section class="fin-home-group" aria-labelledby="fin-group-planning">
+          <div class="fin-home-group-heading">
+            <h3 id="fin-group-planning">Planejamento</h3>
+            <span>Entenda e planeje seus gastos</span>
+          </div>
+          <div class="fin-home-grid">
+            <button type="button" class="fin-home-card" data-fin-tab="categorias">
+              <span class="fin-home-icon"><i data-lucide="chart-pie"></i></span>
+              <span class="fin-home-card-copy"><strong>Análise de gastos</strong><small>Categorias, limites e evolução</small></span>
+              <i data-lucide="chevron-right" class="fin-home-chevron"></i>
+            </button>
+            <button type="button" class="fin-home-card" data-fin-tab="metas">
+              <span class="fin-home-icon"><i data-lucide="target"></i></span>
+              <span class="fin-home-card-copy"><strong>Meta financeira</strong><small>Acompanhe seus objetivos</small></span>
+              <i data-lucide="chevron-right" class="fin-home-chevron"></i>
+            </button>
+          </div>
+        </section>
+
+        <section class="fin-home-group" aria-labelledby="fin-group-income">
+          <div class="fin-home-group-heading">
+            <h3 id="fin-group-income">Renda e patrimônio</h3>
+            <span>Salários e investimentos</span>
+          </div>
+          <div class="fin-home-grid">
+            <button type="button" class="fin-home-card" data-fin-tab="holerites">
+              <span class="fin-home-icon"><i data-lucide="file-text"></i></span>
+              <span class="fin-home-card-copy"><strong>Holerite</strong><small>Proventos, descontos e líquido</small></span>
+              <i data-lucide="chevron-right" class="fin-home-chevron"></i>
+            </button>
+            <button type="button" class="fin-home-card" data-fin-tab="investimentos">
+              <span class="fin-home-icon"><i data-lucide="trending-up"></i></span>
+              <span class="fin-home-card-copy"><strong>Carteira de investimentos</strong><small>Ativos, patrimônio e dívidas</small></span>
+              <i data-lucide="chevron-right" class="fin-home-chevron"></i>
+            </button>
+          </div>
+        </section>
+      </section>
 
       <!-- Fin Tab 1: Resumo e Lançamentos -->
-      <section id="fin-tab-resumo" class="flex-1 p-4 sm:p-5 space-y-4 overflow-y-auto pb-24">
+      <section id="fin-tab-resumo" class="hidden flex-1 p-4 sm:p-5 space-y-4 overflow-y-auto pb-24">
         <div class="flex items-center justify-between">
           <button type="button" id="btn-fin-prev-month" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700">
             <i data-lucide="chevron-left" class="w-4 h-4"></i>
