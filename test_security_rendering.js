@@ -62,6 +62,17 @@ assert.strictEqual((pontoCode.match(/if \(!ok\) \{/g) || []).length >= 4, true,
   'As ações de lixeira devem interromper a interface quando a gravação atômica falhar.');
 assert.ok(pontoCode.includes('Os dados foram preservados.'),
   'Falhas de persistência devem informar que os dados foram preservados.');
+assert.ok(pontoCode.includes('version: 2,'), 'New company trash entries must identify the complete related-data package format.');
+for (const snippet of [
+  'paymentConferences: JSON.parse(JSON.stringify(compConferences))',
+  'payslipStatements: JSON.parse(JSON.stringify(compPayslipStatements))',
+  'financeTransactions: JSON.parse(JSON.stringify(compFinanceTransactions))',
+  'st.paymentConferences = (st.paymentConferences || []).filter(item => item.companyId !== id)',
+  'st.payslipStatements = (st.payslipStatements || []).filter(item => item.companyId !== id)',
+  'paymentIds.has(item.linkedPaymentId)'
+]) assert.ok(pontoCode.includes(snippet), `Company deletion must preserve/remove related records: ${snippet}`);
+
+
 
 // Trash restore must reject identity collisions, incomplete linked packages, and keep the archived item on failure.
 assert.ok(financeCode.includes('const hasIdCollision = (list, item) =>'));
@@ -72,6 +83,20 @@ assert.ok(financeCode.includes("!Array.isArray(entry.extra.cardPurchases) || !Ar
   'Incomplete card package must block restoration.');
 assert.ok(financeCode.includes("!Array.isArray(entry.extra.records) || !Array.isArray(entry.extra.payments)) return false;"),
   'Incomplete company package must block restoration.');
+for (const snippet of [
+  'const isVersion2 = entry.extra.version === 2',
+  '!Array.isArray(entry.extra.paymentConferences)',
+  '!Array.isArray(entry.extra.payslipStatements)',
+  '!Array.isArray(entry.extra.financeTransactions)',
+  'hasLinkedIdCollision(st.paymentConferences || [], conferences)',
+  'hasLinkedIdCollision(st.payslipStatements || [], payslipStatements)',
+  'hasLinkedIdCollision((st.finance && st.finance.transactions) || [], financeTransactions)',
+  'financeTransactions.some(item => !item.linkedPaymentId || !paymentIds.has(item.linkedPaymentId))',
+  'st.paymentConferences.push(...conferences)',
+  'st.payslipStatements.push(...payslipStatements)',
+  'st.finance.transactions.push(...financeTransactions)'
+]) assert.ok(financeCode.includes(snippet), `Company restoration must validate/restore the complete package: ${snippet}`);
+
 
 assert.ok(financeCode.includes('hasLinkedIdCollision(st.finance.cardPurchases, purchases)'));
 assert.ok(financeCode.includes('hasLinkedIdCollision(st.records, records)'));
