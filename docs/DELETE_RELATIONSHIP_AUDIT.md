@@ -94,3 +94,21 @@ As quatro ações agora verificam o resultado. Em caso de falha, interrompem o f
 O teste de regressão em `test_security_rendering.js` verifica que as quatro ações tratam o retorno de `atomicStateUpdate()`. A referência de `ponto.js` e o cache do Service Worker foram atualizados para `v50` e `meu-hub-testes-v57`, respectivamente.
 
 **Limite da validação:** o teste estrutural protege a presença dos guardas no código; a execução em navegador e o comportamento real de quota/abort continuam sujeitos à validação de CI e, depois, aos testes físicos no Android.
+
+## Validação de identidade na restauração da lixeira
+
+A revisão posterior encontrou restaurações que recolocavam entidades diretamente nas coleções ativas, sem verificar colisões de identificadores. O risco abrangia lançamentos, investimentos, metas, ativos, dívidas, cartões, empresas, registros de ponto, dependentes e despesas fixas. Nos pacotes de cartão/investimento/empresa, também era necessário verificar os IDs dos registros associados.
+
+A restauração agora valida, antes de retirar o pacote da lixeira:
+
+- Se o ID principal já existe na coleção ativa de destino.
+- Se os IDs dos registros associados são únicos entre si e não colidem com registros ativos.
+- Se os vínculos dos eventos de investimento, compras/pagamentos de cartão e registros/pagamentos da empresa correspondem à entidade restaurada.
+- Se o registro de ponto ainda possui a empresa correspondente.
+- Se o tipo de pacote é reconhecido; tipos desconhecidos não são removidos da lixeira.
+
+Se a validação falhar, o mutator retorna `false`, a atualização atômica é interrompida e a interface informa que o item continua na lixeira. A restauração não tenta renumerar IDs nem fundir registros, pois essas ações poderiam alterar referências históricas.
+
+O teste estrutural em `test_security_rendering.js` verifica a presença dos guardas para entidades e relações associadas. A suíte de CI deve confirmar sintaxe e regressões gerais.
+
+**Limite da validação:** os guardas são preventivos e conservadores. Não constituem uma rotina automática de reconciliação de dados legados, não corrigem colisões existentes e não substituem testes manuais de restauração em navegador com cópias descartáveis. Nenhum dado real foi alterado.
