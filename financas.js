@@ -2983,7 +2983,7 @@
                     hasLinkedIdCollision(st.payments, payments) ||
                     hasLinkedIdCollision(st.paymentConferences || [], conferences) ||
                     hasLinkedIdCollision(st.payslipStatements || [], payslipStatements) ||
-                    hasLinkedIdCollision(st.finance.transactions || [], financeTransactions)) return false;
+                    hasLinkedIdCollision((st.finance && st.finance.transactions) || [], financeTransactions)) return false;
                 if (records.some(item => item.companyId !== entry.item.id) ||
                     payments.some(item => item.companyId !== entry.item.id) ||
                     conferences.some(item => item.companyId !== entry.item.id) ||
