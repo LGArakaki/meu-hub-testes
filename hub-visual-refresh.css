@@ -309,3 +309,22 @@ html.dark-theme .hub-app-shell :where(input, select, textarea)::placeholder {
 @media (prefers-reduced-motion: reduce) {
   .fin-home-card { transition: none; }
 }
+
+
+/* Keep the company form above the fixed mobile navigation. */
+#modal-company {
+  z-index: 60 !important;
+}
+#modal-company .company-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 -1.25rem -1.25rem;
+  padding: 12px 1.25rem calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--hub-line, #e2e8f0);
+  background: var(--hub-surface, #fff);
+}
+html.dark-theme #modal-company .company-form-actions {
+  background: var(--hub-surface, #172438);
+  border-color: var(--hub-line, #43556d);
+}
