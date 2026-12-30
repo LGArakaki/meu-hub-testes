@@ -2967,7 +2967,14 @@
                     !Array.isArray(entry.extra.records) || !Array.isArray(entry.extra.payments)) return false;
                 const records = entry.extra.records;
                 const payments = entry.extra.payments;
+                const hasPackageVersion = Object.prototype.hasOwnProperty.call(entry.extra, 'version');
+                if (hasPackageVersion && entry.extra.version !== 2) return false;
                 const isVersion2 = entry.extra.version === 2;
+                if (!isVersion2 && (
+                    entry.extra.paymentConferences !== undefined ||
+                    entry.extra.payslipStatements !== undefined ||
+                    entry.extra.financeTransactions !== undefined
+                )) return false;
                 if (isVersion2 && (
                     !Array.isArray(entry.extra.paymentConferences) ||
                     !Array.isArray(entry.extra.payslipStatements) ||
