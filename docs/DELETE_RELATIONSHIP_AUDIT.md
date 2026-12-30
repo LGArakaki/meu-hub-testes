@@ -157,3 +157,23 @@ A remoção dessas coleções ativas e a criação do pacote ocorrem dentro da m
 O pacote legado sem versão continua aceito, preservando a compatibilidade com registros antigos que continham somente `records` e `payments`; versões explicitamente desconhecidas ou pacotes sem versão que tragam campos novos são rejeitados para evitar descarte silencioso de relações. Os anexos binários de holerites/fotos permanecem no IndexedDB, não são copiados para `extra`; continuam incluídos no backup unificado e podem voltar a ser acessíveis quando a empresa é restaurada. A limpeza segura desses anexos após exclusão definitiva permanece pendente, pois requer coordenação transacional entre o estado principal e o IndexedDB.
 
 O teste estrutural em `test_security_rendering.js` verifica a captura, remoção, validação e restauração das novas relações. A execução final de CI e CodeQL deve ser consultada no commit mais recente da branch.
+
+## Auditoria complementar dos anexos binários — 31/12/2026
+
+A leitura dos fluxos de armazenamento e descarte confirmou que há dois repositórios IndexedDB distintos, com ciclos de vida diferentes:
+
+- Documentos digitalizados ficam em `meu_hub_testes_docs_db_v1`, store `documents`. A exclusão definitiva pela lixeira remove o registro por ID e aguarda a conclusão da transação `docsTx`. A rotina de expiração da lixeira também remove documentos individualmente e interrompe a limpeza ao primeiro erro.
+- Holerites e fotos de relatórios diários ficam em `meu_hub_testes_files_db_v1`, store `payslips`. Fotos diárias usam `kind: 'daily_report'`, `recordId` e ID determinístico `dr_<recordId>`. O backup unificado lê a coleção inteira, portanto inclui também fotos que já não tenham um registro ativo correspondente.
+
+### Achados adicionais
+
+1. **Exclusão definitiva de empresa:** a entrada da empresa contém `extra.records`, mas a rotina de descarte definitivo atualmente remove somente a entrada de `state.trash`. Não percorre os IDs dos registros para apagar as fotos `dr_<recordId>`. A exclusão pode deixar anexos órfãos no IndexedDB.
+2. **Exclusão definitiva de registro de ponto:** o fluxo chama `removeDailyReportPhoto(entry.item.id)` de dentro do mutator síncrono de `safeAtomicFinUpdate`, sem aguardar a Promise. A gravação da lixeira pode ser confirmada independentemente do resultado da exclusão binária. Uma falha no IndexedDB não impede a confirmação visual da exclusão do item.
+3. **Remoção manual de foto:** `removeDailyReportPhoto` possui verificações de persistência e tenta restaurar o indicador `hasReportPhoto` quando a exclusão falha, mas essas garantias só são observadas pelo chamador que aguarda e trata o retorno. O fluxo de descarte definitivo não o faz.
+4. **Backup e recuperação:** o backup unificado inclui todos os registros da store `payslips`, inclusive fotos diárias órfãs. Isso preserva os bytes em backups futuros, mas não corrige a relação nem elimina o consumo de armazenamento. O backup JSON legado não contém os anexos IndexedDB.
+
+### Diretriz para correção futura
+
+Não executar a limpeza dos anexos antes de a exclusão principal estar confirmada. Também não considerar a exclusão concluída apenas porque a Promise foi iniciada. Uma correção deve usar um estado persistente e retomável de descarte (ou uma fila/tombstone equivalente), impedir restauração concorrente enquanto o descarte estiver em andamento e manter a operação pendente/repetível se qualquer remoção binária falhar. A rotina precisa ser idempotente para suportar encerramento do navegador, falha de quota e retomada posterior.
+
+**Status:** achados confirmados por inspeção estática dos fluxos em `ponto.js`, `financas.js` e `storage.js`. Nenhuma exclusão, limpeza de anexos ou alteração de dados foi executada. A implementação do protocolo de descarte fica pendente até que possa ser testada com falhas injetadas e restauração concorrente simulada.
