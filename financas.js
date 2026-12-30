@@ -2967,14 +2967,38 @@
                     !Array.isArray(entry.extra.records) || !Array.isArray(entry.extra.payments)) return false;
                 const records = entry.extra.records;
                 const payments = entry.extra.payments;
+                const isVersion2 = entry.extra.version === 2;
+                if (isVersion2 && (
+                    !Array.isArray(entry.extra.paymentConferences) ||
+                    !Array.isArray(entry.extra.payslipStatements) ||
+                    !Array.isArray(entry.extra.financeTransactions)
+                )) return false;
+                // Legacy company trash entries predate the extended package and contain only records/payments.
+                const conferences = isVersion2 ? entry.extra.paymentConferences : [];
+                const payslipStatements = isVersion2 ? entry.extra.payslipStatements : [];
+                const financeTransactions = isVersion2 ? entry.extra.financeTransactions : [];
+                const paymentIds = new Set(payments.map(item => item && item.id));
                 if (hasIdCollision(st.companies, entry.item) ||
                     hasLinkedIdCollision(st.records, records) ||
-                    hasLinkedIdCollision(st.payments, payments)) return false;
+                    hasLinkedIdCollision(st.payments, payments) ||
+                    hasLinkedIdCollision(st.paymentConferences || [], conferences) ||
+                    hasLinkedIdCollision(st.payslipStatements || [], payslipStatements) ||
+                    hasLinkedIdCollision(st.finance.transactions || [], financeTransactions)) return false;
                 if (records.some(item => item.companyId !== entry.item.id) ||
-                    payments.some(item => item.companyId !== entry.item.id)) return false;
+                    payments.some(item => item.companyId !== entry.item.id) ||
+                    conferences.some(item => item.companyId !== entry.item.id) ||
+                    payslipStatements.some(item => item.companyId !== entry.item.id) ||
+                    financeTransactions.some(item => !item.linkedPaymentId || !paymentIds.has(item.linkedPaymentId))) return false;
+                if (!Array.isArray(st.paymentConferences)) st.paymentConferences = [];
+                if (!Array.isArray(st.payslipStatements)) st.payslipStatements = [];
+                if (!st.finance || typeof st.finance !== 'object') st.finance = {};
+                if (!Array.isArray(st.finance.transactions)) st.finance.transactions = [];
                 st.companies.push(entry.item);
                 st.records.push(...records);
                 st.payments.push(...payments);
+                st.paymentConferences.push(...conferences);
+                st.payslipStatements.push(...payslipStatements);
+                st.finance.transactions.push(...financeTransactions);
               } else if (entry.entityType === 'ponto_record') {
                 if (hasIdCollision(st.records, entry.item) ||
                     !(st.companies || []).some(company => company.id === entry.item.companyId)) return false;
