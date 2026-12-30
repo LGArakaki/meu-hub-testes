@@ -1,0 +1,108 @@
+/* Meu Hub — redesign visual isolado (sem alterações de lógica) */
+:root {
+  --bg-main: #f3f6fb;
+  --bg-secondary: #ffffff;
+  --bg-card: #ffffff;
+  --bg-elevated: #edf2f8;
+  --text-primary: #172338;
+  --text-secondary: #46566d;
+  --text-muted: #718096;
+  --border-color: #e2e8f0;
+  --brand-primary: #3659d9;
+  --brand-primary-hover: #2948bd;
+  --accent-primary: #3659d9;
+  --accent-hover: #2948bd;
+  --accent-soft: #edf2ff;
+  --accent-soft-text: #2948bd;
+}
+html.dark-theme {
+  --bg-main: #0d1727;
+  --bg-secondary: #142238;
+  --bg-card: #192a42;
+  --bg-elevated: #223650;
+  --text-primary: #f3f6fb;
+  --text-secondary: #d0d9e6;
+  --text-muted: #9aabc0;
+  --border-color: #2b405b;
+  --brand-primary: #829cff;
+  --brand-primary-hover: #a3b5ff;
+  --accent-primary: #718cff;
+  --accent-hover: #8ea4ff;
+  --accent-soft: #26385b;
+  --accent-soft-text: #c4d0ff;
+}
+html, body { min-height: 100%; }
+body { background: var(--bg-main) !important; letter-spacing: -0.012em; }
+#app {
+  max-width: 760px !important;
+  min-height: 100dvh !important;
+  margin: 0 auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--bg-secondary) !important;
+}
+@media (min-width: 640px) {
+  body { padding: 24px 16px; }
+  #app {
+    min-height: calc(100dvh - 48px) !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: 28px !important;
+    box-shadow: 0 24px 70px rgba(25, 42, 66, .09) !important;
+  }
+}
+.hub-header {
+  padding-top: max(18px, env(safe-area-inset-top)) !important;
+  border-bottom: 1px solid var(--border-color) !important;
+  box-shadow: 0 5px 20px rgba(25, 42, 66, .035);
+}
+.hub-header[data-module] { border-top-width: 3px !important; }
+.hub-header .hub-icon-btn {
+  width: 42px; height: 42px; display: inline-flex;
+  align-items: center; justify-content: center;
+  border-radius: 14px !important; border-color: transparent !important;
+  background: var(--bg-main) !important;
+}
+.hub-header .hub-icon-btn:active { transform: scale(.96); }
+.hub-mod-badge {
+  width: 32px; height: 32px; border-radius: 11px;
+  display: inline-flex !important; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--mod-color, var(--brand-primary)) 12%, transparent);
+}
+.hub-nav-bar {
+  padding: 5px !important; border-radius: 17px !important;
+  background: var(--bg-main) !important; border-color: transparent !important;
+}
+.hub-nav-item {
+  min-height: 42px !important; border-radius: 13px !important;
+  font-size: 12px !important; gap: 6px !important;
+}
+main { scrollbar-width: thin; scrollbar-color: var(--border-color) transparent; }
+main.bg-slate-50\/70, .bg-slate-50, .bg-slate-50\/70 { background: var(--bg-main) !important; }
+.bg-white { background-color: var(--bg-card) !important; }
+.rounded-2xl { border-radius: 19px !important; }
+.rounded-xl { border-radius: 14px !important; }
+.shadow-md { box-shadow: 0 8px 24px rgba(22, 38, 61, .10) !important; }
+.border-slate-200, .border-slate-200\/80, .border-slate-200\/90,
+.border-slate-100, .border-slate-300 { border-color: var(--border-color) !important; }
+button { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, a:focus-visible, input:focus-visible,
+select:focus-visible, textarea:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand-primary) 55%, transparent) !important;
+  outline-offset: 2px !important;
+}
+.btn-primary, .btn-secondary, .btn-success, .btn-warning, .btn-danger {
+  min-height: 44px; border-radius: 14px !important; letter-spacing: 0;
+}
+input, select, textarea { border-radius: 12px; }
+#side-drawer { box-shadow: 18px 0 55px rgba(12, 25, 45, .18); }
+[id^="modal-"] > div { border-radius: 24px !important; }
+body.privacy-masked .money-val { filter: blur(6px); }
+@media (prefers-reduced-motion: no-preference) {
+  .hub-nav-item, .hub-icon-btn, .btn-primary, .btn-secondary,
+  .btn-success, .btn-warning, .btn-danger { transition-duration: .18s; }
+}
+@media (max-width: 380px) {
+  .hub-nav-item { gap: 4px !important; font-size: 10px !important; }
+  .hub-header { padding-left: 14px !important; padding-right: 14px !important; }
+}
