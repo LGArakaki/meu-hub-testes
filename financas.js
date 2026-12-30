@@ -3193,7 +3193,7 @@
       function buildPayslipPontoImport(companyId, referenceMonth) {
         const company = (state.companies || []).find(item => item.id === companyId);
         if (!company) return { ok: false, error: 'Selecione uma empresa válida.' };
-        if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(referenceMonth || '')) {
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(referenceMonth || '')) {
           return { ok: false, error: 'Informe um mês de referência válido.' };
         }
         const [year, month] = referenceMonth.split('-').map(Number);
@@ -3267,7 +3267,12 @@
         }
         const date = new Date(payslipPontoImportSnapshot.importedAt || '');
         const dateLabel = Number.isNaN(date.getTime()) ? '' : date.toLocaleString('pt-BR');
-        status.textContent = `Ponto importado: ${payslipPontoImportSnapshot.workedDays || 0} dias · ${formatHours((payslipPontoImportSnapshot.normalMinutes || 0) + (payslipPontoImportSnapshot.overtimeMinutes || 0))} · ${payslipPontoImportSnapshot.completedRecords || 0} registros concluídos${dateLabel ? ' · ' + dateLabel : ''}. Valores continuam editáveis.`;
+        const selectedCompany = document.getElementById('payslip-company')?.value || '';
+        const selectedMonth = document.getElementById('payslip-month')?.value || '';
+        const stale = selectedCompany !== payslipPontoImportSnapshot.companyId || selectedMonth !== payslipPontoImportSnapshot.referenceMonth;
+        status.textContent = stale
+          ? `Importação anterior: ${payslipPontoImportSnapshot.referenceMonth || 'período não informado'} · ${payslipPontoImportSnapshot.workedDays || 0} dias. A empresa ou o mês foi alterado; importe novamente para atualizar os proventos.`
+          : `Ponto importado: ${payslipPontoImportSnapshot.workedDays || 0} dias · ${formatHours((payslipPontoImportSnapshot.normalMinutes || 0) + (payslipPontoImportSnapshot.overtimeMinutes || 0))} · ${payslipPontoImportSnapshot.completedRecords || 0} registros concluídos${dateLabel ? ' · ' + dateLabel : ''}. Valores continuam editáveis.`;
       }
 
       function importPayslipPontoData() {
@@ -3621,8 +3626,11 @@
       if (payslipCompanySelect) payslipCompanySelect.addEventListener('change', () => {
         if (editingPayslipSnapshot && editingPayslipSnapshot.companyId !== payslipCompanySelect.value) editingPayslipSnapshot = null;
         updatePayslipCompanySnapshot();
+        renderPayslipPontoImportStatus();
         updatePayslipPreview();
       });
+      const payslipMonthInput = document.getElementById('payslip-month');
+      if (payslipMonthInput) payslipMonthInput.addEventListener('change', renderPayslipPontoImportStatus);
       const payslipCurrencySelect = document.getElementById('payslip-currency');
       if (payslipCurrencySelect) payslipCurrencySelect.addEventListener('change', updatePayslipPreview);
       document.addEventListener('input', (event) => {
