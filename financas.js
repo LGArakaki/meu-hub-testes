@@ -3270,6 +3270,7 @@
                   ${item.paymentDate ? `<p class="text-[10px] text-slate-400">Pagamento: ${esc(item.paymentDate)}</p>` : ''}
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" data-print-payslip="${esc(item.id)}" title="Gerar PDF do holerite" aria-label="Gerar PDF do holerite" class="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50"><i data-lucide="file-down" class="w-4 h-4"></i></button>
                   <button type="button" data-edit-payslip="${esc(item.id)}" title="Editar holerite" aria-label="Editar holerite" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"><i data-lucide="pencil" class="w-4 h-4"></i></button>
                   <button type="button" data-delete-payslip="${esc(item.id)}" title="Excluir holerite" aria-label="Excluir holerite" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                 </div>
@@ -3283,6 +3284,120 @@
             </article>`;
         }).join('');
         if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+
+      function generatePayslipPdf(record) {
+        if (!record || typeof record !== 'object') {
+          showToast('Não foi possível localizar este holerite.', 'error');
+          return;
+        }
+        const currency = normalizeCurrencyCode(record.currency || 'JPY');
+        const month = /^\\d{4}-\\d{2}$/.test(record.referenceMonth || '')
+          ? new Date(Number(record.referenceMonth.slice(0, 4)), Number(record.referenceMonth.slice(5, 7)) - 1, 1)
+              .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+          : String(record.referenceMonth || 'Sem referência');
+        const company = String(record.companyNameSnapshot || 'Empresa');
+        const employment = record.employmentTypeSnapshot === 'outsourced'
+          ? 'Terceirizado' + (record.staffingAgencySnapshot ? ' · ' + String(record.staffingAgencySnapshot) : '')
+          : 'Contratação direta';
+        const dateLabel = record.paymentDate
+          ? new Date(record.paymentDate + 'T00:00:00').toLocaleDateString('pt-BR')
+          : 'Não informada';
+        const renderRows = (rows) => (Array.isArray(rows) ? rows : []).map(item => `
+          <tr><td>${esc(item.description || '')}</td><td class="amount">${esc(formatCurrency(Number(item.amount) || 0, currency))}</td></tr>
+        `).join('') || '<tr><td colspan="2" class="empty">Nenhum lançamento informado.</td></tr>';
+        const root = document.createElement('section');
+        root.id = 'payslip-print-root';
+        root.innerHTML = `
+          <div class="document">
+            <header class="document-header">
+              <div>
+                <p class="eyebrow">MEU HUB · REGISTRO PESSOAL</p>
+                <h1>Demonstrativo de pagamento</h1>
+                <p class="period">${esc(month)}</p>
+              </div>
+              <div class="document-mark">HOLERITE</div>
+            </header>
+            <section class="metadata">
+              <div><span>Empresa</span><strong>${esc(company)}</strong></div>
+              <div><span>Vínculo</span><strong>${esc(employment)}</strong></div>
+              <div><span>Data de pagamento</span><strong>${esc(dateLabel)}</strong></div>
+            </section>
+            <section class="entries">
+              <h2>Proventos</h2>
+              <table><thead><tr><th>Descrição</th><th class="amount">Valor</th></tr></thead><tbody>${renderRows(record.earnings)}</tbody></table>
+            </section>
+            <section class="entries">
+              <h2>Descontos</h2>
+              <table><thead><tr><th>Descrição</th><th class="amount">Valor</th></tr></thead><tbody>${renderRows(record.deductions)}</tbody></table>
+            </section>
+            <section class="totals">
+              <div><span>Total bruto</span><strong>${esc(formatCurrency(Number(record.grossTotal) || 0, currency))}</strong></div>
+              <div><span>Total de descontos</span><strong>${esc(formatCurrency(Number(record.deductionsTotal) || 0, currency))}</strong></div>
+              <div class="net"><span>Valor líquido</span><strong>${esc(formatCurrency(Number(record.netTotal) || 0, currency))}</strong></div>
+            </section>
+            ${record.notes ? `<section class="notes"><h2>Observações</h2><p>${esc(record.notes)}</p></section>` : ''}
+            <footer>
+              Documento elaborado no Meu Hub com informações cadastradas manualmente pelo usuário.
+              Este demonstrativo pessoal não substitui o holerite oficial emitido pela empresa.
+            </footer>
+          </div>`;
+        const style = document.createElement('style');
+        style.id = 'payslip-print-styles';
+        style.textContent = `
+          #payslip-print-root { display:none; }
+          @page { size: A4; margin: 14mm; }
+          @media print {
+            body.payslip-print-mode > *:not(#payslip-print-root) { display:none !important; }
+            body.payslip-print-mode #payslip-print-root { display:block !important; color:#172033; background:#fff; font:12px/1.5 Arial,sans-serif; }
+            #payslip-print-root .document { width:100%; max-width:180mm; margin:0 auto; }
+            #payslip-print-root .document-header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; padding-bottom:18px; border-bottom:2px solid #334155; }
+            #payslip-print-root .eyebrow { margin:0 0 5px; color:#64748b; font-size:9px; font-weight:700; letter-spacing:1.2px; }
+            #payslip-print-root h1 { margin:0; font-size:22px; line-height:1.2; }
+            #payslip-print-root .period { margin:5px 0 0; color:#475569; text-transform:capitalize; }
+            #payslip-print-root .document-mark { padding:6px 9px; border:1px solid #cbd5e1; border-radius:6px; color:#475569; font-size:10px; font-weight:700; letter-spacing:1px; }
+            #payslip-print-root .metadata { display:grid; grid-template-columns:2fr 1.3fr 1fr; gap:12px; padding:16px 0; border-bottom:1px solid #e2e8f0; }
+            #payslip-print-root .metadata span, #payslip-print-root .totals span { display:block; color:#64748b; font-size:10px; }
+            #payslip-print-root .metadata strong { display:block; overflow-wrap:anywhere; font-size:11px; }
+            #payslip-print-root .entries { margin-top:18px; break-inside:avoid; }
+            #payslip-print-root h2 { margin:0 0 7px; font-size:12px; }
+            #payslip-print-root table { width:100%; border-collapse:collapse; }
+            #payslip-print-root th, #payslip-print-root td { padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:left; }
+            #payslip-print-root th { background:#f1f5f9; color:#475569; font-size:10px; }
+            #payslip-print-root .amount { text-align:right; white-space:nowrap; }
+            #payslip-print-root .empty { color:#94a3b8; font-style:italic; }
+            #payslip-print-root .totals { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:20px; padding:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; break-inside:avoid; }
+            #payslip-print-root .totals strong { display:block; margin-top:3px; font-size:13px; }
+            #payslip-print-root .totals .net { padding-left:10px; border-left:2px solid #0f766e; }
+            #payslip-print-root .totals .net strong { color:#0f766e; font-size:16px; }
+            #payslip-print-root .notes { margin-top:18px; padding-top:12px; border-top:1px solid #e2e8f0; }
+            #payslip-print-root .notes p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+            #payslip-print-root footer { margin-top:28px; padding-top:10px; border-top:1px solid #cbd5e1; color:#64748b; font-size:9px; }
+          }
+        `;
+        document.body.appendChild(style);
+        document.body.appendChild(root);
+        const previousTitle = document.title;
+        document.title = 'Holerite - ' + company + ' - ' + String(record.referenceMonth || '');
+        document.body.classList.add('payslip-print-mode');
+        let cleaned = false;
+        const cleanup = () => {
+          if (cleaned) return;
+          cleaned = true;
+          document.body.classList.remove('payslip-print-mode');
+          document.title = previousTitle;
+          root.remove();
+          style.remove();
+          window.removeEventListener('afterprint', cleanup);
+        };
+        window.addEventListener('afterprint', cleanup, { once: true });
+        try {
+          window.print();
+          window.setTimeout(cleanup, 60000);
+        } catch (error) {
+          cleanup();
+          showToast('Não foi possível abrir a impressão neste navegador.', 'error');
+        }
       }
 
       function savePayslipStatementFromForm(event) {
@@ -3375,6 +3490,13 @@
           const row = removeLine.closest('[data-payslip-line]');
           if (row) row.remove();
           updatePayslipPreview();
+          return;
+        }
+        const printButton = event.target.closest('[data-print-payslip]');
+        if (printButton) {
+          const record = (state.payslipStatements || []).find(item => item.id === printButton.dataset.printPayslip);
+          if (record) generatePayslipPdf(record);
+          else showToast('Holerite não encontrado.', 'error');
           return;
         }
         const editButton = event.target.closest('[data-edit-payslip]');
