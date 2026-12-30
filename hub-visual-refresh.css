@@ -1,0 +1,129 @@
+/* Meu Hub — camada visual progressiva (sem alterar regras de negócio) */
+:root {
+  --hub-bg: #f5f7fb;
+  --hub-surface: #ffffff;
+  --hub-line: #e7eaf0;
+  --hub-ink: #182230;
+  --hub-muted: #667085;
+  --hub-blue: #3977e8;
+  --hub-shadow: 0 8px 28px rgba(25,42,70,.055);
+}
+body { background: var(--hub-bg) !important; color: var(--hub-ink); }
+#app.hub-app-shell {
+  width: min(100%, 1120px) !important;
+  max-width: 1120px !important;
+  min-height: 100vh;
+  margin: 0 auto;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--hub-bg) !important;
+  overflow: visible !important;
+}
+.hub-app-shell > [id^="view-"] { min-height: 100vh; }
+.hub-app-shell .hub-header {
+  background: rgba(255,255,255,.96);
+  border-bottom: 1px solid var(--hub-line) !important;
+  box-shadow: 0 2px 12px rgba(25,42,70,.025);
+}
+.hub-app-shell main { background: var(--hub-bg) !important; }
+.hub-app-shell #view-dashboard > main {
+  padding: 22px clamp(16px, 3vw, 30px) 34px !important;
+  gap: 22px !important;
+}
+.hub-welcome {
+  display:flex; align-items:flex-end; justify-content:space-between; gap:16px;
+  padding: 4px 2px 2px;
+}
+.hub-welcome .eyebrow {
+  color:var(--hub-muted); font-size:11px; font-weight:750;
+  letter-spacing:.09em; text-transform:uppercase;
+}
+.hub-welcome h2 {
+  margin:5px 0 5px; color:var(--hub-ink);
+  font-size:clamp(23px,3vw,32px); line-height:1.15; letter-spacing:-.045em; font-weight:780;
+}
+.hub-welcome p { margin:0; color:var(--hub-muted); font-size:13px; }
+.hub-welcome time { color:var(--hub-muted); font-size:12px; white-space:nowrap; }
+#dash-kpi-grid { grid-template-columns:repeat(4,minmax(0,1fr)) !important; gap:13px !important; }
+#dash-kpi-grid > button {
+  min-height:118px; padding:17px !important; border-radius:17px !important;
+  border:1px solid var(--hub-line) !important; border-style:solid !important;
+  box-shadow:var(--hub-shadow); background:var(--hub-surface) !important;
+  transition:transform .16s ease, box-shadow .16s ease;
+}
+#dash-kpi-grid > button:hover { transform:translateY(-2px); box-shadow:0 12px 30px rgba(25,42,70,.09); }
+#dash-kpi-grid > button p:first-child { font-size:12px !important; }
+.hub-section-heading {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  margin:0 2px 11px;
+}
+.hub-section-heading h3 { margin:0; color:var(--hub-ink); font-size:15px; font-weight:750; letter-spacing:-.02em; }
+.hub-section-heading span { color:var(--hub-muted); font-size:12px; }
+.hub-quick-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.hub-quick-action {
+  display:flex; align-items:center; gap:12px; min-width:0; text-align:left;
+  padding:14px; border:1px solid var(--hub-line); border-radius:16px;
+  background:#fff; color:var(--hub-ink); box-shadow:var(--hub-shadow);
+  transition:transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.hub-quick-action:hover { transform:translateY(-2px); border-color:#cbd8f0; box-shadow:0 12px 28px rgba(25,42,70,.08); }
+.hub-quick-icon {
+  width:38px; height:38px; flex:0 0 38px; display:grid; place-items:center;
+  border-radius:12px; background:#edf3ff; color:var(--hub-blue);
+}
+.hub-quick-action strong { display:block; font-size:13px; font-weight:750; }
+.hub-quick-action small { display:block; margin-top:2px; color:var(--hub-muted); font-size:11px; }
+#view-dashboard #dash-recent-list,
+#view-dashboard > main > .bg-white { border-color:var(--hub-line) !important; border-radius:17px !important; box-shadow:var(--hub-shadow); }
+.hub-bottom-nav { display:none; }
+@media (max-width: 767px) {
+  body { padding-bottom:calc(78px + env(safe-area-inset-bottom)); }
+  #app.hub-app-shell { min-height:100dvh; }
+  .hub-app-shell .hub-header nav[aria-label="Navegação principal"] { display:none !important; }
+  .hub-app-shell #view-dashboard > main { padding:18px 15px 28px !important; gap:20px !important; }
+  .hub-welcome { display:block; }
+  .hub-welcome time { display:block; margin-top:9px; }
+  #dash-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:10px !important; }
+  #dash-kpi-grid > button { min-height:112px; padding:14px !important; }
+  .hub-quick-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .hub-quick-action { padding:12px 10px; gap:9px; }
+  .hub-quick-icon { width:34px; height:34px; flex-basis:34px; }
+  .hub-bottom-nav {
+    position:fixed; z-index:40; left:0; right:0; bottom:0; display:block;
+    padding:7px 10px max(7px,env(safe-area-inset-bottom));
+    background:rgba(255,255,255,.96); backdrop-filter:blur(14px);
+    border-top:1px solid var(--hub-line);
+  }
+  .hub-bottom-nav-inner {
+    width:min(100%,560px); margin:0 auto;
+    display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px;
+  }
+  .hub-bottom-nav button {
+    min-height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+    border:0; border-radius:12px; background:transparent; color:#8993a3;
+    font-size:10px; font-weight:650;
+  }
+  .hub-bottom-nav button i { width:19px; height:19px; }
+  .hub-bottom-nav button.is-active { color:var(--hub-blue); background:#edf3ff; font-weight:800; }
+  #sw-update-banner { bottom:calc(82px + env(safe-area-inset-bottom)) !important; }
+}
+@media (min-width:768px) and (max-width:980px) {
+  #dash-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  .hub-quick-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .hub-quick-action, #dash-kpi-grid > button { transition:none; }
+}
+html.dark-theme {
+  --hub-bg:#101827; --hub-surface:#1e2d42; --hub-line:#35465c; --hub-ink:#f1f5f9; --hub-muted:#aab8ca;
+}
+html.dark-theme .hub-app-shell .hub-header,
+html.dark-theme .hub-quick-action,
+html.dark-theme #dash-kpi-grid > button,
+html.dark-theme .hub-bottom-nav { background:rgba(30,45,66,.97) !important; color:var(--hub-ink); border-color:var(--hub-line) !important; }
+html.dark-theme .hub-welcome h2,
+html.dark-theme .hub-section-heading h3,
+html.dark-theme .hub-quick-action strong { color:var(--hub-ink); }
+html.dark-theme .hub-quick-icon { background:#263b5b; color:#9dbdff; }
+html.dark-theme .hub-bottom-nav button.is-active { background:#263b5b; color:#9dbdff; }
