@@ -3466,7 +3466,7 @@
               <table><thead><tr><th>Descrição</th><th class="amount">Valor</th></tr></thead><tbody>${renderRows(record.deductions)}</tbody></table>
             </section>
             ${record.notes ? `<section class="notes-card"><span class="label">OBSERVAÇÕES</span><p>${esc(record.notes)}</p></section>` : ''}
-            <footer><strong>Meu Hub · Registro pessoal</strong><span>Documento elaborado com informações cadastradas manualmente pelo usuário. Não substitui o holerite oficial emitido pela empresa.</span></footer>
+            <footer><strong>Meu Hub · Registro pessoal</strong><span>Documento elaborado com informações registradas, importadas do Ponto e/ou ajustadas manualmente pelo usuário. Não substitui o holerite oficial emitido pela empresa.</span></footer>
           </div>`;
         const style = document.createElement('style');
         style.id = 'payslip-print-styles';
