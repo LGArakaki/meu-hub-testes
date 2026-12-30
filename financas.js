@@ -2890,61 +2890,110 @@
         const restBtn = e.target.closest('[data-trash-restore]');
         if (restBtn) {
           const [scope, trId] = restBtn.dataset.trashRestore.split(':');
+          const hasIdCollision = (list, item) => {
+            if (!item || item.id === undefined || item.id === null) return true;
+            return (Array.isArray(list) ? list : []).some(existing => existing && existing.id === item.id);
+          };
+          const hasLinkedIdCollision = (list, items) => {
+            const candidates = Array.isArray(items) ? items : [];
+            const ids = new Set();
+            for (const item of candidates) {
+              if (!item || item.id === undefined || item.id === null || ids.has(item.id)) return true;
+              ids.add(item.id);
+              if (hasIdCollision(list, item)) return true;
+            }
+            return false;
+          };
           if (scope === 'finance') {
             const entry = (state.finance.trash || []).find(x => x.id === trId);
-            if (!entry) return;
+            if (!entry || !entry.item || typeof entry.item !== 'object') return;
             const ok = safeAtomicFinUpdate((st) => {
-              if (entry.entityType === 'transaction') st.finance.transactions.push(entry.item);
-              else if (entry.entityType === 'investment') {
-                st.finance.investments.push(entry.item);
-                if (entry.extra && Array.isArray(entry.extra.investmentEvents)) {
-                  st.finance.investmentEvents.push(...entry.extra.investmentEvents);
-                }
-              } else if (entry.entityType === 'goal') st.finance.goals.push(entry.item);
-              else if (entry.entityType === 'otherAsset') st.finance.otherAssets.push(entry.item);
-              else if (entry.entityType === 'debt') st.finance.debts.push(entry.item);
-              else if (entry.entityType === 'card') {
-                st.finance.cards.push(entry.item);
-                if (entry.extra && Array.isArray(entry.extra.cardPurchases)) st.finance.cardPurchases.push(...entry.extra.cardPurchases);
-                if (entry.extra && Array.isArray(entry.extra.cardInvoicePayments)) st.finance.cardInvoicePayments.push(...entry.extra.cardInvoicePayments);
+              const collections = {
+                transaction: 'transactions',
+                investment: 'investments',
+                goal: 'goals',
+                otherAsset: 'otherAssets',
+                debt: 'debts',
+                card: 'cards'
+              };
+              const collectionName = collections[entry.entityType];
+              if (!collectionName || hasIdCollision(st.finance[collectionName], entry.item)) return false;
+              if (entry.entityType === 'investment') {
+                const events = entry.extra && Array.isArray(entry.extra.investmentEvents) ? entry.extra.investmentEvents : [];
+                if (hasLinkedIdCollision(st.finance.investmentEvents, events)) return false;
+                if (events.some(event => event.investmentId !== entry.item.id)) return false;
+                st.finance.investmentEvents.push(...events);
+              } else if (entry.entityType === 'card') {
+                const purchases = entry.extra && Array.isArray(entry.extra.cardPurchases) ? entry.extra.cardPurchases : [];
+                const payments = entry.extra && Array.isArray(entry.extra.cardInvoicePayments) ? entry.extra.cardInvoicePayments : [];
+                if (hasLinkedIdCollision(st.finance.cardPurchases, purchases) ||
+                    hasLinkedIdCollision(st.finance.cardInvoicePayments, payments)) return false;
+                if (purchases.some(item => item.cardId !== entry.item.id) ||
+                    payments.some(item => item.cardId !== entry.item.id)) return false;
+                st.finance.cardPurchases.push(...purchases);
+                st.finance.cardInvoicePayments.push(...payments);
               }
+              st.finance[collectionName].push(entry.item);
               st.finance.trash = (st.finance.trash || []).filter(x => x.id !== trId);
               logFinHistory('restore_from_trash', `Restaurado da lixeira: ${entry.label}`, entry.item, {
                 origin: 'Lixeira',
                 type: 'restore',
                 entityType: entry.entityType,
-                entityId: entry.item && entry.item.id
+                entityId: entry.item.id
               });
             });
-            if (!ok) return;
+            if (!ok) {
+              showToast('Não foi possível restaurar: já existe um registro com o mesmo identificador ou há dados relacionados inconsistentes. O item continua na lixeira.', 'error');
+              return;
+            }
             renderFinTrashModal();
             renderFinanceHub();
             if (typeof renderDashboard === 'function') renderDashboard();
             showToast('Item restaurado com sucesso!', 'success');
           } else if (scope === 'ponto') {
             const entry = (state.trash || []).find(x => x.id === trId);
-            if (!entry) return;
+            if (!entry || !entry.item || typeof entry.item !== 'object') return;
             const ok = safeAtomicFinUpdate((st) => {
               if (entry.entityType === 'company') {
+                const records = entry.extra && Array.isArray(entry.extra.records) ? entry.extra.records : [];
+                const payments = entry.extra && Array.isArray(entry.extra.payments) ? entry.extra.payments : [];
+                if (hasIdCollision(st.companies, entry.item) ||
+                    hasLinkedIdCollision(st.records, records) ||
+                    hasLinkedIdCollision(st.payments, payments)) return false;
+                if (records.some(item => item.companyId !== entry.item.id) ||
+                    payments.some(item => item.companyId !== entry.item.id)) return false;
                 st.companies.push(entry.item);
-                if (entry.extra && Array.isArray(entry.extra.records)) st.records.push(...entry.extra.records);
-                if (entry.extra && Array.isArray(entry.extra.payments)) st.payments.push(...entry.extra.payments);
+                st.records.push(...records);
+                st.payments.push(...payments);
               } else if (entry.entityType === 'ponto_record') {
+                if (hasIdCollision(st.records, entry.item) ||
+                    !(st.companies || []).some(company => company.id === entry.item.companyId)) return false;
                 st.records.push(entry.item);
               } else if (entry.entityType === 'dependent') {
+                if (hasIdCollision(st.dependents, entry.item)) return false;
                 if (!Array.isArray(st.dependents)) st.dependents = [];
                 st.dependents.push(entry.item);
               } else if (entry.entityType === 'fixed_expense') {
+                if (hasIdCollision(st.expenses, entry.item)) return false;
                 if (!Array.isArray(st.expenses)) st.expenses = [];
                 st.expenses.push(entry.item);
+              } else {
+                return false;
               }
               st.trash = (st.trash || []).filter(x => x.id !== trId);
+              if (typeof logHistory === 'function') {
+                logHistory(entry.entityType === 'company' ? entry.item.id : (entry.item.companyId || 'geral'),
+                  'Restauração', `Restaurado da lixeira: ${entry.label}`, entry.item, entry.item.id);
+              }
             });
-            if (!ok) return;
+            if (!ok) {
+              showToast('Não foi possível restaurar: já existe um registro com o mesmo identificador ou há dados relacionados inconsistentes. O item continua na lixeira.', 'error');
+              return;
+            }
             renderFinTrashModal();
             if (typeof renderHome === 'function') renderHome();
             if (typeof renderDashboard === 'function') renderDashboard();
-            showToast('Registro de ponto restaurado!', 'success');
+            showToast('Registro restaurado!', 'success');
           }
           return;
         }
