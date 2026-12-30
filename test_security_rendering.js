@@ -63,6 +63,18 @@ assert.strictEqual((pontoCode.match(/if \(!ok\) \{/g) || []).length >= 4, true,
 assert.ok(pontoCode.includes('Os dados foram preservados.'),
   'Falhas de persistência devem informar que os dados foram preservados.');
 
+// Trash restore must reject identity collisions and keep the archived item on failure.
+assert.ok(financeCode.includes('const hasIdCollision = (list, item) =>'));
+assert.ok(financeCode.includes('hasLinkedIdCollision(st.finance.investmentEvents, events)'));
+assert.ok(financeCode.includes('hasLinkedIdCollision(st.finance.cardPurchases, purchases)'));
+assert.ok(financeCode.includes('hasLinkedIdCollision(st.records, records)'));
+assert.ok(financeCode.includes('hasLinkedIdCollision(st.payments, payments)'));
+assert.ok(financeCode.includes('if (!collectionName || hasIdCollision(st.finance[collectionName], entry.item)) return false;'));
+assert.ok(financeCode.includes('if (hasIdCollision(st.records, entry.item)'));
+assert.ok(financeCode.includes('O item continua na lixeira.'));
+assert.ok(financeCode.includes('} else {\n                return false;\n              }\n              st.trash ='));
+
+
 for (const snippet of [
   'data-edit-goal="${esc(g.id)}"',
   'data-del-goal="${esc(g.id)}"',
