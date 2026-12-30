@@ -3375,29 +3375,43 @@
             #payslip-print-root footer { margin-top:28px; padding-top:10px; border-top:1px solid #cbd5e1; color:#64748b; font-size:9px; }
           }
         `;
-        document.body.appendChild(style);
-        document.body.appendChild(root);
-        const previousTitle = document.title;
-        document.title = 'Holerite - ' + company + ' - ' + String(record.referenceMonth || '');
-        document.body.classList.add('payslip-print-mode');
-        let cleaned = false;
-        const cleanup = () => {
-          if (cleaned) return;
-          cleaned = true;
-          document.body.classList.remove('payslip-print-mode');
-          document.title = previousTitle;
-          root.remove();
-          style.remove();
-          window.removeEventListener('afterprint', cleanup);
-        };
-        window.addEventListener('afterprint', cleanup, { once: true });
-        try {
-          window.print();
-          window.setTimeout(cleanup, 300000);
-        } catch (error) {
-          cleanup();
-          showToast('Não foi possível abrir a impressão neste navegador.', 'error');
+        // A impressão é aberta em uma página isolada para não depender do layout/PWA atual.
+        // Abrir a janela diretamente no clique evita bloqueio de popup em navegadores móveis.
+        const printWindow = window.open('', '_blank');
+        if (!printWindow) {
+          showToast('O navegador bloqueou a janela do PDF. Permita pop-ups para este aplicativo e tente novamente.', 'error');
+          return;
         }
+        const printTitle = 'Holerite - ' + company + ' - ' + String(record.referenceMonth || '');
+        printWindow.document.open();
+        printWindow.document.write(`<!DOCTYPE html>
+          <html lang="pt-BR">
+          <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>${esc(printTitle)}</title>
+          </head>
+          <body class="payslip-print-mode">${root.outerHTML}</body>
+          </html>`);
+        printWindow.document.close();
+        printWindow.document.head.appendChild(style.cloneNode(true));
+        const runPrint = () => {
+          try {
+            printWindow.focus();
+            printWindow.print();
+          } catch (error) {
+            printWindow.close();
+            showToast('Não foi possível abrir a impressão neste navegador.', 'error');
+          }
+        };
+        printWindow.addEventListener('afterprint', () => {
+          try { printWindow.close(); } catch (_) {}
+        }, { once: true });
+        // Aguarda o navegador montar a página isolada antes de abrir a impressão.
+        printWindow.addEventListener('load', runPrint, { once: true });
+        window.setTimeout(() => {
+          if (!printWindow.closed) runPrint();
+        }, 500);
       }
 
       function savePayslipStatementFromForm(event) {
