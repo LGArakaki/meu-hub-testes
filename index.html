@@ -2980,6 +2980,18 @@
           </label>
         </div>
         <p id="payslip-company-snapshot" class="text-[11px] text-slate-500 bg-slate-50 rounded-xl px-3 py-2"></p>
+        <div class="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-indigo-900">Integrar com Meu Ponto</p>
+              <p class="text-[10px] text-indigo-700">Preencha os proventos usando a jornada registrada.</p>
+            </div>
+            <button type="button" id="btn-import-payslip-ponto" class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-indigo-700">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i><span>Importar</span>
+            </button>
+          </div>
+          <p id="payslip-ponto-import-status" class="text-[10px] leading-relaxed text-indigo-700">Importação opcional: os proventos atuais serão substituídos; os descontos serão preservados.</p>
+        </div>
 
         <section class="space-y-2">
           <div class="flex items-center justify-between gap-2">
@@ -3028,7 +3040,7 @@
     </div>
   </div>
 
-  <script src="financas.js?v=54"></script>
+  <script src="financas.js?v=55"></script>
   <script src="documentos.js?v=50"></script>
   <script src="app.js?v=50"></script>
 </body>
