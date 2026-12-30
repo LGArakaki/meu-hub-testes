@@ -80,7 +80,8 @@ assert.ok(financeCode.includes('if (!collectionName) return false;'));
 assert.ok(financeCode.includes('if (hasIdCollision(st.finance[collectionName], entry.item)) return false;'));
 assert.ok(financeCode.includes('if (hasIdCollision(st.records, entry.item)'));
 assert.ok(financeCode.includes('O item continua na lixeira.'));
-assert.ok(financeCode.includes('} else {\n                return false;\n              }\n              st.trash ='));
+assert.ok(/else\s*\{\s*return false;\s*\}\s*st\.trash/.test(financeCode),
+  'Unknown trash entity types must remain in the trash.');
 
 
 for (const snippet of [
