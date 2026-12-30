@@ -3088,6 +3088,7 @@
       // ==================== CENTRAL DE HOLERITES (CADASTRO MANUAL) ====================
       let editingPayslipStatementId = null;
       let editingPayslipSnapshot = null;
+      let payslipPontoImportSnapshot = null;
 
       function createPayslipLineId(prefix = 'psl') {
         const cryptoApi = typeof window !== 'undefined' ? window.crypto : null;
@@ -3142,9 +3143,20 @@
         row.className = 'grid grid-cols-[minmax(0,1fr)_112px_32px] gap-1.5 items-center';
         row.dataset.payslipLine = kind;
         row.dataset.lineId = item.id || createPayslipLineId();
+        row.dataset.source = item.source === 'ponto' || item.source === 'editado' ? item.source : 'manual';
+        if (item.importedAmount !== undefined && Number.isFinite(Number(item.importedAmount))) {
+          row.dataset.importedAmount = String(Number(item.importedAmount));
+        }
         const amount = Number(item.amount);
+        const sourceLabel = row.dataset.source === 'ponto' ? 'Importado do Ponto'
+          : row.dataset.source === 'editado' ? 'Editado após importação' : 'Preenchimento manual';
+        const sourceClass = row.dataset.source === 'ponto' ? 'text-indigo-600'
+          : row.dataset.source === 'editado' ? 'text-amber-700' : 'text-slate-400';
         row.innerHTML = `
-          <input type="text" data-payslip-line-desc maxlength="120" value="${esc(item.description || '')}" placeholder="${kind === 'earning' ? 'Ex.: Salário base' : 'Ex.: Imposto / seguro'}" class="min-w-0 w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs" />
+          <div class="min-w-0">
+            <span data-payslip-source-label class="block text-[9px] font-semibold ${sourceClass} mb-0.5">${sourceLabel}</span>
+            <input type="text" data-payslip-line-desc maxlength="120" value="${esc(item.description || '')}" placeholder="${kind === 'earning' ? 'Ex.: Salário base' : 'Ex.: Imposto / seguro'}" class="min-w-0 w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs" />
+          </div>
           <input type="number" data-payslip-line-amount min="0" max="1000000000000" step="0.01" value="${Number.isFinite(amount) && amount > 0 ? amount : ''}" placeholder="0.00" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-2 text-xs text-right tabular-nums" />
           <button type="button" data-remove-payslip-line title="Remover linha" aria-label="Remover linha" class="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
         `;
@@ -3169,10 +3181,119 @@
           rows.push({
             id: row.dataset.lineId || createPayslipLineId(),
             description,
-            amount: Math.round(amount * 100) / 100
+            amount: Math.round(amount * 100) / 100,
+            source: row.dataset.source === 'ponto' || row.dataset.source === 'editado' ? row.dataset.source : 'manual',
+            ...(row.dataset.importedAmount !== undefined ? { importedAmount: Number(row.dataset.importedAmount) } : {})
           });
         }
         return { ok: true, rows };
+      }
+
+
+      function buildPayslipPontoImport(companyId, referenceMonth) {
+        const company = (state.companies || []).find(item => item.id === companyId);
+        if (!company) return { ok: false, error: 'Selecione uma empresa válida.' };
+        if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(referenceMonth || '')) {
+          return { ok: false, error: 'Informe um mês de referência válido.' };
+        }
+        const [year, month] = referenceMonth.split('-').map(Number);
+        const periodRef = new Date(year, month - 1, 1, 12, 0, 0);
+        const records = getCompanyRecordsForPeriod(companyId, periodRef);
+        const hasAbsence = records.some(item => item.dayType === 'absence');
+        const completed = records.filter(item => item && item.dayType !== 'off' && item.dayType !== 'absence' && item.start && item.end);
+        if (!completed.length) {
+          return { ok: false, error: 'Não há registros de ponto concluídos para essa empresa e período.' };
+        }
+
+        const totals = {
+          normalMin: 0, overtimeMin: 0, nightMin: 0,
+          basePay: 0, otExtraPay: 0, nightExtraPay: 0, weekendExtraPay: 0
+        };
+        const workedDates = new Set();
+        completed.forEach(record => {
+          const metrics = calculateRecordMetrics(record, company);
+          totals.normalMin += Number(metrics.normalMin) || 0;
+          totals.overtimeMin += Number(metrics.overtimeMin) || 0;
+          totals.nightMin += Number(metrics.nightMin) || 0;
+          totals.basePay += Number(metrics.basePay) || 0;
+          totals.otExtraPay += Number(metrics.otExtraPay) || 0;
+          totals.nightExtraPay += Number(metrics.nightExtraPay) || 0;
+          totals.weekendExtraPay += Number(metrics.weekendExtraPay) || 0;
+          const date = new Date(record.start);
+          if (!Number.isNaN(date.getTime())) workedDates.add(toLocalDateStr(date));
+        });
+        const monthlyBonuses = Number(getMonthlyBonuses(company, completed.length, hasAbsence)) || 0;
+        const roundMoney = value => Math.round((Number(value) || 0) * 100) / 100;
+        const earnings = [
+          { description: `Remuneração das horas trabalhadas (${formatHours(totals.normalMin + totals.overtimeMin)})`, amount: roundMoney(totals.basePay) },
+          { description: `Adicional de horas extras (${formatHours(totals.overtimeMin)})`, amount: roundMoney(totals.otExtraPay) },
+          { description: `Adicional noturno (${formatHours(totals.nightMin)})`, amount: roundMoney(totals.nightExtraPay) },
+          { description: 'Adicional de fim de semana', amount: roundMoney(totals.weekendExtraPay) },
+          { description: 'Benefícios e adicionais mensais', amount: roundMoney(monthlyBonuses) }
+        ].filter(item => item.amount > 0);
+
+        if (!earnings.length) {
+          return { ok: false, error: 'Os registros foram encontrados, mas não há valores calculáveis. Confira a remuneração e as regras cadastradas na empresa.' };
+        }
+        const { start, end } = getPeriodRange(periodRef, company.closingDay);
+        const gross = earnings.reduce((sum, item) => sum + item.amount, 0);
+        return {
+          ok: true,
+          earnings,
+          snapshot: {
+            source: 'ponto',
+            companyId,
+            referenceMonth,
+            importedAt: new Date().toISOString(),
+            periodStart: toLocalDateStr(start),
+            periodEnd: toLocalDateStr(end),
+            completedRecords: completed.length,
+            workedDays: workedDates.size,
+            absenceRecords: records.filter(item => item.dayType === 'absence').length,
+            normalMinutes: Math.round(totals.normalMin),
+            overtimeMinutes: Math.round(totals.overtimeMin),
+            nightMinutes: Math.round(totals.nightMin),
+            grossFromPonto: roundMoney(gross)
+          }
+        };
+      }
+
+      function renderPayslipPontoImportStatus() {
+        const status = document.getElementById('payslip-ponto-import-status');
+        if (!status) return;
+        if (!payslipPontoImportSnapshot) {
+          status.textContent = 'Importação opcional: os proventos atuais serão substituídos; os descontos serão preservados.';
+          return;
+        }
+        const date = new Date(payslipPontoImportSnapshot.importedAt || '');
+        const dateLabel = Number.isNaN(date.getTime()) ? '' : date.toLocaleString('pt-BR');
+        status.textContent = `Ponto importado: ${payslipPontoImportSnapshot.workedDays || 0} dias · ${formatHours((payslipPontoImportSnapshot.normalMinutes || 0) + (payslipPontoImportSnapshot.overtimeMinutes || 0))} · ${payslipPontoImportSnapshot.completedRecords || 0} registros concluídos${dateLabel ? ' · ' + dateLabel : ''}. Valores continuam editáveis.`;
+      }
+
+      function importPayslipPontoData() {
+        const companyId = document.getElementById('payslip-company')?.value || '';
+        const month = document.getElementById('payslip-month')?.value || '';
+        const result = buildPayslipPontoImport(companyId, month);
+        if (!result.ok) {
+          showToast(result.error, 'info');
+          return;
+        }
+        const existing = collectPayslipLines('earning');
+        if (existing.ok && existing.rows.length && !window.confirm('A importação substituirá os proventos preenchidos atualmente. Os descontos serão mantidos. Deseja continuar?')) {
+          return;
+        }
+        const container = document.getElementById('payslip-earnings-list');
+        if (!container) return;
+        container.innerHTML = '';
+        result.earnings.forEach(item => addPayslipLine('earning', {
+          ...item,
+          source: 'ponto',
+          importedAmount: item.amount
+        }));
+        payslipPontoImportSnapshot = result.snapshot;
+        renderPayslipPontoImportStatus();
+        updatePayslipPreview();
+        showToast('Dados do Ponto importados. Revise e ajuste os proventos antes de salvar.', 'success');
       }
 
       function updatePayslipPreview() {
@@ -3201,6 +3322,7 @@
           return;
         }
         editingPayslipStatementId = record ? record.id : null;
+        payslipPontoImportSnapshot = record && record.pontoImportSnapshot ? { ...record.pontoImportSnapshot } : null;
         editingPayslipSnapshot = record ? {
           companyId: record.companyId,
           companyNameSnapshot: record.companyNameSnapshot || record.companyName || '',
@@ -3233,6 +3355,7 @@
         deductions.forEach(item => addPayslipLine('deduction', item));
         updatePayslipCompanySnapshot();
         if (record) document.getElementById('payslip-currency').value = normalizeCurrencyCode(record.currency);
+        renderPayslipPontoImportStatus();
         document.getElementById('modal-payslip-statement').classList.remove('hidden');
         if (typeof lucide !== 'undefined') lucide.createIcons();
         updatePayslipPreview();
@@ -3466,6 +3589,7 @@
           deductionsTotal,
           netTotal,
           notes: String(document.getElementById('payslip-notes').value || '').trim().slice(0, 2000),
+          pontoImportSnapshot: payslipPontoImportSnapshot ? { ...payslipPontoImportSnapshot } : null,
           createdAt: previous ? previous.createdAt : now,
           updatedAt: now
         };
@@ -3483,6 +3607,8 @@
         showToast(previous ? 'Holerite atualizado com sucesso!' : 'Holerite cadastrado com sucesso!', 'success');
       }
 
+      const btnImportPayslipPonto = document.getElementById('btn-import-payslip-ponto');
+      if (btnImportPayslipPonto) btnImportPayslipPonto.addEventListener('click', importPayslipPontoData);
       const btnAddPayslipStatement = document.getElementById('btn-add-payslip-statement');
       if (btnAddPayslipStatement) btnAddPayslipStatement.addEventListener('click', () => openPayslipStatementModal());
       const btnAddPayslipEarning = document.getElementById('btn-add-payslip-earning');
@@ -3500,7 +3626,18 @@
       const payslipCurrencySelect = document.getElementById('payslip-currency');
       if (payslipCurrencySelect) payslipCurrencySelect.addEventListener('change', updatePayslipPreview);
       document.addEventListener('input', (event) => {
-        if (event.target.closest('[data-payslip-line]')) updatePayslipPreview();
+        const line = event.target.closest('[data-payslip-line]');
+        if (line) {
+          if (line.dataset.source === 'ponto') {
+            line.dataset.source = 'editado';
+            const label = line.querySelector('[data-payslip-source-label]');
+            if (label) {
+              label.textContent = 'Editado após importação';
+              label.className = 'block text-[9px] font-semibold text-amber-700 mb-0.5';
+            }
+          }
+          updatePayslipPreview();
+        }
       });
       document.addEventListener('click', (event) => {
         const removeLine = event.target.closest('[data-remove-payslip-line]');
