@@ -127,3 +127,122 @@ html.dark-theme .hub-section-heading h3,
 html.dark-theme .hub-quick-action strong { color:var(--hub-ink); }
 html.dark-theme .hub-quick-icon { background:#263b5b; color:#9dbdff; }
 html.dark-theme .hub-bottom-nav button.is-active { background:#263b5b; color:#9dbdff; }
+
+
+/* Refinamento transversal — componentes compartilhados e acessibilidade */
+:root {
+  --hub-radius-card: 18px;
+  --hub-radius-control: 12px;
+  --hub-focus: #2563eb;
+  --hub-control-bg: #fff;
+  --hub-control-line: #d9e0ea;
+}
+.hub-app-shell :where(button, a, input, select, textarea) {
+  -webkit-tap-highlight-color: transparent;
+}
+.hub-app-shell :where(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--hub-focus) 38%, transparent);
+  outline-offset: 2px;
+}
+.hub-app-shell .hub-header {
+  position: relative;
+  z-index: 5;
+}
+.hub-app-shell .hub-icon-btn {
+  min-width: 42px;
+  min-height: 42px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--hub-radius-control);
+  color: var(--hub-ink);
+  transition: background-color .16s ease, border-color .16s ease;
+}
+.hub-app-shell .hub-icon-btn:hover {
+  background: #eef3fb;
+  border-color: var(--hub-line);
+}
+.hub-app-shell :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+  max-width: 100%;
+  border-radius: var(--hub-radius-control);
+  border-color: var(--hub-control-line);
+  background-color: var(--hub-control-bg);
+}
+.hub-app-shell :where(input, select, textarea)::placeholder {
+  color: #929dad;
+  opacity: 1;
+}
+.hub-app-shell :where(button, input, select, textarea) {
+  accent-color: var(--hub-blue);
+}
+.hub-app-shell :where(.bg-white, .bg-slate-50, .bg-gray-50) {
+  scroll-margin-top: 84px;
+}
+.hub-app-shell :where(table) {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.hub-app-shell :where(th) {
+  color: var(--hub-muted);
+  font-weight: 700;
+}
+.hub-app-shell :where(td, th) {
+  vertical-align: middle;
+}
+.hub-app-shell :where(button):disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
+.hub-app-shell :where(a) {
+  text-underline-offset: 3px;
+}
+@media (max-width: 767px) {
+  .hub-app-shell :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .hub-app-shell :where(button) {
+    touch-action: manipulation;
+  }
+  .hub-app-shell .hub-header {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+  .hub-bottom-nav button {
+    min-width: 0;
+    padding-inline: 2px;
+  }
+  .hub-bottom-nav button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+html.dark-theme {
+  --hub-control-bg: #172438;
+  --hub-control-line: #43556d;
+  --hub-focus: #93b4ff;
+}
+html.dark-theme .hub-app-shell :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+  color: var(--hub-ink);
+  background-color: var(--hub-control-bg);
+  border-color: var(--hub-control-line);
+}
+html.dark-theme .hub-app-shell .hub-icon-btn:hover {
+  background: #263b55;
+  border-color: var(--hub-line);
+}
+html.dark-theme .hub-app-shell :where(input, select, textarea)::placeholder {
+  color: #91a2b8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hub-app-shell *,
+  .hub-app-shell *::before,
+  .hub-app-shell *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
