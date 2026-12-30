@@ -1512,9 +1512,9 @@
             const compPays = st.payments.filter(p => p.companyId === id);
             const compConferences = (st.paymentConferences || []).filter(item => item.companyId === id);
             const compPayslipStatements = (st.payslipStatements || []).filter(item => item.companyId === id);
-            const paymentIds = new Set(compPays.map(item => item.id));
+            const paymentIds = new Set(compPays.map(item => item && item.id).filter(id => id !== undefined && id !== null));
             const compFinanceTransactions = st.finance && Array.isArray(st.finance.transactions)
-              ? st.finance.transactions.filter(item => item && paymentIds.has(item.linkedPaymentId))
+              ? st.finance.transactions.filter(item => item && item.linkedPaymentId !== undefined && item.linkedPaymentId !== null && paymentIds.has(item.linkedPaymentId))
               : [];
             st.trash.unshift({
               id: `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
