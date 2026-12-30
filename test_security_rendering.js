@@ -69,7 +69,8 @@ assert.ok(financeCode.includes('hasLinkedIdCollision(st.finance.investmentEvents
 assert.ok(financeCode.includes('hasLinkedIdCollision(st.finance.cardPurchases, purchases)'));
 assert.ok(financeCode.includes('hasLinkedIdCollision(st.records, records)'));
 assert.ok(financeCode.includes('hasLinkedIdCollision(st.payments, payments)'));
-assert.ok(financeCode.includes('if (!collectionName || hasIdCollision(st.finance[collectionName], entry.item)) return false;'));
+assert.ok(financeCode.includes('if (!collectionName) return false;'));
+assert.ok(financeCode.includes('if (hasIdCollision(st.finance[collectionName], entry.item)) return false;'));
 assert.ok(financeCode.includes('if (hasIdCollision(st.records, entry.item)'));
 assert.ok(financeCode.includes('O item continua na lixeira.'));
 assert.ok(financeCode.includes('} else {\n                return false;\n              }\n              st.trash ='));
