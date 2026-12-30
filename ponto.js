@@ -1510,17 +1510,35 @@
             if (!Array.isArray(st.trash)) st.trash = [];
             const compRecs = st.records.filter(r => r.companyId === id);
             const compPays = st.payments.filter(p => p.companyId === id);
+            const compConferences = (st.paymentConferences || []).filter(item => item.companyId === id);
+            const compPayslipStatements = (st.payslipStatements || []).filter(item => item.companyId === id);
+            const paymentIds = new Set(compPays.map(item => item.id));
+            const compFinanceTransactions = st.finance && Array.isArray(st.finance.transactions)
+              ? st.finance.transactions.filter(item => item && paymentIds.has(item.linkedPaymentId))
+              : [];
             st.trash.unshift({
               id: `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
               deletedAt: new Date().toISOString(),
               entityType: 'company',
               label: `Empresa: ${comp.name}`,
               item: JSON.parse(JSON.stringify(comp)),
-              extra: { records: JSON.parse(JSON.stringify(compRecs)), payments: JSON.parse(JSON.stringify(compPays)) }
+              extra: {
+                version: 2,
+                records: JSON.parse(JSON.stringify(compRecs)),
+                payments: JSON.parse(JSON.stringify(compPays)),
+                paymentConferences: JSON.parse(JSON.stringify(compConferences)),
+                payslipStatements: JSON.parse(JSON.stringify(compPayslipStatements)),
+                financeTransactions: JSON.parse(JSON.stringify(compFinanceTransactions))
+              }
             });
             st.companies = st.companies.filter(c => c.id !== id);
             st.records = st.records.filter(r => r.companyId !== id);
             st.payments = st.payments.filter(p => p.companyId !== id);
+            st.paymentConferences = (st.paymentConferences || []).filter(item => item.companyId !== id);
+            st.payslipStatements = (st.payslipStatements || []).filter(item => item.companyId !== id);
+            if (st.finance && Array.isArray(st.finance.transactions)) {
+              st.finance.transactions = st.finance.transactions.filter(item => !item || !paymentIds.has(item.linkedPaymentId));
+            }
             logHistory(id, 'Lixeira', `Empresa "${comp.name}" movida para lixeira`, comp, id);
           });
           if (!ok) {
