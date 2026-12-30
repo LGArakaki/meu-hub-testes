@@ -63,7 +63,7 @@ assert.strictEqual((pontoCode.match(/if \(!ok\) \{/g) || []).length >= 4, true,
 assert.ok(pontoCode.includes('Os dados foram preservados.'),
   'Falhas de persistência devem informar que os dados foram preservados.');
 
-// Trash restore must reject identity collisions and keep the archived item on failure.
+// Trash restore must reject identity collisions, incomplete linked packages, and keep the archived item on failure.
 assert.ok(financeCode.includes('const hasIdCollision = (list, item) =>'));
 assert.ok(financeCode.includes('hasLinkedIdCollision(st.finance.investmentEvents, events)'));
 assert.ok(financeCode.includes("!Array.isArray(entry.extra.investmentEvents)) return false;"),
