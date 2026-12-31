@@ -5,6 +5,7 @@ const {
   validateMarketInvestmentOperation,
   computeMarketInvestmentPosition,
   getLatestInvestmentQuote,
+  isSupportedCurrencyCode,
   getInvestmentValuationSnapshot,
   computeInvestmentPortfolioSummary,
   computeNetWorthSummary
@@ -99,11 +100,28 @@ test('seleciona a cotação válida mais recente e ignora moeda errada e dados f
     { id: 'new', investmentId: asset.id, price: 12, currency: 'BRL', fetchedAt: '2026-01-02T10:00:00Z', source: 'new' },
     { id: 'wrong-currency', investmentId: asset.id, price: 99, currency: 'JPY', fetchedAt: '2026-01-03T10:00:00Z' },
     { id: 'future', investmentId: asset.id, price: 88, currency: 'BRL', fetchedAt: '2026-01-05T10:00:00Z' },
-    { id: 'failed', investmentId: asset.id, price: 77, currency: 'BRL', status: 'error', fetchedAt: '2026-01-04T10:00:00Z' }
+    { id: 'failed', investmentId: asset.id, price: 77, currency: 'BRL', status: 'error', fetchedAt: '2026-01-04T10:00:00Z' },
+    { id: 'invalid-flag', investmentId: asset.id, price: 66, currency: 'BRL', isValid: false, fetchedAt: '2026-01-03T12:00:00Z' },
+    { id: 'pending', investmentId: asset.id, price: 55, currency: 'BRL', status: 'pending', fetchedAt: '2026-01-03T11:00:00Z' }
   ];
   const selected = getLatestInvestmentQuote({ investmentQuotes: quotes }, asset, new Date('2026-01-04T00:00:00Z'));
   assert.equal(selected.id, 'new');
   assert.equal(selected.price, 12);
+});
+
+
+test('rejects unsupported currencies instead of silently converting them to JPY', () => {
+  const jpyAsset = { id: 'jpy-asset', valuationMode: 'market', currency: 'JPY', quoteCurrency: 'JPY' };
+  const unsupportedOperation = {
+    ...operation('gbp-buy', 'buy', 1, 10),
+    investmentId: jpyAsset.id,
+    currency: 'GBP'
+  };
+  assert.equal(isSupportedCurrencyCode('GBP'), false);
+  assert.equal(validateMarketInvestmentOperation(unsupportedOperation, jpyAsset).ok, false);
+  assert.equal(getLatestInvestmentQuote({
+    investmentQuotes: [{ id: 'gbp-quote', investmentId: jpyAsset.id, price: 10, currency: 'GBP' }]
+  }, jpyAsset), null);
 });
 
 test('market valuation uses operations and quote, never the legacy manual currentValue', () => {
