@@ -74,6 +74,8 @@ let confirmCallback = null;
         } else {
           return;
         }
+        // Fechar o menu lateral sempre que uma aba válida for selecionada.
+        closeDrawer();
         document.querySelectorAll('[data-hub-nav]').forEach((button) => {
           const active = button.dataset.hubNav === targetId;
           button.classList.toggle('is-active', active);
