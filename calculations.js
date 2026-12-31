@@ -778,11 +778,25 @@ function getLatestInvestmentQuote(fin = {}, investment, refDate = new Date()) {
     });
   if (!candidates.length) return null;
   const selected = candidates[0].quote;
+  const selectedStatus = String(selected.status || 'available').toLowerCase();
+  const reference = Number.isFinite(referenceTime) ? referenceTime : Date.now();
+  const observedTime = Date.parse(selected.observedAt || selected.fetchedAt || selected.createdAt || '');
+  const staleAfterTime = selected.staleAfter ? Date.parse(selected.staleAfter) : NaN;
+  const maxAgeMsRaw = selected.maxAgeMs !== undefined && selected.maxAgeMs !== null && selected.maxAgeMs !== ''
+    ? Number(selected.maxAgeMs)
+    : (selected.maxAgeMinutes !== undefined && selected.maxAgeMinutes !== null && selected.maxAgeMinutes !== ''
+      ? Number(selected.maxAgeMinutes) * 60 * 1000
+      : NaN);
+  const hasMaxAge = Number.isFinite(maxAgeMsRaw) && maxAgeMsRaw >= 0;
+  const hasInvalidExpiry = Boolean(selected.staleAfter) && !Number.isFinite(staleAfterTime);
+  const isExpired = (Number.isFinite(staleAfterTime) && reference > staleAfterTime) ||
+    (hasMaxAge && Number.isFinite(observedTime) && reference - observedTime > maxAgeMsRaw);
+  const status = selectedStatus === 'stale' || hasInvalidExpiry || isExpired ? 'stale' : selectedStatus;
   return {
     ...selected,
     isValid: true,
     currency: expectedCurrency,
-    status: String(selected.status || 'available').toLowerCase()
+    status
   };
 }
 
