@@ -626,7 +626,9 @@
         const ticker = document.getElementById('inv-ticker');
         if (ticker) ticker.required = !!market;
         const manualAmount = document.getElementById('inv-manual-amount');
+        const manualRate = document.getElementById('inv-manual-rate');
         const amountInput = document.getElementById('inv-amount');
+        if (manualRate) manualRate.classList.toggle('hidden', !!market);
         if (manualAmount) manualAmount.classList.toggle('hidden', !!market);
         if (amountInput) amountInput.required = !market;
       }
