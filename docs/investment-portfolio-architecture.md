@@ -213,3 +213,12 @@ A consolidação entre moedas só deve ocorrer quando houver taxa cambial válid
 - Dados de mercado em tempo real garantidos.
 - Migração automática de ativos legados para posições de bolsa.
 - Alteração da branch `main`, publicação de produção ou manipulação de dados reais.
+
+## 11. Andamento registrado
+
+- **Contrato de arquitetura:** documentado nesta especificação.
+- **Núcleo puro inicial:** implementados `getInvestmentValuationMode`, `validateMarketInvestmentOperation` e `computeMarketInvestmentPosition` em `calculations.js`.
+- **Regras cobertas:** modo manual por padrão; compra/venda confirmada; validação de moeda, data, quantidade, tarifas e impostos; custo médio ponderado móvel; resultado realizado; cotação com moeda compatível; exclusão de operações anuladas.
+- **Testes sintéticos:** `tests/investment-portfolio.test.js` contém 7 testes. Os 7 cenários foram executados no ambiente de validação isolado e passaram. A execução pelo runner Node do repositório ainda não foi confirmada.
+- **Cache PWA:** versão do script e cache atualizadas para que o navegador não reutilize a versão anterior de `calculations.js`.
+- **Ainda não implementado:** interface de ticker/operações, persistência da nova coleção, adaptação do backup/lixeira, provedor de cotações e eventos corporativos. Essas etapas exigem integração coordenada e testes próprios.
