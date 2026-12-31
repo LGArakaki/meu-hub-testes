@@ -10,7 +10,8 @@ const {
   computeInvestmentPortfolioSummary,
   computeNetWorthSummary,
   validateInvestmentCorporateAction,
-  previewInvestmentCorporateAction
+  previewInvestmentCorporateAction,
+  replayMarketInvestmentHistory
 } = require('../calculations.js');
 
 const asset = {
@@ -274,6 +275,48 @@ test('evento corporativo inválido ou posição inconsistente não pode ser simu
   }, asset, position);
   assert.equal(badDate.ok, false);
   assert.equal(badPosition.ok, false);
+});
+
+
+test('replay cronológico aplica split confirmado às operações anteriores e preserva custo', () => {
+  const result = replayMarketInvestmentHistory(asset, [
+    operation('buy-before', 'buy', 10, 20, { tradeDate: '2026-01-10' }),
+    operation('buy-after', 'buy', 5, 12, { tradeDate: '2026-02-10' })
+  ], [{
+    id: 'split-confirmed', investmentId: asset.id, type: 'split',
+    effectiveDate: '2026-02-01', factor: 2, status: 'confirmed'
+  }]);
+  assert.equal(result.ok, true);
+  assert.equal(result.position.quantity, 25);
+  assert.equal(result.position.costBasis, 260);
+  assert.equal(result.position.averageCost, 10.4);
+  assert.deepEqual(result.appliedActionIds, ['split-confirmed']);
+});
+
+test('replay ignora eventos pendentes e anulados sem alterar posição', () => {
+  const result = replayMarketInvestmentHistory(asset, [
+    operation('buy-before', 'buy', 10, 20, { tradeDate: '2026-01-10' })
+  ], [
+    { id: 'split-pending', investmentId: asset.id, type: 'split', effectiveDate: '2026-02-01', factor: 2, status: 'pending' },
+    { id: 'split-void', investmentId: asset.id, type: 'split', effectiveDate: '2026-03-01', factor: 3, status: 'void' }
+  ]);
+  assert.equal(result.ok, true);
+  assert.equal(result.position.quantity, 10);
+  assert.deepEqual(result.appliedActionIds, []);
+  assert.deepEqual(result.ignoredPendingActionIds, ['split-pending']);
+  assert.deepEqual(result.ignoredVoidedActionIds, ['split-void']);
+});
+
+test('replay bloqueia evento inválido e ambiguidade de sequência na mesma data', () => {
+  const invalid = replayMarketInvestmentHistory(asset, [
+    operation('buy-before', 'buy', 10, 20)
+  ], [{ id: 'bad', investmentId: asset.id, type: 'split', effectiveDate: '2026-02-01', factor: 0, status: 'confirmed' }]);
+  assert.equal(invalid.ok, false);
+  const ambiguous = replayMarketInvestmentHistory(asset, [
+    operation('buy-same-day', 'buy', 10, 20, { tradeDate: '2026-02-01' })
+  ], [{ id: 'split-same-day', investmentId: asset.id, type: 'split', effectiveDate: '2026-02-01', factor: 2, status: 'confirmed' }]);
+  assert.equal(ambiguous.ok, false);
+  assert.match(ambiguous.reason, /mesma data/);
 });
 
 test('market asset without valid quote is not counted in net worth using its legacy manual value', () => {
