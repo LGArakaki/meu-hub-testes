@@ -328,3 +328,14 @@ html.dark-theme #modal-company .company-form-actions {
   background: var(--hub-surface, #172438);
   border-color: var(--hub-line, #43556d);
 }
+
+
+/* Hide the fixed mobile navigation whenever any modal/form is open. */
+@media (max-width: 767px) {
+  body:has([id^="modal-"]:not(.hidden)) .hub-bottom-nav {
+    display: none !important;
+  }
+  [id^="modal-"]:not(.hidden) {
+    z-index: 60 !important;
+  }
+}
