@@ -570,6 +570,149 @@ function computeNetWorthSummary(fin = {}, baseCurrency = 'JPY', refDate = new Da
   };
 }
 
+// Investment market-position primitives. These functions are pure and do not mutate state.
+function getInvestmentValuationMode(investment) {
+  return investment && investment.valuationMode === 'market' ? 'market' : 'manual';
+}
+
+function validateMarketInvestmentOperation(operation, investment, currentQuantity = 0) {
+  if (!operation || typeof operation !== 'object' || Array.isArray(operation)) {
+    return { ok: false, reason: 'Operação inválida.' };
+  }
+  if (!investment || typeof investment !== 'object' || !investment.id) {
+    return { ok: false, reason: 'Ativo não identificado.' };
+  }
+  if (getInvestmentValuationMode(investment) !== 'market') {
+    return { ok: false, reason: 'O ativo não está configurado para avaliação de mercado.' };
+  }
+  if (operation.investmentId !== investment.id) {
+    return { ok: false, reason: 'A operação não pertence ao ativo informado.' };
+  }
+  if (operation.side !== 'buy' && operation.side !== 'sell') {
+    return { ok: false, reason: 'Tipo de operação deve ser compra ou venda.' };
+  }
+  const quantity = Number(operation.quantity);
+  const unitPrice = Number(operation.unitPrice);
+  const fees = operation.fees === undefined ? 0 : Number(operation.fees);
+  const taxes = operation.taxes === undefined ? 0 : Number(operation.taxes);
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    return { ok: false, reason: 'Quantidade deve ser um número positivo.' };
+  }
+  if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+    return { ok: false, reason: 'Preço unitário deve ser um número positivo.' };
+  }
+  if (!Number.isFinite(fees) || fees < 0 || !Number.isFinite(taxes) || taxes < 0) {
+    return { ok: false, reason: 'Tarifas e impostos devem ser números válidos não negativos.' };
+  }
+  const date = String(operation.tradeDate || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date + 'T00:00:00Z')) ||
+      new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) {
+    return { ok: false, reason: 'Data da operação inválida.' };
+  }
+  const expectedCurrency = normalizeCurrencyCode(investment.quoteCurrency || investment.currency || 'JPY');
+  const operationCurrency = normalizeCurrencyCode(operation.currency || expectedCurrency);
+  if (operationCurrency !== expectedCurrency) {
+    return { ok: false, reason: 'A moeda da operação deve corresponder à moeda de negociação do ativo.' };
+  }
+  if (operation.side === 'sell' && quantity > Math.max(0, Number(currentQuantity) || 0) + 1e-8) {
+    return { ok: false, reason: 'A venda excede a quantidade disponível.' };
+  }
+  return { ok: true, quantity, unitPrice, fees, taxes, currency: operationCurrency };
+}
+
+function computeMarketInvestmentPosition(investment, operations = [], quote = null) {
+  if (!investment || typeof investment !== 'object' || !investment.id) {
+    throw new TypeError('Ativo inválido para cálculo de posição.');
+  }
+  if (getInvestmentValuationMode(investment) !== 'market') {
+    return {
+      investmentId: investment.id,
+      valuationMode: 'manual',
+      quantity: null,
+      costBasis: null,
+      averageCost: null,
+      marketValue: null,
+      realizedGain: null,
+      unrealizedGain: null,
+      profitabilityPct: null,
+      invalidOperations: []
+    };
+  }
+
+  const ordered = (Array.isArray(operations) ? operations : [])
+    .filter(op => op && op.investmentId === investment.id && op.status !== 'void')
+    .slice()
+    .sort((a, b) => String(a.tradeDate || '').localeCompare(String(b.tradeDate || '')) ||
+      String(a.id || '').localeCompare(String(b.id || '')));
+
+  let quantity = 0;
+  let costBasis = 0;
+  let realizedGain = 0;
+  let buyCount = 0;
+  let sellCount = 0;
+  const invalidOperations = [];
+
+  ordered.forEach(operation => {
+    const validation = validateMarketInvestmentOperation(operation, investment, quantity);
+    if (!validation.ok) {
+      invalidOperations.push({ operationId: operation.id || null, reason: validation.reason });
+      return;
+    }
+    const { quantity: units, unitPrice, fees, taxes } = validation;
+    const gross = units * unitPrice;
+    if (operation.side === 'buy') {
+      quantity += units;
+      costBasis += gross + fees + taxes;
+      buyCount += 1;
+      return;
+    }
+    const averageCostBeforeSale = quantity > 0 ? costBasis / quantity : 0;
+    const allocatedCost = averageCostBeforeSale * units;
+    const netProceeds = gross - fees - taxes;
+    realizedGain += netProceeds - allocatedCost;
+    quantity = Math.max(0, quantity - units);
+    costBasis = quantity <= 1e-8 ? 0 : Math.max(0, costBasis - allocatedCost);
+    sellCount += 1;
+  });
+
+  const normalizedCurrency = normalizeCurrencyCode(investment.quoteCurrency || investment.currency || 'JPY');
+  const averageCost = quantity > 0 ? costBasis / quantity : 0;
+  const quotePrice = quote && quote.isValid !== false && quote.valid !== false ? Number(quote.price) : NaN;
+  const quoteCurrency = normalizeCurrencyCode((quote && quote.currency) || normalizedCurrency);
+  const quoteUsable = Number.isFinite(quotePrice) && quotePrice > 0 && quoteCurrency === normalizedCurrency;
+  const marketValue = quoteUsable ? quantity * quotePrice : null;
+  const costBasisComplete = investment.costBasisComplete !== false;
+  const unrealizedGain = marketValue !== null && costBasisComplete ? marketValue - costBasis : null;
+  const totalGain = unrealizedGain !== null ? realizedGain + unrealizedGain : null;
+  const profitabilityPct = totalGain !== null && costBasis > 0
+    ? (totalGain / costBasis) * 100
+    : null;
+
+  return {
+    investmentId: investment.id,
+    valuationMode: 'market',
+    currency: normalizedCurrency,
+    quantity,
+    costBasis,
+    averageCost: quantity > 0 ? averageCost : 0,
+    costBasisComplete,
+    marketValue,
+    quotePrice: quoteUsable ? quotePrice : null,
+    quoteCurrency: quoteUsable ? quoteCurrency : null,
+    quoteSource: quote && quoteUsable ? (quote.source || null) : null,
+    quoteObservedAt: quote && quoteUsable ? (quote.observedAt || null) : null,
+    quoteFetchedAt: quote && quoteUsable ? (quote.fetchedAt || null) : null,
+    quoteStatus: quoteUsable ? (quote.status || 'available') : 'unavailable',
+    realizedGain,
+    unrealizedGain,
+    totalGain,
+    profitabilityPct,
+    buyCount,
+    sellCount,
+    invalidOperations
+  };
+}
+
 function computeInvestmentPortfolioSummary(fin = {}, baseCurrency = 'JPY', refDate = new Date()) {
   const base = normalizeCurrencyCode(fin.baseCurrency || baseCurrency || 'JPY');
   const fxRates = Array.isArray(fin.fxRates) ? fin.fxRates : [];
@@ -1145,6 +1288,9 @@ if (typeof module !== 'undefined' && module.exports) {
     computeAccountBalances,
     computeNetWorthSummary,
     getInvestmentCurrentValue,
+    getInvestmentValuationMode,
+    validateMarketInvestmentOperation,
+    computeMarketInvestmentPosition,
     computeInvestmentPortfolioSummary,
   computeInvestmentEventAmounts,
     splitMoneyIntoInstallments,
