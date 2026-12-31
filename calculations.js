@@ -496,7 +496,7 @@ function computeNetWorthSummary(fin = {}, baseCurrency = 'JPY', refDate = new Da
       if (valuation.valuationMode === 'market') unpricedMarketInvestments++;
       return;
     }
-    const cur = normalizeCurrencyCode(inv.currency || base);
+    const cur = normalizeCurrencyCode(inv.quoteCurrency || inv.currency || base);
     investmentsByCurr[cur] = (investmentsByCurr[cur] || 0) + valuation.currentValue;
     if (valuation.valuationMode === 'market' && valuation.quoteStatus === 'stale') staleMarketInvestments++;
   });
