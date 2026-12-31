@@ -293,6 +293,21 @@ test('replay cronológico aplica split confirmado às operações anteriores e p
   assert.deepEqual(result.appliedActionIds, ['split-confirmed']);
 });
 
+
+test('replay usa sequence para ordenar operação e split na mesma data', () => {
+  const result = replayMarketInvestmentHistory(asset, [
+    operation('buy-same-day', 'buy', 10, 20, { tradeDate: '2026-02-01', sequence: 1 }),
+    operation('sell-after-split', 'sell', 5, 12, { tradeDate: '2026-02-01', sequence: 3 })
+  ], [{
+    id: 'split-same-day', investmentId: asset.id, type: 'split',
+    effectiveDate: '2026-02-01', sequence: 2, factor: 2, status: 'confirmed'
+  }]);
+  assert.equal(result.ok, true);
+  assert.equal(result.position.quantity, 15);
+  assert.equal(result.position.costBasis, 150);
+  assert.equal(result.position.realizedGain, 10);
+});
+
 test('replay ignora eventos pendentes e anulados sem alterar posição', () => {
   const result = replayMarketInvestmentHistory(asset, [
     operation('buy-before', 'buy', 10, 20, { tradeDate: '2026-01-10' })
