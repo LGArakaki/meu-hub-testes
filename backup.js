@@ -273,6 +273,117 @@ async function createUnifiedEncryptedBackup(pass) {
   }
 }
 
+// Produz um resumo de impacto sem expor valores pessoais. Deve ser chamado
+// somente após a validação/descriptografia do arquivo e antes de qualquer escrita.
+const RESTORE_PREVIEW_COLLECTIONS = [
+  ['companies', 'Empresas'],
+  ['records', 'Registros de ponto'],
+  ['history', 'Histórico'],
+  ['dependents', 'Dependentes'],
+  ['payments', 'Pagamentos'],
+  ['paymentConferences', 'Conferências de pagamento'],
+  ['payslipStatements', 'Demonstrativos de holerite'],
+  ['expenses', 'Despesas'],
+  ['trash', 'Lixeira']
+];
+const RESTORE_PREVIEW_FINANCE_COLLECTIONS = [
+  'accounts', 'transactions', 'investments', 'otherAssets', 'debts', 'goals',
+  'fxRates', 'netWorthSnapshots', 'investmentEvents', 'investmentOperations',
+  'investmentQuotes', 'investmentCorporateActions', 'cards',
+  'cardPurchases', 'cardInvoicePayments', 'finHistory', 'trash'
+];
+
+function countRestorePreviewArray(source, key) {
+  return source && Array.isArray(source[key]) ? source[key].length : null;
+}
+
+function buildRestoreImpactPreview(format, backupPayload, currentSnapshot = {}) {
+  if (format !== 'MHBK' && format !== 'JSON') {
+    throw new Error('Formato de restauração não reconhecido para a prévia.');
+  }
+  if (!backupPayload || typeof backupPayload !== 'object' || Array.isArray(backupPayload)) {
+    throw new Error('Payload inválido para gerar a prévia de restauração.');
+  }
+  const isUnified = format === 'MHBK';
+  const backupState = isUnified ? backupPayload.state : backupPayload;
+  const currentState = currentSnapshot.state && typeof currentSnapshot.state === 'object'
+    ? currentSnapshot.state : {};
+  if (!backupState || typeof backupState !== 'object' || Array.isArray(backupState)) {
+    throw new Error('Estado do backup inválido para gerar a prévia.');
+  }
+
+  const collections = {};
+  for (const [key, label] of RESTORE_PREVIEW_COLLECTIONS) {
+    const backupCount = countRestorePreviewArray(backupState, key);
+    const currentCount = countRestorePreviewArray(currentState, key);
+    if (backupCount !== null || currentCount !== null) {
+      collections[key] = {
+        label,
+        backupCount,
+        currentCount,
+        effect: backupCount === null ? 'schema-default' : 'replace'
+      };
+    }
+  }
+
+  const backupFinance = backupState.finance && typeof backupState.finance === 'object'
+    ? backupState.finance : null;
+  const currentFinance = currentState.finance && typeof currentState.finance === 'object'
+    ? currentState.finance : null;
+  const finance = {};
+  for (const key of RESTORE_PREVIEW_FINANCE_COLLECTIONS) {
+    const backupCount = countRestorePreviewArray(backupFinance, key);
+    const currentCount = countRestorePreviewArray(currentFinance, key);
+    if (backupCount !== null || currentCount !== null) {
+      finance[key] = { backupCount, currentCount, effect: backupCount === null ? 'schema-default' : 'replace' };
+    }
+  }
+
+  const backupDocs = isUnified && Array.isArray(backupPayload.docs) ? backupPayload.docs : null;
+  const backupPayslips = isUnified && Array.isArray(backupPayload.payslips) ? backupPayload.payslips : null;
+  const backupPages = backupDocs === null ? null : backupDocs.reduce(
+    (sum, doc) => sum + (doc && Array.isArray(doc.pages) ? doc.pages.filter(size => size !== null && size !== undefined && size !== 0).length : 0), 0
+  );
+  const currentDocs = Array.isArray(currentSnapshot.docs) ? currentSnapshot.docs : null;
+  const currentPayslips = Array.isArray(currentSnapshot.payslips) ? currentSnapshot.payslips : null;
+  const backupHasSignature = Boolean(isUnified && backupPayload.extras
+    && Object.prototype.hasOwnProperty.call(backupPayload.extras, 'encryptedSignature')
+    && backupPayload.extras.encryptedSignature !== null
+    && backupPayload.extras.encryptedSignature !== undefined);
+
+  return {
+    format,
+    exportedAt: typeof backupPayload.exportedAt === 'string' ? backupPayload.exportedAt : null,
+    schemaVersion: typeof backupState.schemaVersion === 'string' ? backupState.schemaVersion : null,
+    totalBytes: Number.isFinite(currentSnapshot.fileSize) ? currentSnapshot.fileSize : null,
+    scope: isUnified ? 'state-documents-payslips' : 'state-only',
+    collections,
+    finance,
+    documents: {
+      backupCount: backupDocs === null ? null : backupDocs.length,
+      backupPagesCount: backupPages,
+      currentCount: currentDocs === null ? null : currentDocs.length,
+      currentPagesCount: currentDocs === null ? null : currentDocs.reduce(
+        (sum, doc) => sum + (doc && Array.isArray(doc.pages) ? doc.pages.filter(Boolean).length : 0), 0
+      ),
+      effect: isUnified ? 'replace' : 'preserve'
+    },
+    payslips: {
+      backupCount: backupPayslips === null ? null : backupPayslips.length,
+      currentCount: currentPayslips === null ? null : currentPayslips.length,
+      effect: isUnified ? 'replace' : 'preserve'
+    },
+    signature: {
+      backupIncluded: backupHasSignature,
+      currentPresent: typeof currentSnapshot.signaturePresent === 'boolean' ? currentSnapshot.signaturePresent : null,
+      effect: isUnified ? (backupHasSignature ? 'replace' : 'preserve') : 'preserve'
+    },
+    warnings: isUnified
+      ? ['Esta operação substitui os dados principais, documentos e holerites atuais; não é uma mesclagem.']
+      : ['Este JSON substitui somente os dados principais. Documentos, holerites e assinatura digital atuais serão preservados.']
+  };
+}
+
 async function restoreUnifiedEncryptedBackup(file, pass) {
   const buf = new Uint8Array(await file.arrayBuffer());
   if (buf.byteLength < 38) throw new Error('Arquivo corrompido ou incompleto.');
