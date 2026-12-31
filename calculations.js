@@ -642,8 +642,11 @@ function computeMarketInvestmentPosition(investment, operations = [], quote = nu
   const ordered = (Array.isArray(operations) ? operations : [])
     .filter(op => op && op.investmentId === investment.id && op.status !== 'void')
     .slice()
-    .sort((a, b) => String(a.tradeDate || '').localeCompare(String(b.tradeDate || '')) ||
-      String(a.id || '').localeCompare(String(b.id || '')));
+    .map((operation, index) => ({ operation, index }))
+    .sort((a, b) => String(a.operation.tradeDate || '').localeCompare(String(b.operation.tradeDate || '')) ||
+      (Number(a.operation.sequence) || 0) - (Number(b.operation.sequence) || 0) ||
+      a.index - b.index)
+    .map(entry => entry.operation);
 
   let quantity = 0;
   let costBasis = 0;
@@ -681,7 +684,7 @@ function computeMarketInvestmentPosition(investment, operations = [], quote = nu
   const quoteCurrency = normalizeCurrencyCode((quote && quote.currency) || normalizedCurrency);
   const quoteUsable = Number.isFinite(quotePrice) && quotePrice > 0 && quoteCurrency === normalizedCurrency;
   const marketValue = quoteUsable ? quantity * quotePrice : null;
-  const costBasisComplete = investment.costBasisComplete !== false;
+  const costBasisComplete = investment.costBasisComplete === true;
   const unrealizedGain = marketValue !== null && costBasisComplete ? marketValue - costBasis : null;
   const totalGain = unrealizedGain !== null ? realizedGain + unrealizedGain : null;
   const profitabilityPct = totalGain !== null && costBasis > 0
@@ -694,7 +697,7 @@ function computeMarketInvestmentPosition(investment, operations = [], quote = nu
     currency: normalizedCurrency,
     quantity,
     costBasis,
-    averageCost: quantity > 0 ? averageCost : 0,
+    averageCost: quantity > 0 && costBasisComplete ? averageCost : null,
     costBasisComplete,
     marketValue,
     quotePrice: quoteUsable ? quotePrice : null,
