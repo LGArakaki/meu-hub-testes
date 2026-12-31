@@ -427,7 +427,7 @@ async def run_tests():
               state.finance.fxRates = [];
               state.finance.transactions.push({ id: 'tx_brl_1', type: 'expense', date: new Date().toISOString().slice(0, 10), desc: 'Mercado BR', amount: 500, category: 'Alimentação', currency: 'BRL', accountId: '' });
               state.finance.investments.push({ id: 'inv_brl_1', name: 'Tesouro BR', type: 'Renda Fixa', currency: 'BRL', rate: 10, amount: 2000 });
-              saveState();
+              const initialSaveOk = saveState();
               openFinanceHub();
               switchFinanceTab('categorias');
               const catNoticeNoFx = document.getElementById('fin-cat-fx-notice').textContent;
@@ -450,7 +450,11 @@ async def run_tests():
                 investmentTabClass,
                 activeTab,
                 snapshotButtonVisible,
+                initialSaveOk,
                 snapCount,
+                externalStorageConflict,
+                storageInitialized,
+                toastText: document.getElementById('toast-container')?.innerText || '',
                 balCur: document.getElementById('fin-bal-current').textContent,
                 balEnd: document.getElementById('fin-bal-monthend').textContent,
                 balProj: document.getElementById('fin-bal-projected').textContent
