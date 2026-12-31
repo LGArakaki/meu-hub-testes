@@ -217,12 +217,12 @@ A consolidação entre moedas só deve ocorrer quando houver taxa cambial válid
 ## 11. Andamento registrado
 
 - **Contrato de arquitetura:** documentado nesta especificação.
-- **Núcleo puro:** implementados `getInvestmentValuationMode`, `validateMarketInvestmentOperation` e `computeMarketInvestmentPosition` em `calculations.js`.
+- **Núcleo e avaliação de mercado:** implementados `getInvestmentValuationMode`, `validateMarketInvestmentOperation`, `computeMarketInvestmentPosition`, `getLatestInvestmentQuote` e `getInvestmentValuationSnapshot` em `calculations.js`. O resumo da carteira e o patrimônio líquido já usam operações + cotação para ativos `market`; não recorrem ao `currentValue` legado quando falta cotação.
 - **Persistência:** schema atualizado para `3.8`; `storage.js` cria e migra as coleções `investmentOperations`, `investmentQuotes` e `investmentCorporateActions`, mantendo `investmentEvents` legado.
 - **Validação do estado:** as quatro coleções são exigidas pelo validador do estado atual; estados antigos recebem arrays vazios na migração, sem apagar investimentos ou eventos existentes.
 - **Backup:** o validador JSON reconhece as novas coleções, continua aceitando backups anteriores que não as contêm e rejeita IDs duplicados dentro de cada coleção. O teste cobre validação do arquivo, não uma restauração completa ponta a ponta.
 - **Lixeira:** exclusão de ativo move operações, cotações e eventos corporativos vinculados junto com os eventos monetários; restauração versão 2 verifica vínculo com o ativo e colisões de IDs. Formato antigo da lixeira continua suportado.
-- **Testes:** 17 casos sintéticos passaram no harness isolado desta etapa: 7 do núcleo, 4 de migração/estado, 3 de backup e 3 de integração da lixeira. Os arquivos estão em `tests/investment-*.test.js`. O workflow `.github/workflows/ci.yml` inclui `node --test tests/investment-*.test.js`. O GitHub Actions run **#666** concluiu com sucesso: testes de investimentos, suíte de segurança, regressões, backup/restore e E2E offline passaram.
+- **Testes:** 20 casos sintéticos passaram no harness isolado desta etapa: 10 do núcleo/avaliação, 4 de migração/estado, 3 de backup e 3 de integração da lixeira. Os arquivos estão em `tests/investment-*.test.js`. O workflow `.github/workflows/ci.yml` inclui `node --test tests/investment-*.test.js`. O GitHub Actions run **#666** concluiu com sucesso: testes de investimentos, suíte de segurança, regressões, backup/restore e E2E offline passaram.
 - **Sintaxe:** `storage.js`, `calculations.js`, `backup.js` e `financas.js` passaram pela análise sintática JavaScript.
-- **Cache PWA:** referências dos scripts e cache atualizados para `storage.js?v=52`, `backup.js?v=50`, `financas.js?v=57` e cache `meu-hub-testes-v72`.
+- **Cache PWA:** referências dos scripts e cache atualizados para `calculations.js?v=51`, `storage.js?v=52`, `backup.js?v=50`, `financas.js?v=58` e cache `meu-hub-testes-v73`.
 - **Ainda não implementado:** interface de ticker/operações, integração com provedores de cotações, eventos corporativos automáticos e teste ponta a ponta de exportação/restauração. Não há conexão com corretora nem envio de ordens.
