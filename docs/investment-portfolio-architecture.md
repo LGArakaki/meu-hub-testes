@@ -226,3 +226,24 @@ A consolidação entre moedas só deve ocorrer quando houver taxa cambial válid
 - **Sintaxe:** `storage.js`, `calculations.js`, `backup.js` e `financas.js` passaram pela análise sintática JavaScript.
 - **Cache PWA:** referências dos scripts e cache atualizados para `calculations.js?v=52`, `storage.js?v=52`, `backup.js?v=50`, `financas.js?v=59` e cache `meu-hub-testes-v75`.
 - **Ainda não implementado:** formulário de cadastro por ticker e operações de compra/venda, adaptadores reais de cotação, eventos corporativos automáticos e teste ponta a ponta de exportação/restauração. A avaliação de fornecedores está em `docs/investment-market-data-providers.md`. Não há conexão com corretora nem envio de ordens.
+
+
+## Implementação da interface — cadastro e operações (2026-12-31)
+
+- O formulário de investimento agora permite escolher entre acompanhamento manual e ativo negociado em bolsa.
+- Para ativos de mercado, o cadastro registra ticker, bolsa/mercado e moeda de negociação; o valor manual e a taxa anual deixam de ser campos obrigatórios.
+- A posição inicial de um ativo de mercado começa em zero. O usuário registra a posição por meio de operações confirmadas, incluindo uma operação inicial de abertura quando estiver migrando uma posição já existente.
+- A interface permite registrar compra ou venda com data, quantidade, preço unitário, tarifas e impostos.
+- A operação é validada contra a posição atual e novamente dentro da atualização atômica, para impedir venda acima da quantidade disponível.
+- Cada operação recebe identificador próprio e registro de histórico financeiro; nenhuma ordem é enviada a uma corretora.
+- A interface exibe ticker, bolsa, quantidade, preço médio, preço de cotação disponível e estado da cotação.
+- A seção Minha Evolução é atualizada ao abrir a carteira de investimentos.
+- Ainda não há consulta automática de ativos nem atualização real de cotações; campos de mercado são cadastro local até a integração com provedores.
+
+### Validação e pendências desta etapa
+
+- A execução CI nº 718 passou integralmente na etapa anterior.
+- A execução CI nº 724 passou por sintaxe, cálculos, persistência, backup e segurança, mas falhou no E2E 11 ao conferir o texto da seção Minha Evolução.
+- Foi ajustada a navegação para atualizar explicitamente essa seção ao abrir Investimentos. O commit posterior foi publicado no preview, mas ainda não teve uma execução CI confirmada neste registro.
+- A interface de cadastro e operação foi publicada no preview; testes manuais em Android ainda estão pendentes.
+- Não ativar integração com provedores até a implementação de adaptadores, proteção de credenciais, limites de consulta e política de atualização por mercado.
