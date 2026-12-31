@@ -433,13 +433,23 @@ async def run_tests():
               const catNoticeNoFx = document.getElementById('fin-cat-fx-notice').textContent;
               switchFinanceTab('investimentos');
               const invNoticeNoFx = document.getElementById('fin-inv-fx-notice').textContent;
-              const evoText = document.getElementById('fin-evo-cards').innerText;
-              document.getElementById('btn-save-nw-snapshot').click();
+              const evoCards = document.getElementById('fin-evo-cards');
+              const evoText = evoCards ? evoCards.innerText : '';
+              const evoHtml = evoCards ? evoCards.innerHTML : '';
+              const investmentTabClass = document.getElementById('fin-tab-investimentos').className;
+              const activeTab = activeFinTab;
+              const snapshotButton = document.getElementById('btn-save-nw-snapshot');
+              const snapshotButtonVisible = Boolean(snapshotButton && snapshotButton.getClientRects().length);
+              snapshotButton?.click();
               const snapCount = (state.finance.netWorthSnapshots || []).length;
               return {
                 catNoticeNoFx,
                 invNoticeNoFx,
                 evoText,
+                evoHtml,
+                investmentTabClass,
+                activeTab,
+                snapshotButtonVisible,
                 snapCount,
                 balCur: document.getElementById('fin-bal-current').textContent,
                 balEnd: document.getElementById('fin-bal-monthend').textContent,
@@ -448,7 +458,8 @@ async def run_tests():
             })()""")
             assert "Moedas separadas" in res11["catNoticeNoFx"]
             assert "Gráfico exibindo apenas" in res11["invNoticeNoFx"]
-            assert "Patrimônio atual" in res11["evoText"] and res11["snapCount"] >= 1
+            assert "Patrimônio atual" in res11["evoText"], f"E2E 11: evolução não renderizada: {res11}"
+            assert res11["snapCount"] >= 1, f"E2E 11: snapshot não salvo: {res11}"
             print("PASS E2E 11: Isolamento multi-moeda em gráficos, saldos temporais e MINHA EVOLUÇÃO verificados")
 
             # Test 12: v3.2 - Conferência de Pagamento (Holerite vs Estimativa)
