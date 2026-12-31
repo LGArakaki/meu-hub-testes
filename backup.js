@@ -374,6 +374,12 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
     }
   }
 
+  // Never replace a degraded IndexedDB store while it may contain session-only records.
+  // Those records are not part of the strict durable snapshot used by rollback.
+  if (idbDocsTemporary || idbPayslipsTemporary) {
+    throw new Error('Armazenamento temporário detectado em documentos ou holerites. Restauração cancelada sem alterar dados; recupere ou exporte os registros temporários primeiro.');
+  }
+
   // Snapshot previous state & IndexedDB stores for transactional rollback
   const prevStateSnapshot = JSON.parse(JSON.stringify(state));
   const prevWasCorrupted = storageRecoveryState.corrupted;
