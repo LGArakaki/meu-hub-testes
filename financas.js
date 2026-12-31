@@ -546,6 +546,7 @@
                   <div class="flex items-center gap-3 mt-1">
                     ${inv.archived || inv.valuationMode === 'market' ? '' : `<button type="button" data-add-inv-deposit="${esc(inv.id)}" class="text-[11px] font-semibold text-indigo-600 hover:underline">+ Novo aporte</button>`}
                     ${inv.valuationMode === 'market' ? '' : `<button type="button" data-open-inv-val="${esc(inv.id)}" class="text-[11px] font-semibold text-emerald-600 hover:underline">Atualizar valor</button>`}
+                    ${inv.valuationMode === 'market' && !inv.archived ? `<button type="button" data-add-market-operation="${esc(inv.id)}" class="text-[11px] font-semibold text-indigo-600 hover:underline">+ Registrar compra/venda</button>` : ''}
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
@@ -615,12 +616,28 @@
         lucide.createIcons();
       }
 
+      const marketModeEl = document.getElementById('inv-valuation-mode');
+      const marketFieldsEl = document.getElementById('inv-market-fields');
+      const manualFieldsEl = document.getElementById('inv-manual-fields');
+      function syncInvestmentModeFields() {
+        const market = marketModeEl && marketModeEl.value === 'market';
+        if (marketFieldsEl) marketFieldsEl.classList.toggle('hidden', !market);
+        if (manualFieldsEl) manualFieldsEl.classList.toggle('hidden', !!market);
+        const ticker = document.getElementById('inv-ticker');
+        if (ticker) ticker.required = !!market;
+      }
+      if (marketModeEl) marketModeEl.addEventListener('change', syncInvestmentModeFields);
+
       document.getElementById('btn-open-add-investment').addEventListener('click', () => {
         const baseCurr = normalizeCurrencyCode((state.finance && state.finance.baseCurrency) || (state.companies[0] ? state.companies[0].currency : 'JPY'));
         document.getElementById('inv-name').value = '';
         document.getElementById('inv-currency').value = baseCurr;
         document.getElementById('inv-amount').value = '';
         document.getElementById('inv-rate').value = '6';
+        if (marketModeEl) marketModeEl.value = 'manual';
+        document.getElementById('inv-ticker').value = '';
+        document.getElementById('inv-exchange').value = 'B3';
+        syncInvestmentModeFields();
         document.getElementById('modal-investment').classList.remove('hidden');
       });
 
@@ -636,8 +653,13 @@
             currency: normalizeCurrencyCode(document.getElementById('inv-currency').value),
             rate: Number(document.getElementById('inv-rate').value) || 0,
             amount: Number(document.getElementById('inv-amount').value) || 0,
-            currentValue: Number(document.getElementById('inv-amount').value) || 0,
-            investedCapital: Number(document.getElementById('inv-amount').value) || 0,
+            currentValue: marketModeEl && marketModeEl.value === 'market' ? 0 : (Number(document.getElementById('inv-amount').value) || 0),
+            investedCapital: marketModeEl && marketModeEl.value === 'market' ? 0 : (Number(document.getElementById('inv-amount').value) || 0),
+            valuationMode: marketModeEl && marketModeEl.value === 'market' ? 'market' : 'manual',
+            ticker: marketModeEl && marketModeEl.value === 'market' ? document.getElementById('inv-ticker').value.trim().toUpperCase() : null,
+            exchange: marketModeEl && marketModeEl.value === 'market' ? document.getElementById('inv-exchange').value : null,
+            quoteCurrency: normalizeCurrencyCode(document.getElementById('inv-currency').value),
+            costBasisComplete: true,
             redeemedCapital: 0,
             yieldsReceived: 0,
             yieldsDistributed: 0,
@@ -645,6 +667,7 @@
             archived: false,
             valuations: []
           };
+          if (newInv.valuationMode === 'market' && !newInv.ticker) return false;
           st.finance.investments.push(newInv);
           logFinHistory('create_investment', `Investimento criado: ${newInv.name}`, null, {
             origin: 'Investimentos',
@@ -683,6 +706,77 @@
           refId: item.id
         });
       }
+
+      document.addEventListener('click', (e) => {
+        const addMarketOp = e.target.closest('[data-add-market-operation]');
+        if (addMarketOp) {
+          const inv = (state.finance.investments || []).find(x => x.id === addMarketOp.dataset.addMarketOperation);
+          if (!inv || inv.valuationMode !== 'market') return;
+          const form = document.getElementById('form-market-investment-operation');
+          form.dataset.investmentId = inv.id;
+          document.getElementById('market-op-title').textContent = `Operação · ${inv.name}`;
+          document.getElementById('market-op-date').value = new Date().toISOString().slice(0, 10);
+          document.getElementById('market-op-side').value = 'buy';
+          ['market-op-quantity','market-op-price','market-op-fees','market-op-taxes'].forEach(id => { document.getElementById(id).value = id === 'market-op-fees' || id === 'market-op-taxes' ? '0' : ''; });
+          document.getElementById('modal-market-investment-operation').classList.remove('hidden');
+          return;
+        }
+      });
+
+      document.getElementById('form-market-investment-operation').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const investmentId = form.dataset.investmentId;
+        const inv = (state.finance.investments || []).find(x => x.id === investmentId);
+        if (!inv || inv.valuationMode !== 'market') return;
+        const existingOps = (state.finance.investmentOperations || []).filter(op => op.investmentId === inv.id);
+        const currentPosition = computeMarketInvestmentPosition(inv, existingOps, null);
+        const operation = {
+          id: `iop_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          investmentId: inv.id,
+          side: document.getElementById('market-op-side').value,
+          tradeDate: document.getElementById('market-op-date').value,
+          quantity: Number(document.getElementById('market-op-quantity').value),
+          unitPrice: Number(document.getElementById('market-op-price').value),
+          fees: Number(document.getElementById('market-op-fees').value || 0),
+          taxes: Number(document.getElementById('market-op-taxes').value || 0),
+          currency: normalizeCurrencyCode(inv.quoteCurrency || inv.currency),
+          status: 'confirmed',
+          createdAt: new Date().toISOString()
+        };
+        const validation = validateMarketInvestmentOperation(operation, inv, currentPosition.quantity || 0);
+        if (!validation.ok) {
+          showToast(validation.reason, 'error');
+          return;
+        }
+        const ok = safeAtomicFinUpdate((st) => {
+          if (!st.finance) st.finance = getDefaultState().finance;
+          if (!Array.isArray(st.finance.investmentOperations)) st.finance.investmentOperations = [];
+          if (st.finance.investmentOperations.some(op => op.id === operation.id)) return false;
+          const latest = computeMarketInvestmentPosition(inv, st.finance.investmentOperations, null);
+          const recheck = validateMarketInvestmentOperation(operation, inv, latest.quantity || 0);
+          if (!recheck.ok) return false;
+          st.finance.investmentOperations.push(operation);
+          logFinHistory('market_investment_operation', `${operation.side === 'buy' ? 'Compra' : 'Venda'} registrada: ${inv.name}`, null, {
+            origin: 'Carteira de investimentos',
+            type: operation.side,
+            entityType: 'investmentOperation',
+            entityId: operation.id,
+            refId: inv.id,
+            amount: operation.quantity * operation.unitPrice,
+            currency: operation.currency,
+            date: operation.tradeDate
+          });
+        });
+        if (!ok) {
+          showToast('Não foi possível salvar. Verifique se a posição mudou e tente novamente.', 'error');
+          return;
+        }
+        closeModal('modal-market-investment-operation');
+        renderFinInvestments();
+        renderFinanceHub();
+        showToast('Operação registrada no histórico.', 'success');
+      });
 
       document.addEventListener('click', (e) => {
         const delInv = e.target.closest('[data-del-inv]');
