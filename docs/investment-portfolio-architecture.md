@@ -237,6 +237,7 @@ A consolidação entre moedas só deve ocorrer quando houver taxa cambial válid
 - A operação é validada contra a posição atual e novamente dentro da atualização atômica, para impedir venda acima da quantidade disponível.
 - Cada operação recebe identificador próprio e registro de histórico financeiro; nenhuma ordem é enviada a uma corretora.
 - A interface exibe ticker, bolsa, quantidade, preço médio, preço de cotação disponível e estado da cotação.
+- Se qualquer operação do histórico de um ativo de mercado for inválida (por exemplo, venda acima da posição), a posição é marcada como inconsistente: o valor de mercado, preço médio e rentabilidade ficam indisponíveis até a revisão. O sistema não apresenta subtotais parciais como se fossem uma posição completa.
 - A seção Minha Evolução é atualizada ao abrir a carteira de investimentos.
 - Ainda não há consulta automática de ativos nem atualização real de cotações; campos de mercado são cadastro local até a integração com provedores.
 
