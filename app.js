@@ -124,7 +124,6 @@ let confirmCallback = null;
         }
       });
 
-      document.getElementById('btn-open-drawer').addEventListener('click', openDrawer);
       document.getElementById('btn-close-drawer').addEventListener('click', closeDrawer);
       document.getElementById('side-drawer-overlay').addEventListener('click', (e) => {
         if (e.target.id === 'side-drawer-overlay') closeDrawer();
@@ -362,7 +361,6 @@ let confirmCallback = null;
       if (getPinData()) lockApp();
 
 
-      document.getElementById('btn-dash-open-drawer').addEventListener('click', openDrawer);
       document.getElementById('btn-toggle-privacy').addEventListener('click', togglePrivacyMode);
       document.addEventListener('click', (e) => {
         const navBtn = e.target.closest('[data-main-nav]');
