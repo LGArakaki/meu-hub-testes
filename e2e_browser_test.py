@@ -3790,6 +3790,93 @@ async def run_tests():
                 assert transfer_jpy == {"amount":1000,"toAmount":2,"toCurrency":"JPY","fxFee":0.5,"fxRateUsed":0.002}, f"E109 BRL to JPY transfer precision: {transfer_jpy}"
                 print("PASS E2E 109: transferência BRL/JPY respeita precisão zero-casas do iene")
 
+
+            # Test 110: navegação real dos cartões de Finanças e ações de Holerites/Carteira de Investimentos
+            res110 = await cdp_eval(ws, 8510, """(() => {
+              state = getDefaultState();
+              state.companies = [{
+                id: 'c_ui110', name: 'Empresa UI Teste', currency: 'JPY',
+                hourlyRate: 1200, employmentType: 'direct'
+              }];
+              state.payslipStatements = [{
+                id: 'p_ui110', companyId: 'c_ui110', companyNameSnapshot: 'Empresa UI Teste',
+                referenceMonth: '2026-12', paymentDate: '2026-12-31', currency: 'JPY',
+                employmentTypeSnapshot: 'direct', earnings: [], deductions: [],
+                grossTotal: 1000, deductionsTotal: 100, netTotal: 900, notes: ''
+              }];
+              state.finance.investments = [{
+                id: 'inv_ui110', name: 'ETF UI Teste', type: 'ETF', valuationMode: 'market',
+                ticker: 'UITEST', exchange: 'NASDAQ', currency: 'USD', quoteCurrency: 'USD',
+                currentValue: null, amount: 0, investedCapital: 0, costBasisComplete: true
+              }];
+              state.finance.investmentOperations = [];
+              state.finance.investmentQuotes = [];
+              state.finance.investmentCorporateActions = [];
+              saveState(true);
+              openFinanceHub();
+
+              const holeritesCard = document.querySelector('[data-fin-tab="holerites"]');
+              if (!holeritesCard) throw new Error('Cartão Holerites ausente');
+              holeritesCard.click();
+              const navigatedToPayslips = activeFinTab === 'holerites'
+                && !document.getElementById('fin-tab-holerites').classList.contains('hidden');
+
+              const backButton = document.querySelector('[data-fin-back]');
+              if (!backButton) throw new Error('Botão voltar de Finanças ausente');
+              backButton.click();
+              const returnedToFinanceHome = activeFinTab === 'inicio'
+                && !document.getElementById('fin-tab-inicio').classList.contains('hidden');
+
+              const investmentsCard = document.querySelector('[data-fin-tab="investimentos"]');
+              if (!investmentsCard) throw new Error('Cartão Carteira de investimentos ausente');
+              investmentsCard.click();
+              const navigatedToInvestments = activeFinTab === 'investimentos'
+                && !document.getElementById('fin-tab-investimentos').classList.contains('hidden');
+
+              const marketButton = document.querySelector('[data-add-market-operation="inv_ui110"]');
+              if (!marketButton) throw new Error('Ação de registrar compra/venda ausente');
+              marketButton.click();
+              const operationModalOpened = !document.getElementById('modal-market-investment-operation').classList.contains('hidden');
+              document.getElementById('market-op-date').value = '2026-12-31';
+              document.getElementById('market-op-quantity').value = '2';
+              document.getElementById('market-op-price').value = '10';
+              document.getElementById('market-op-fees').value = '1';
+              document.getElementById('market-op-taxes').value = '0';
+              document.getElementById('form-market-investment-operation').dispatchEvent(
+                new Event('submit', { bubbles: true, cancelable: true })
+              );
+              const operationSaved = state.finance.investmentOperations.some(op =>
+                op.investmentId === 'inv_ui110' && op.side === 'buy'
+                && op.quantity === 2 && op.unitPrice === 10 && op.fees === 1
+              );
+              const operationModalClosed = document.getElementById('modal-market-investment-operation').classList.contains('hidden');
+
+              switchFinanceTab('holerites');
+              let printedPayslipId = null;
+              const originalGenerate = generatePayslipPdf;
+              generatePayslipPdf = (record) => { printedPayslipId = record && record.id; };
+              document.querySelector('[data-print-payslip="p_ui110"]').click();
+              generatePayslipPdf = originalGenerate;
+              const pdfActionDispatched = printedPayslipId === 'p_ui110';
+
+              document.querySelector('[data-edit-payslip="p_ui110"]').click();
+              const editModalOpened = !document.getElementById('modal-payslip-statement').classList.contains('hidden');
+              closeModal('modal-payslip-statement');
+
+              document.querySelector('[data-delete-payslip="p_ui110"]').click();
+              const deleteConfirmOpened = !document.getElementById('modal-confirm').classList.contains('hidden');
+              document.getElementById('btn-confirm-ok').click();
+              const payslipDeleted = !state.payslipStatements.some(item => item.id === 'p_ui110');
+
+              return {
+                navigatedToPayslips, returnedToFinanceHome, navigatedToInvestments,
+                operationModalOpened, operationSaved, operationModalClosed,
+                pdfActionDispatched, editModalOpened, deleteConfirmOpened, payslipDeleted
+              };
+            })()""")
+            assert all(res110.values()), f"E2E 110: navegação/ações de Finanças não concluídas: {res110}"
+            print("PASS E2E 110: cartões de Finanças, compra de ativo de mercado e ações PDF/editar/excluir de Holerites verificadas")
+
     finally:
         proc.terminate()
         server.shutdown()
