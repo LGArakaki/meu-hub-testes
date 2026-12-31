@@ -190,11 +190,17 @@ let confirmCallback = null;
       document.addEventListener('click', (e) => {
         const tBtn = e.target.closest('[data-toggle-theme]');
         if (!tBtn) return;
+        const previousTheme = state.theme;
         const isDarkNow = document.documentElement.classList.contains('dark-theme');
         state.theme = isDarkNow ? 'light' : 'dark';
         const sel = document.getElementById('global-theme');
         if (sel) sel.value = state.theme;
-        saveState();
+        if (!saveState()) {
+          state.theme = previousTheme;
+          if (sel) sel.value = previousTheme || 'auto';
+          applyTheme();
+          return;
+        }
         applyTheme();
         if (typeof refreshThemeCharts === 'function') refreshThemeCharts();
         showToast(state.theme === 'dark' ? 'Tema escuro ativado' : 'Tema claro ativado', 'info');
@@ -220,10 +226,22 @@ let confirmCallback = null;
       });
 
       document.getElementById('btn-save-general-settings').addEventListener('click', () => {
+        const previous = {
+          userName: state.userName,
+          theme: state.theme,
+          liquidGlass: state.liquidGlass
+        };
         state.userName = document.getElementById('global-user-name').value.trim();
         state.theme = document.getElementById('global-theme').value;
         state.liquidGlass = document.getElementById('global-liquid-glass').checked;
-        saveState();
+        if (!saveState()) {
+          Object.assign(state, previous);
+          document.getElementById('global-user-name').value = previous.userName || '';
+          document.getElementById('global-theme').value = previous.theme || 'auto';
+          document.getElementById('global-liquid-glass').checked = Boolean(previous.liquidGlass);
+          applyTheme();
+          return;
+        }
         applyTheme();
         closeModal('modal-general-settings');
         updateGreetings();
@@ -236,8 +254,13 @@ let confirmCallback = null;
       // Backup & Restore
       document.getElementById('btn-load-demo-data').addEventListener('click', () => {
         openConfirm('Carregar dados de exemplo', 'Isso substituirá os dados atuais por empresas, registros e finanças de exemplo para teste. Continuar?', () => {
+          const previousState = JSON.parse(JSON.stringify(state));
           state = getDemoState();
-          saveState();
+          if (!saveState()) {
+            state = previousState;
+            applyTheme();
+            return;
+          }
           applyTheme();
           closeModal('modal-general-settings');
           renderHome();
@@ -256,9 +279,15 @@ let confirmCallback = null;
           if (rawBaseCurr && supportedCurrencies && Object.prototype.hasOwnProperty.call(supportedCurrencies, rawBaseCurr)) {
             freshFinance.baseCurrency = rawBaseCurr;
           }
+          const previousFinance = state.finance;
+          const previousExpenses = state.expenses;
           state.finance = freshFinance;
           state.expenses = [];
-          saveState();
+          if (!saveState()) {
+            state.finance = previousFinance;
+            state.expenses = previousExpenses;
+            return;
+          }
           closeModal('modal-general-settings');
           if (!document.getElementById('view-finance-hub').classList.contains('hidden')) renderFinanceHub();
           showToast('Dados de Finanças zerados!', 'success');
