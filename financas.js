@@ -3243,6 +3243,7 @@
           snapshot: {
             source: 'ponto',
             companyId,
+            currency: normalizeCurrencyCode(company.currency || 'JPY'),
             referenceMonth,
             importedAt: new Date().toISOString(),
             periodStart: toLocalDateStr(start),
@@ -3269,19 +3270,37 @@
         const dateLabel = Number.isNaN(date.getTime()) ? '' : date.toLocaleString('pt-BR');
         const selectedCompany = document.getElementById('payslip-company')?.value || '';
         const selectedMonth = document.getElementById('payslip-month')?.value || '';
-        const stale = selectedCompany !== payslipPontoImportSnapshot.companyId || selectedMonth !== payslipPontoImportSnapshot.referenceMonth;
+        const selectedCurrency = normalizeCurrencyCode(document.getElementById('payslip-currency')?.value || 'JPY');
+        const company = (state.companies || []).find(item => item.id === selectedCompany);
+        const companyCurrency = company ? normalizeCurrencyCode(company.currency || 'JPY') : '';
+        const currencyMismatch = Boolean(payslipPontoImportSnapshot.currency) &&
+          (selectedCurrency !== payslipPontoImportSnapshot.currency || (companyCurrency && companyCurrency !== payslipPontoImportSnapshot.currency));
+        const stale = selectedCompany !== payslipPontoImportSnapshot.companyId ||
+          selectedMonth !== payslipPontoImportSnapshot.referenceMonth || currencyMismatch;
         status.textContent = stale
-          ? `Importação anterior: ${payslipPontoImportSnapshot.referenceMonth || 'período não informado'} · ${payslipPontoImportSnapshot.workedDays || 0} dias. A empresa ou o mês foi alterado; importe novamente para atualizar os proventos.`
-          : `Ponto importado: ${payslipPontoImportSnapshot.workedDays || 0} dias · ${formatHours((payslipPontoImportSnapshot.normalMinutes || 0) + (payslipPontoImportSnapshot.overtimeMinutes || 0))} · ${payslipPontoImportSnapshot.completedRecords || 0} registros concluídos${dateLabel ? ' · ' + dateLabel : ''}. Valores continuam editáveis.`;
+          ? `Importação anterior: ${payslipPontoImportSnapshot.referenceMonth || 'período não informado'} · ${payslipPontoImportSnapshot.workedDays || 0} dias. Empresa, mês ou moeda divergente; confira a moeda e importe novamente para atualizar os proventos.`
+          : `Ponto importado: ${payslipPontoImportSnapshot.workedDays || 0} dias · ${formatHours((payslipPontoImportSnapshot.normalMinutes || 0) + (payslipPontoImportSnapshot.overtimeMinutes || 0))} · ${payslipPontoImportSnapshot.completedRecords || 0} registros concluídos · ${payslipPontoImportSnapshot.currency || selectedCurrency}${dateLabel ? ' · ' + dateLabel : ''}. Valores continuam editáveis.`;
       }
 
       function importPayslipPontoData() {
         const companyId = document.getElementById('payslip-company')?.value || '';
         const month = document.getElementById('payslip-month')?.value || '';
+        const company = (state.companies || []).find(item => item.id === companyId);
         const result = buildPayslipPontoImport(companyId, month);
         if (!result.ok) {
           showToast(result.error, 'info');
           return;
+        }
+        const companyCurrency = normalizeCurrencyCode(company.currency || 'JPY');
+        const currencySelect = document.getElementById('payslip-currency');
+        const supportedCurrency = Array.from(currencySelect?.options || []).some(option => option.value === companyCurrency);
+        if (!supportedCurrency) {
+          showToast(`A moeda ${companyCurrency} da empresa não está disponível no cadastro de holerite. Preencha os valores manualmente para evitar conversão incorreta.`, 'error');
+          return;
+        }
+        if (normalizeCurrencyCode(currencySelect.value || 'JPY') !== companyCurrency) {
+          if (!window.confirm(`Os valores importados do Ponto estão em ${companyCurrency}. Deseja alterar a moeda do holerite para ${companyCurrency} antes de importar?`)) return;
+          currencySelect.value = companyCurrency;
         }
         const existing = collectPayslipLines('earning');
         if (existing.ok && existing.rows.length && !window.confirm('A importação substituirá os proventos preenchidos atualmente. Os descontos serão mantidos. Deseja continuar?')) {
