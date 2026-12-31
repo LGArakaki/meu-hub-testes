@@ -1381,6 +1381,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     CURRENCY_META,
     normalizeCurrencyCode,
+    isSupportedCurrencyCode,
     getCurrencySymbol,
     getNormalLimitMinutes,
     parseTimeToMin,
