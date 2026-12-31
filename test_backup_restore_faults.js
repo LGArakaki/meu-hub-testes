@@ -165,6 +165,80 @@ async function assertOriginalDataRestored(env, label) {
 
 async function run() {
   {
+    const env = makeEnv();
+    const backupPayload = {
+      exportedAt: '2026-12-31T12:00:00.000Z',
+      state: {
+        schemaVersion: '3.8',
+        companies: [{ id: 'co-1' }],
+        records: [{ id: 'r-1' }, { id: 'r-2' }],
+        finance: { accounts: [{ id: 'a-1' }], transactions: [{ id: 't-1' }, { id: 't-2' }] }
+      },
+      docs: [{ id: 'd-1', pages: [12, 0, 30] }],
+      payslips: [{ id: 'p-1' }, { id: 'p-2' }],
+      extras: { encryptedSignature: env.newSignature }
+    };
+    const currentSnapshot = {
+      state: {
+        companies: [{ id: 'old-co-1' }, { id: 'old-co-2' }],
+        records: [{ id: 'old-r-1' }],
+        finance: { accounts: [{ id: 'old-a-1' }, { id: 'old-a-2' }], transactions: [] }
+      },
+      docs: [{ id: 'old-d-1', pages: [new Blob(['one']), new Blob(['two'])] }],
+      payslips: [{ id: 'old-p-1' }],
+      signaturePresent: true,
+      fileSize: 4096
+    };
+    const preview = JSON.parse(JSON.stringify(
+      env.ctx.buildRestoreImpactPreview('MHBK', backupPayload, currentSnapshot)
+    ));
+    assert.strictEqual(preview.scope, 'state-documents-payslips');
+    assert.strictEqual(preview.collections.companies.backupCount, 1);
+    assert.strictEqual(preview.collections.companies.currentCount, 2);
+    assert.strictEqual(preview.collections.records.backupCount, 2);
+    assert.strictEqual(preview.finance.accounts.backupCount, 1);
+    assert.strictEqual(preview.finance.transactions.currentCount, 0);
+    assert.deepStrictEqual(preview.documents, {
+      backupCount: 1, backupPagesCount: 2, currentCount: 1, currentPagesCount: 2, effect: 'replace'
+    });
+    assert.deepStrictEqual(preview.payslips, { backupCount: 2, currentCount: 1, effect: 'replace' });
+    assert.deepStrictEqual(preview.signature, { backupIncluded: true, currentPresent: true, effect: 'replace' });
+    assert.strictEqual(preview.totalBytes, 4096);
+    assert.strictEqual(currentSnapshot.state.companies.length, 2, 'a prévia não deve alterar o estado atual');
+    console.log('PASS: prévia MHBK resume contagens e substituição sem expor dados nem alterar o estado');
+  }
+  {
+    const env = makeEnv();
+    const jsonPayload = {
+      schemaVersion: '3.8',
+      companies: [{ id: 'json-co' }],
+      records: [{ id: 'json-record' }]
+    };
+    const preview = JSON.parse(JSON.stringify(env.ctx.buildRestoreImpactPreview('JSON', jsonPayload, {
+      state: { companies: [{ id: 'old-co' }], records: [{ id: 'old-record' }, { id: 'old-record-2' }] },
+      docs: [{ id: 'existing-doc' }],
+      payslips: [{ id: 'existing-pay' }],
+      signaturePresent: true,
+      fileSize: 512
+    })));
+    assert.strictEqual(preview.scope, 'state-only');
+    assert.strictEqual(preview.collections.companies.backupCount, 1);
+    assert.strictEqual(preview.collections.records.currentCount, 2);
+    assert.deepStrictEqual(preview.documents, {
+      backupCount: null, backupPagesCount: null, currentCount: 1, currentPagesCount: null, effect: 'preserve'
+    });
+    assert.deepStrictEqual(preview.payslips, { backupCount: null, currentCount: 1, effect: 'preserve' });
+    assert.deepStrictEqual(preview.signature, { backupIncluded: false, currentPresent: true, effect: 'preserve' });
+    assert.ok(preview.warnings[0].includes('somente os dados principais'));
+    console.log('PASS: prévia JSON deixa explícito que documentos, holerites e assinatura são preservados');
+  }
+  {
+    const env = makeEnv();
+    assert.throws(() => env.ctx.buildRestoreImpactPreview('UNKNOWN', {}, {}), /Formato de restauração não reconhecido/);
+    assert.throws(() => env.ctx.buildRestoreImpactPreview('MHBK', null, {}), /Payload inválido/);
+    console.log('PASS: prévia rejeita formato ou payload inválido');
+  }
+  {
     const env = makeEnv(), backup = await makeBackup(env);
     env.ctx.idbDocsTemporary = true;
     env.ctx.memoryDocsFallback = [{ id: 'doc-temporary', name: 'Documento apenas em memória' }];
