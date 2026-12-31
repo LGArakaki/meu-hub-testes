@@ -1,0 +1,215 @@
+# Carteira de Investimentos — arquitetura de evolução
+
+**Status:** proposta técnica aprovada para implementação gradual  
+**Escopo:** Meu Hub — repositório de testes, branch `work/evolucao-visual-seguranca-2027-01`  
+**Restrições:** custo zero; sem credenciais, dados reais, ordens de compra/venda ou movimentação financeira real.
+
+## 1. Objetivo
+
+Evoluir a área atual de investimentos para um módulo de acompanhamento patrimonial capaz de suportar ativos negociados em bolsa e ativos sem cotação direta, com preparação para Brasil (B3), Japão e Estados Unidos.
+
+A aplicação é um instrumento de registro e acompanhamento. Ela não é corretora, não executa ordens e não deve sugerir que cotações gratuitas sejam necessariamente em tempo real.
+
+## 2. Diagnóstico da estrutura atual
+
+O estado financeiro já contém:
+
+- `finance.investments[]`: cadastro do ativo, moeda, tipo, valor atual, capital investido, rendimentos, arquivamento e avaliações manuais.
+- `finance.investmentEvents[]`: eventos monetários legados de aporte, resgate e rendimento, com data, valor, conta relacionada, tarifas e dados cambiais.
+- `investment.valuations[]`: histórico de avaliações manuais.
+- `finance.transactions[]`: lançamentos financeiros vinculáveis aos eventos de investimento.
+- `fxRates[]`, snapshots patrimoniais e histórico de auditoria.
+
+A função `computeInvestmentPortfolioSummary` calcula resultados a partir dos valores e eventos existentes. O cadastro atual também usa `rate` para estimar rendimento mensal/anual e `currentValue` como valor atual.
+
+**Limitação estrutural:** os registros atuais não guardam, de forma confiável, quantidade adquirida, preço unitário, mercado/bolsa e ticker normalizado. O valor de um aporte não permite deduzir quantas ações ou cotas foram compradas. Por isso, não converter automaticamente o histórico legado em operações de mercado.
+
+## 3. Separação conceitual obrigatória
+
+### 3.1 Instrumento / ativo
+
+O cadastro identifica o que está sendo acompanhado:
+
+- Identidade interna estável (`id`).
+- Nome de exibição.
+- Classe do ativo: ação, FII, ETF, BDR, REIT, fundo, renda fixa, cripto, depósito ou outro.
+- Modo de avaliação: `market` ou `manual`.
+- Mercado e bolsa, quando aplicável.
+- Símbolo/ticker e identificador do provedor, quando aplicável.
+- Moeda de negociação e, se necessário, moeda de referência.
+- Situação ativa/arquivada.
+
+Ticker isolado não é uma identidade suficiente. A chave de mercado deve considerar ao menos mercado/bolsa + símbolo + tipo de instrumento; provedores podem ter identificadores próprios.
+
+### 3.2 Operações de mercado
+
+Criar uma coleção independente `finance.investmentOperations[]` para compras e vendas. Cada operação deve ser imutável na origem e rastreável:
+
+- `id`, `investmentId`, `side` (`buy` ou `sell`).
+- `tradeDate` e, opcionalmente, `settlementDate`.
+- `quantity`, `unitPrice`, `grossAmount`, `fees`, `taxes`, `netAmount`.
+- `currency`, mercado/bolsa e precisão decimal aplicável.
+- Conta de origem/destino, quando vinculada.
+- Snapshot cambial explícito quando a conta e o ativo usam moedas diferentes.
+- Origem do registro (`manual` inicialmente) e notas.
+
+A quantidade líquida deve ser calculada pelas operações válidas. Vendas não podem exceder a posição disponível, salvo quando um tipo de operação futuro suportar explicitamente posição vendida.
+
+Não misturar compra/venda de ativo com simples transferência entre contas. O vínculo com uma transação de conta deve impedir que a mesma saída/entrada seja contabilizada novamente como despesa/receita de consumo.
+
+### 3.3 Cotações de mercado
+
+Cada cotação deve registrar:
+
+- `price`, `currency`, `symbol`, mercado/bolsa.
+- `source` / provedor e identificador do instrumento no provedor.
+- `observedAt` (momento informado pela fonte) e `fetchedAt` (momento da consulta).
+- Tipo de dado (tempo real, atrasado, fechamento, indicativo ou desconhecido).
+- Estado de validade/erro e, quando necessário, motivo.
+
+A cotação mais recente não é automaticamente uma cotação atual. A interface deve distinguir: atualizada, atrasada, antiga, indisponível e nunca consultada. Em falha de rede, preservar a última cotação válida, mostrar sua data/hora e não rotulá-la como atual.
+
+A consulta deve ficar atrás de adaptadores por provedor, sem acoplar o cálculo patrimonial a uma API específica. Não escolher nem integrar um provedor antes de verificar limites gratuitos, licença de uso, cobertura dos mercados e política de atualização.
+
+### 3.4 Eventos corporativos e proventos
+
+Planejar uma coleção independente `finance.investmentCorporateActions[]` para desdobramento, grupamento, bonificação, subscrição, incorporação, cisão, mudança de ticker e eventos semelhantes.
+
+Cada evento deve conter ativo, tipo, data efetiva, fator/quantidade/valores necessários, fonte, referência externa, estado de conferência e trilha de aplicação. Eventos detectados automaticamente devem entrar como pendentes de conferência antes de alterar quantidade, custo ou histórico.
+
+Dividendos/JCP e outros proventos devem ser registrados separadamente de valorização de preço, com data, valor bruto, retenções, líquido, moeda, fonte e destino. Não confundir provento recebido com rendimento reinvestido.
+
+## 4. Compatibilidade e migração sem perda
+
+1. Manter `finance.investments[]`, `finance.investmentEvents[]` e os campos legados durante a transição.
+2. Ativos antigos sem ticker/quantidade explícita permanecem em modo `manual`; seu valor atual, moeda, avaliações, rendimentos, eventos e histórico continuam válidos.
+3. Não estimar quantidade a partir de `amount`, `currentValue`, `investedCapital` ou de aportes antigos.
+4. Não converter `rate` em rentabilidade real. A taxa legada pode continuar disponível apenas para ativos manuais cujo usuário tenha informado uma taxa contratual/estimada.
+5. Um ativo legado só passa a modo `market` após o usuário informar e confirmar mercado, ticker, moeda e posição/quantidade inicial. Se não houver documentação suficiente para reconciliar o custo histórico, marcar a base de custo como incompleta, sem fabricar preço médio.
+6. Para novos ativos negociados, calcular posição, custo e preço médio pelas operações de compra/venda; o valor de mercado deriva da quantidade líquida × cotação válida.
+7. Não apagar ou reescrever eventos legados. Uma migração futura deve ser idempotente, versionada e precedida de backup exportável.
+
+## 5. Modelo de dados incremental proposto
+
+Exemplo ilustrativo de ativo negociado:
+
+```js
+{
+  id: "inv_...",
+  name: "Nome do ativo",
+  type: "ETF",
+  valuationMode: "market",
+  market: "BR",
+  exchange: "B3",
+  symbol: "TICKER",
+  quoteCurrency: "BRL",
+  currency: "BRL", // manter compatibilidade com cálculos existentes
+  archived: false,
+  marketData: {
+    provider: null,
+    providerInstrumentId: null,
+    lastQuote: null,
+    quoteStatus: "not_fetched"
+  }
+}
+```
+
+Exemplo ilustrativo de operação:
+
+```js
+{
+  id: "iop_...",
+  investmentId: "inv_...",
+  side: "buy",
+  tradeDate: "YYYY-MM-DD",
+  quantity: 10,
+  unitPrice: 25.50,
+  grossAmount: 255,
+  fees: 0,
+  taxes: 0,
+  netAmount: 255,
+  currency: "BRL",
+  source: "manual",
+  accountId: null,
+  note: ""
+}
+```
+
+Os exemplos são contratos conceituais, não dados reais. A implementação deverá validar números finitos, valores positivos, precisão decimal por moeda/mercado, datas, IDs relacionados e limites de quantidade.
+
+## 6. Cálculos e apresentação
+
+Para ativos `market`:
+
+- Quantidade atual = compras − vendas ± eventos corporativos aplicados.
+- Custo da posição e preço médio calculados a partir das operações, com método de custo documentado e consistente.
+- Valor de mercado = quantidade atual × última cotação válida.
+- Resultado não realizado separado de resultado realizado.
+- Proventos recebidos e reinvestidos separados da variação de preço.
+- Rentabilidade percentual somente quando a base de custo for suficiente e comparável.
+
+Para ativos `manual`:
+
+- Preservar avaliação manual e histórico existente.
+- Não mostrar rendimento mensal/anual calculado por taxa genérica para ações, ETFs, FIIs, BDRs ou REITs.
+- Exibir claramente a data da última avaliação manual.
+
+A consolidação entre moedas só deve ocorrer quando houver taxa cambial válida para a data de referência; caso contrário, mostrar saldos por moeda e aviso, sem inventar conversão.
+
+## 7. Integração com Finanças e prevenção de dupla contagem
+
+- Operações de compra/venda representam aquisição/alienação de ativo, não consumo doméstico.
+- Transferências entre conta e investimento não podem aparecer simultaneamente como despesa/receita comum e como variação patrimonial.
+- Taxas e impostos de operação devem ter tratamento explícito, sem duplicar o lançamento de caixa.
+- Resgates, dividendos e retiradas externas devem manter a semântica financeira existente, com referências rastreáveis.
+- Os cálculos de patrimônio líquido devem usar o valor de mercado para ativos negociados e valor manual para ativos manuais, sem somar simultaneamente valor legado e valor derivado.
+
+## 8. Plano de implementação
+
+### Fase 0 — contrato e testes de compatibilidade
+- Documentar os contratos de dados e as regras acima.
+- Criar testes com fixtures sintéticas para ativos legados, múltiplas moedas, compras, vendas, taxas e cotações antigas.
+- Confirmar que backup/restauração preserva campos desconhecidos e incluir validação das novas coleções quando forem introduzidas.
+
+### Fase 1 — núcleo de domínio sem rede
+- Adicionar funções puras para normalizar instrumentos, validar operações e calcular quantidade/custo/preço médio.
+- Manter o modo manual atual sem alteração de comportamento.
+- Testar cálculos com dados fictícios; nenhuma API ou interface de mercado ainda.
+
+### Fase 2 — interface de operações
+- Cadastro de ativo negociado por mercado + ticker.
+- Registro manual de compra/venda com quantidade, preço, tarifas, data e conta opcional.
+- Histórico de operações e posição calculada.
+- Cotação manual temporária/última cotação identificada como manual, até existir provedor validado.
+
+### Fase 3 — adaptadores de cotação
+- Avaliar fontes gratuitas para B3, Japão e EUA separadamente.
+- Implementar uma integração por vez, respeitando termos, limites e atrasos.
+- Mostrar origem, horário e estado da cotação; falha nunca apaga último valor válido.
+
+### Fase 4 — proventos e eventos corporativos
+- Importação/detecção assistida.
+- Conferência explícita do usuário antes de aplicar mudanças na posição.
+- Auditoria, reversão controlada e testes de idempotência.
+
+## 9. Critérios de aceite e testes
+
+- Um backup antigo continua restaurável sem alteração de valores ou histórico.
+- Ativos antigos continuam em modo manual e não recebem ticker/quantidade presumidos.
+- Compra aumenta quantidade e custo; venda reduz quantidade e calcula custo/resultado sem permitir saldo negativo indevido.
+- Tarifas e câmbio não causam dupla contagem nas contas nem no patrimônio.
+- Cotação antiga ou indisponível aparece como desatualizada/indisponível.
+- Cotação nova não reescreve operações históricas.
+- Eventos corporativos não alteram posição antes da conferência.
+- Arquivamento e lixeira preservam operações, cotações e eventos vinculados.
+- Valores em moedas distintas não são somados sem conversão válida.
+- Nenhum teste usa credenciais ou dados financeiros reais.
+
+## 10. Fora do escopo desta etapa
+
+- Execução de ordens ou conexão com corretoras.
+- Recomendação automatizada de compra/venda.
+- Assinaturas ou provedores pagos.
+- Dados de mercado em tempo real garantidos.
+- Migração automática de ativos legados para posições de bolsa.
+- Alteração da branch `main`, publicação de produção ou manipulação de dados reais.
