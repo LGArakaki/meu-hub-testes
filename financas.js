@@ -625,6 +625,10 @@
         if (manualFieldsEl) manualFieldsEl.classList.toggle('hidden', !!market);
         const ticker = document.getElementById('inv-ticker');
         if (ticker) ticker.required = !!market;
+        const manualAmount = document.getElementById('inv-manual-amount');
+        const amountInput = document.getElementById('inv-amount');
+        if (manualAmount) manualAmount.classList.toggle('hidden', !!market);
+        if (amountInput) amountInput.required = !market;
       }
       if (marketModeEl) marketModeEl.addEventListener('change', syncInvestmentModeFields);
 
