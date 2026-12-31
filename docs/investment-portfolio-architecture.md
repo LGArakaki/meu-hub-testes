@@ -248,3 +248,12 @@ A consolidação entre moedas só deve ocorrer quando houver taxa cambial válid
 - Foi ajustada a navegação para atualizar explicitamente essa seção ao abrir Investimentos. O commit posterior foi publicado no preview, mas ainda não teve uma execução CI confirmada neste registro.
 - A interface de cadastro e operação foi publicada no preview; testes manuais em Android ainda estão pendentes.
 - Não ativar integração com provedores até a implementação de adaptadores, proteção de credenciais, limites de consulta e política de atualização por mercado.
+
+
+## Prévia segura de eventos corporativos (2027-01-01)
+
+- Foram adicionadas funções puras `validateInvestmentCorporateAction` e `previewInvestmentCorporateAction` para validar e simular desdobramento, grupamento e bonificação por fator.
+- A prévia informa quantidade anterior e posterior, custo total preservado, preço médio matematicamente ajustado e eventual fração resultante.
+- A simulação é somente leitura: não grava evento, não altera posição/operações e exige confirmação explícita para qualquer futura aplicação.
+- Posição inconsistente, evento inválido ou evento anulado não pode ser simulado.
+- **Limite deliberado:** nesta etapa os eventos ainda não entram no replay da posição nem podem ser aplicados pela interface. Regras de frações, dinheiro por fração, calendário e efeitos fiscais variam por mercado e exigem validação antes da implementação operacional.
