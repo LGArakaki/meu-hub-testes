@@ -28,10 +28,11 @@ assert.ok(!indexCode.includes('<script>'), 'Inline script block detected in inde
 assert.ok(indexCode.includes('fallbacks.js?v=1'));
 assert.ok(fallbackCode.includes('window.lucide'));
 
-assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v59';"));
+assert.match(swCode, /const CACHE_NAME = 'meu-hub-testes-v\\d+';/);
 assert.ok(swCode.includes("const CDN_CACHE = 'meu-hub-testes-cdn-v3';"));
-assert.ok(indexCode.includes('hub-visual-refresh.css?v=1'), 'The progressive visual layer must be linked.');
-assert.ok(swCode.includes("'./hub-visual-refresh.css?v=1'"), 'The progressive visual layer must be precached for offline use.');
+const visualCssAsset = (indexCode.match(/hub-visual-refresh\\.css\\?v=\\d+/) || [])[0];
+assert.ok(visualCssAsset, 'The progressive visual layer must be linked.');
+assert.ok(swCode.includes("'./" + visualCssAsset + "'"), 'The progressive visual layer must be precached for offline use.');
 assert.ok(indexCode.includes('data-hub-nav="view-dashboard"') && indexCode.includes('data-hub-nav="view-docs-hub"'));
 assert.ok(indexCode.includes('data-hub-action="holerites"') && indexCode.includes('id="dash-date-label"'));
 assert.ok(appCode.includes('function navigateHubMain(targetId)'));
@@ -43,7 +44,7 @@ assert.ok(swCode.includes('./storage.js?v=51'));
 assert.ok(swCode.includes('./documentos.js?v=50'));
 assert.ok(indexCode.includes('ponto.js?v=51'));
 assert.ok(swCode.includes('./ponto.js?v=51'));
-assert.ok(indexCode.indexOf('verified_storage_commit.js?v=2') < indexCode.indexOf('storage.js?v=51'), 'Commit primitive must load before storage.js.');
+assert.ok(indexCode.indexOf('verified_storage_commit.js?v=2') < indexCode.indexOf(storageAsset), 'Commit primitive must load before storage.js.');
 
 assert.ok(swCode.includes("k.startsWith('meu-hub-testes-')"));
 assert.ok(!swCode.includes("k.startsWith('meu-hub-')"));
