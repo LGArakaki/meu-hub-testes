@@ -2305,7 +2305,15 @@
         const rec = state.records.find(r => r.id === recordId);
         const photo = await getDailyReportPhoto(recordId);
         if (!photo || !photo.dataUrl) {
-          if (rec) { rec.hasReportPhoto = false; saveState(); renderCompanyView(); }
+          if (rec) {
+            const previousHasReportPhoto = rec.hasReportPhoto;
+            rec.hasReportPhoto = false;
+            if (saveState()) {
+              renderCompanyView();
+            } else {
+              rec.hasReportPhoto = previousHasReportPhoto;
+            }
+          }
           showToast('Foto não encontrada.', 'warning');
           return;
         }
