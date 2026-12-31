@@ -873,8 +873,13 @@ function replayMarketInvestmentHistory(investment, operations = [], corporateAct
 
   const transformedOperations = sortedOperations.map(operation => {
     const operationDate = String(operation.tradeDate || '');
-    const laterFactor = sortedActions.reduce((factor, action) =>
-      action.effectiveDate > operationDate ? factor * action.factor : factor, 1);
+    const laterFactor = sortedActions.reduce((factor, action) => {
+      const isLaterDate = action.effectiveDate > operationDate;
+      const isLaterSameDay = action.effectiveDate === operationDate &&
+        Number.isFinite(Number(action.sequence)) && Number.isFinite(Number(operation.sequence)) &&
+        Number(action.sequence) > Number(operation.sequence);
+      return isLaterDate || isLaterSameDay ? factor * action.factor : factor;
+    }, 1);
     if (!Number.isFinite(laterFactor) || laterFactor <= 0) {
       return { ...operation, quantity: NaN };
     }
@@ -1586,6 +1591,7 @@ if (typeof module !== 'undefined' && module.exports) {
     computeMarketInvestmentPosition,
     validateInvestmentCorporateAction,
     previewInvestmentCorporateAction,
+    replayMarketInvestmentHistory,
     getLatestInvestmentQuote,
     getInvestmentValuationSnapshot,
     computeInvestmentPortfolioSummary,
