@@ -3,7 +3,11 @@ const assert = require('node:assert/strict');
 const {
   getInvestmentValuationMode,
   validateMarketInvestmentOperation,
-  computeMarketInvestmentPosition
+  computeMarketInvestmentPosition,
+  getLatestInvestmentQuote,
+  getInvestmentValuationSnapshot,
+  computeInvestmentPortfolioSummary,
+  computeNetWorthSummary
 } = require('../calculations.js');
 
 const asset = {
@@ -86,6 +90,55 @@ test('cotação de moeda diferente não gera valor de mercado', () => {
   ], { price: 12, currency: 'JPY', source: 'fixture' });
   assert.equal(result.marketValue, null);
   assert.equal(result.quoteStatus, 'unavailable');
+});
+
+
+test('seleciona a cotação válida mais recente e ignora moeda errada e dados futuros', () => {
+  const quotes = [
+    { id: 'old', investmentId: asset.id, price: 10, currency: 'BRL', fetchedAt: '2026-01-01T10:00:00Z', source: 'old' },
+    { id: 'new', investmentId: asset.id, price: 12, currency: 'BRL', fetchedAt: '2026-01-02T10:00:00Z', source: 'new' },
+    { id: 'wrong-currency', investmentId: asset.id, price: 99, currency: 'JPY', fetchedAt: '2026-01-03T10:00:00Z' },
+    { id: 'future', investmentId: asset.id, price: 88, currency: 'BRL', fetchedAt: '2026-01-05T10:00:00Z' },
+    { id: 'failed', investmentId: asset.id, price: 77, currency: 'BRL', status: 'error', fetchedAt: '2026-01-04T10:00:00Z' }
+  ];
+  const selected = getLatestInvestmentQuote({ investmentQuotes: quotes }, asset, new Date('2026-01-04T00:00:00Z'));
+  assert.equal(selected.id, 'new');
+  assert.equal(selected.price, 12);
+});
+
+test('market valuation uses operations and quote, never the legacy manual currentValue', () => {
+  const marketAsset = { ...asset, currentValue: 999999 };
+  const finance = {
+    investments: [marketAsset],
+    investmentOperations: [operation('buy-1', 'buy', 10, 10)],
+    investmentQuotes: [{ id: 'q1', investmentId: marketAsset.id, price: 12, currency: 'BRL', source: 'fixture', status: 'available', fetchedAt: '2026-01-15T10:00:00Z' }]
+  };
+  const valuation = getInvestmentValuationSnapshot(finance, marketAsset, new Date('2026-01-16T00:00:00Z'));
+  assert.equal(valuation.currentValue, 120);
+  assert.equal(valuation.position.quantity, 10);
+  assert.equal(valuation.quoteSource, undefined);
+  const summary = computeInvestmentPortfolioSummary(finance, 'BRL', new Date('2026-01-16T00:00:00Z'));
+  assert.equal(summary.assets[0].currentValue, 120);
+  assert.equal(summary.assets[0].valuationMode, 'market');
+});
+
+test('market asset without valid quote is not counted in net worth using its legacy manual value', () => {
+  const marketAsset = { ...asset, currentValue: 999999 };
+  const finance = {
+    baseCurrency: 'BRL',
+    fxRates: [],
+    accounts: [],
+    transactions: [],
+    cards: [],
+    cardPurchases: [],
+    cardInvoicePayments: [],
+    investments: [marketAsset],
+    investmentOperations: [operation('buy-1', 'buy', 10, 10)],
+    investmentQuotes: []
+  };
+  const summary = computeNetWorthSummary(finance, 'BRL', new Date('2026-01-16T00:00:00Z'));
+  assert.equal(summary.unpricedMarketInvestments, 1);
+  assert.equal(summary.investmentsByCurr.BRL, undefined);
 });
 
 test('operação anulada e operação de outro ativo não alteram a posição', () => {
