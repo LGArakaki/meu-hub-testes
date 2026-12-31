@@ -86,7 +86,7 @@ for (const snippet of [
 
 // Trash restore must reject identity collisions, incomplete linked packages, and keep the archived item on failure.
 assert.ok(financeCode.includes('const hasIdCollision = (list, item) =>'));
-assert.ok(financeCode.includes('hasLinkedIdCollision(st.finance.investmentEvents, events)'));
+assert.ok(financeCode.includes('hasLinkedIdCollision(st.finance[collection.name], collection.items)'));
 assert.ok(financeCode.includes("!Array.isArray(entry.extra.investmentEvents)) return false;"),
   'Missing investment event package must block restoration.');
 assert.ok(financeCode.includes("!Array.isArray(entry.extra.cardPurchases) || !Array.isArray(entry.extra.cardInvoicePayments)) return false;"),
