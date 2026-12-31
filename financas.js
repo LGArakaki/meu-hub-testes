@@ -3809,18 +3809,21 @@
           updatePayslipPreview();
         }
       });
+      document.addEventListener('click', (event) => {
+        const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+        const removeLine = target && target.closest('[data-remove-payslip-line]');
+        if (removeLine) {
+          const row = removeLine.closest('[data-payslip-line]');
+          if (row) row.remove();
+          updatePayslipPreview();
+        }
+      });
+
       // Ações delegadas diretamente na lista: não dependem do listener global do documento.
       const payslipList = document.getElementById('fin-payslips-list');
       if (payslipList) payslipList.addEventListener('click', (event) => {
         const target = event.target instanceof Element ? event.target : event.target?.parentElement;
         if (!target) return;
-        const removeLine = target.closest('[data-remove-payslip-line]');
-        if (removeLine) {
-          const row = removeLine.closest('[data-payslip-line]');
-          if (row) row.remove();
-          updatePayslipPreview();
-          return;
-        }
         const printButton = target.closest('[data-print-payslip]');
         if (printButton) {
           const record = (state.payslipStatements || []).find(item => item.id === printButton.dataset.printPayslip);
