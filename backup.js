@@ -746,7 +746,7 @@ function validateLegacyJsonBackup(parsed) {
     }
     const finArrays = [
       'accounts', 'transactions', 'investments', 'otherAssets', 'debts', 'goals',
-      'fxRates', 'netWorthSnapshots', 'investmentEvents', 'cards',
+      'fxRates', 'netWorthSnapshots', 'investmentEvents', 'investmentOperations',\n      'investmentQuotes', 'investmentCorporateActions', 'cards',
       'cardPurchases', 'cardInvoicePayments', 'finHistory', 'trash'
     ];
     for (const key of finArrays) {
