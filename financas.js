@@ -682,9 +682,21 @@
           openConfirm('Mover investimento para lixeira', `Deseja mover "${inv.name}" para a lixeira recuperável?`, () => {
             const ok = safeAtomicFinUpdate((st) => {
               const linkedEvents = (st.finance.investmentEvents || []).filter(ev => ev.investmentId === inv.id);
-              moveToFinTrash('investment', inv.name, inv, { investmentEvents: linkedEvents });
+              const linkedOperations = (st.finance.investmentOperations || []).filter(op => op.investmentId === inv.id);
+              const linkedQuotes = (st.finance.investmentQuotes || []).filter(quote => quote.investmentId === inv.id);
+              const linkedCorporateActions = (st.finance.investmentCorporateActions || []).filter(action => action.investmentId === inv.id);
+              moveToFinTrash('investment', inv.name, inv, {
+                version: 2,
+                investmentEvents: linkedEvents,
+                investmentOperations: linkedOperations,
+                investmentQuotes: linkedQuotes,
+                investmentCorporateActions: linkedCorporateActions
+              });
               st.finance.investments = (st.finance.investments || []).filter(x => x.id !== inv.id);
               st.finance.investmentEvents = (st.finance.investmentEvents || []).filter(ev => ev.investmentId !== inv.id);
+              st.finance.investmentOperations = (st.finance.investmentOperations || []).filter(op => op.investmentId !== inv.id);
+              st.finance.investmentQuotes = (st.finance.investmentQuotes || []).filter(quote => quote.investmentId !== inv.id);
+              st.finance.investmentCorporateActions = (st.finance.investmentCorporateActions || []).filter(action => action.investmentId !== inv.id);
             });
             if (!ok) return;
             renderFinInvestments(); renderFinanceHub();
@@ -2936,12 +2948,35 @@
               if (!Array.isArray(st.finance[collectionName])) st.finance[collectionName] = [];
               if (hasIdCollision(st.finance[collectionName], entry.item)) return false;
               if (entry.entityType === 'investment') {
-                if (!entry.extra || typeof entry.extra !== 'object' || !Array.isArray(entry.extra.investmentEvents)) return false;
+                if (!entry.extra || typeof entry.extra !== 'object' || Array.isArray(entry.extra) ||
+                    !Array.isArray(entry.extra.investmentEvents)) return false;
+                const isVersion2 = entry.extra.version === 2;
+                if (entry.extra.version !== undefined && !isVersion2) return false;
+                if (!isVersion2 && (
+                    entry.extra.investmentOperations !== undefined ||
+                    entry.extra.investmentQuotes !== undefined ||
+                    entry.extra.investmentCorporateActions !== undefined
+                )) return false;
                 const events = entry.extra.investmentEvents;
-                if (!Array.isArray(st.finance.investmentEvents)) st.finance.investmentEvents = [];
-                if (hasLinkedIdCollision(st.finance.investmentEvents, events)) return false;
-                if (events.some(event => event.investmentId !== entry.item.id)) return false;
+                const operations = isVersion2 ? entry.extra.investmentOperations : [];
+                const quotes = isVersion2 ? entry.extra.investmentQuotes : [];
+                const corporateActions = isVersion2 ? entry.extra.investmentCorporateActions : [];
+                if (!Array.isArray(operations) || !Array.isArray(quotes) || !Array.isArray(corporateActions)) return false;
+                const linkedCollections = [
+                  { name: 'investmentEvents', items: events },
+                  { name: 'investmentOperations', items: operations },
+                  { name: 'investmentQuotes', items: quotes },
+                  { name: 'investmentCorporateActions', items: corporateActions }
+                ];
+                for (const collection of linkedCollections) {
+                  if (collection.items.some(item => !item || item.investmentId !== entry.item.id)) return false;
+                  if (!Array.isArray(st.finance[collection.name])) st.finance[collection.name] = [];
+                  if (hasLinkedIdCollision(st.finance[collection.name], collection.items)) return false;
+                }
                 st.finance.investmentEvents.push(...events);
+                st.finance.investmentOperations.push(...operations);
+                st.finance.investmentQuotes.push(...quotes);
+                st.finance.investmentCorporateActions.push(...corporateActions);
               } else if (entry.entityType === 'card') {
                 if (!entry.extra || typeof entry.extra !== 'object' ||
                     !Array.isArray(entry.extra.cardPurchases) || !Array.isArray(entry.extra.cardInvoicePayments)) return false;
