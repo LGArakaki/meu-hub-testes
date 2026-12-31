@@ -930,7 +930,6 @@
       });
       document.getElementById('btn-docs-nav-financas').addEventListener('click', openFinanceHub);
       document.getElementById('btn-docs-nav-docs').addEventListener('click', openDocsHub);
-      document.getElementById('btn-docs-open-drawer').addEventListener('click', () => openDrawer());
       document.getElementById('drawer-go-docs').addEventListener('click', () => { closeDrawer(); openDocsHub(); });
 
       document.getElementById('btn-scan-menu-top').addEventListener('click', () => document.getElementById('modal-doc-mode').classList.remove('hidden'));
