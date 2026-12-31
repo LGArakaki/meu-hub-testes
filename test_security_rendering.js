@@ -37,14 +37,17 @@ assert.ok(indexCode.includes('data-hub-nav="view-dashboard"') && indexCode.inclu
 assert.ok(indexCode.includes('data-hub-action="holerites"') && indexCode.includes('id="dash-date-label"'));
 assert.ok(appCode.includes('function navigateHubMain(targetId)'));
 assert.ok(appCode.includes("switchFinanceTab('holerites')"), 'The payslip shortcut must open the existing payslips module.');
-assert.ok(swCode.includes("'./dashboard.js?v=50'") && swCode.includes("'./app.js?v=51'"));
+assert.ok(swCode.includes("'./dashboard.js?v=50'") && swCode.includes("'./app.js?v=53'"));
 assert.ok(swCode.includes("./verified_storage_commit.js?v=2"), 'Verified commit primitive must be precached for offline use.');
-assert.ok(indexCode.includes('documentos.js?v=50'));
+assert.ok(indexCode.includes('documentos.js?v=51'));
 const storageAsset = (indexCode.match(/storage\.js\?v=\d+/) || [])[0];
 assert.ok(storageAsset && swCode.includes('./' + storageAsset));
-assert.ok(swCode.includes('./documentos.js?v=50'));
+assert.ok(swCode.includes('./documentos.js?v=51'));
 assert.ok(indexCode.includes('ponto.js?v=51'));
 assert.ok(swCode.includes('./ponto.js?v=51'));
+assert.ok(swCode.includes("'./financas.js?v=63'") && swCode.includes("'./documentos.js?v=51'"), 'Current navigation assets must be precached.');
+assert.ok(!indexCode.includes('id="btn-dash-open-drawer"') && !indexCode.includes('id="btn-open-drawer"') && !indexCode.includes('id="btn-fin-open-drawer"') && !indexCode.includes('id="btn-docs-open-drawer"'), 'Duplicate hamburger buttons must remain removed.');
+assert.ok(indexCode.includes('data-hub-nav="more"') && appCode.includes("if (targetId === 'more') {") && appCode.includes('openDrawer();'), 'The bottom Mais navigation must continue opening the side drawer.');
 assert.ok(indexCode.indexOf('verified_storage_commit.js?v=2') < indexCode.indexOf(storageAsset), 'Commit primitive must load before storage.js.');
 
 assert.ok(swCode.includes("k.startsWith('meu-hub-testes-')"));
