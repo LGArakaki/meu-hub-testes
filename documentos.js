@@ -942,8 +942,13 @@
       const docAlertDaysEl = document.getElementById('doc-alert-days');
       if (docAlertDaysEl) {
         docAlertDaysEl.addEventListener('change', (e) => {
+          const previousDays = state.docAlertDays;
           state.docAlertDays = Number(e.target.value) || 30;
-          saveState();
+          if (!saveState()) {
+            state.docAlertDays = previousDays;
+            e.target.value = String(previousDays || 30);
+            return;
+          }
           renderDocsHub();
         });
       }
