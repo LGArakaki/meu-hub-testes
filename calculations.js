@@ -591,6 +591,9 @@ function validateMarketInvestmentOperation(operation, investment, currentQuantit
   if (operation.side !== 'buy' && operation.side !== 'sell') {
     return { ok: false, reason: 'Tipo de operação deve ser compra ou venda.' };
   }
+  if (operation.status && operation.status !== 'confirmed' && operation.status !== 'settled') {
+    return { ok: false, reason: 'Somente operações confirmadas ou liquidadas entram na posição.' };
+  }
   const quantity = Number(operation.quantity);
   const unitPrice = Number(operation.unitPrice);
   const fees = operation.fees === undefined ? 0 : Number(operation.fees);
@@ -613,6 +616,9 @@ function validateMarketInvestmentOperation(operation, investment, currentQuantit
   const operationCurrency = normalizeCurrencyCode(operation.currency || expectedCurrency);
   if (operationCurrency !== expectedCurrency) {
     return { ok: false, reason: 'A moeda da operação deve corresponder à moeda de negociação do ativo.' };
+  }
+  if (operation.side === 'sell' && fees + taxes > quantity * unitPrice + 1e-8) {
+    return { ok: false, reason: 'Tarifas e impostos não podem superar o valor bruto da venda.' };
   }
   if (operation.side === 'sell' && quantity > Math.max(0, Number(currentQuantity) || 0) + 1e-8) {
     return { ok: false, reason: 'A venda excede a quantidade disponível.' };
