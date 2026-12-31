@@ -3814,6 +3814,7 @@ async def run_tests():
               state.finance.investmentCorporateActions = [];
               saveState(true);
               openFinanceHub();
+              switchFinanceTab('inicio');
 
               const holeritesCard = document.querySelector('[data-fin-tab="holerites"]');
               if (!holeritesCard) throw new Error('Cartão Holerites ausente');
