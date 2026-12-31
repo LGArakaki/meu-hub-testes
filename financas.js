@@ -3210,31 +3210,33 @@
         const purgeBtn = e.target.closest('[data-trash-purge]');
         if (purgeBtn) {
           const [scope, trId] = purgeBtn.dataset.trashPurge.split(':');
-          openConfirm('Exclusão definitiva', 'Esta ação apagará o item permanentemente e não poderá ser desfeita. Continuar?', () => {
-            const ok = safeAtomicFinUpdate((st) => {
-              if (scope === 'finance') {
-                const entry = (st.finance.trash || []).find(x => x.id === trId);
-                st.finance.trash = (st.finance.trash || []).filter(x => x.id !== trId);
-                if (entry) {
-                  logFinHistory('permanent_delete', `Exclusão definitiva: ${entry.label}`, null, {
-                    origin: 'Lixeira',
-                    type: 'permanent_delete',
-                    entityType: entry.entityType,
-                    entityId: entry.item && entry.item.id
-                  });
-                }
-              } else {
-                const entry = (st.trash || []).find(x => x.id === trId);
-                if (entry && entry.entityType === 'ponto_record' && entry.item && typeof removeDailyReportPhoto === 'function') {
-                  removeDailyReportPhoto(entry.item.id);
-                }
-                st.trash = (st.trash || []).filter(x => x.id !== trId);
+          // Usa a confirmação nativa do navegador para evitar empilhar dois modais
+          // customizados (Lixeira + confirmação), que podem bloquear os cliques no Android.
+          const confirmed = window.confirm('Exclusão definitiva\\n\\nEsta ação apagará o item permanentemente e não poderá ser desfeita. Continuar?');
+          if (!confirmed) return;
+          const ok = safeAtomicFinUpdate((st) => {
+            if (scope === 'finance') {
+              const entry = (st.finance.trash || []).find(x => x.id === trId);
+              st.finance.trash = (st.finance.trash || []).filter(x => x.id !== trId);
+              if (entry) {
+                logFinHistory('permanent_delete', `Exclusão definitiva: ${entry.label}`, null, {
+                  origin: 'Lixeira',
+                  type: 'permanent_delete',
+                  entityType: entry.entityType,
+                  entityId: entry.item && entry.item.id
+                });
               }
-            });
-            if (!ok) return;
-            renderFinTrashModal();
-            showToast('Item excluído definitivamente.', 'info');
+            } else {
+              const entry = (st.trash || []).find(x => x.id === trId);
+              if (entry && entry.entityType === 'ponto_record' && entry.item && typeof removeDailyReportPhoto === 'function') {
+                removeDailyReportPhoto(entry.item.id);
+              }
+              st.trash = (st.trash || []).filter(x => x.id !== trId);
+            }
           });
+          if (!ok) return;
+          renderFinTrashModal();
+          showToast('Item excluído definitivamente.', 'info');
         }
       });
 
