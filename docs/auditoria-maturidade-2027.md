@@ -159,3 +159,36 @@ O fluxo web de autorização simples depende da presença/ação do usuário e d
 6. Não publicar nem habilitar integração para dados reais até revisão de segurança e autorização do usuário.
 
 **Status:** decisão e requisitos documentados; nenhuma chamada OAuth, upload remoto, criação de projeto Google Cloud ou alteração funcional foi realizada.
+
+
+## 10. Revisão do fluxo de restauração criptografada e proteção contra armazenamento temporário
+
+### 10.1 Comportamento confirmado
+- A interface apresenta uma confirmação informando que o arquivo substituirá os dados e documentos atuais.
+- A confirmação não é uma prévia de impacto: não mostra contagens do backup versus contagens atuais, diferenças, conflitos ou dados que serão substituídos.
+- O fluxo MHBK valida senha/autenticidade AES-GCM, SHA-256 do conteúdo MHBK2, estrutura JSON, IDs/arrays, metadados de páginas, bytes de anexos, contagens do manifesto e conteúdo após gravação.
+- Antes da gravação, captura snapshots estritos do estado principal, documentos e holerites para tentar rollback.
+- Em caso de falha, o rollback pode ser incompleto se o estado anterior já estava corrompido ou se uma store falhar durante a reversão; o código registra e comunica esse estado explicitamente.
+- A restauração unificada substitui o estado principal e as stores de documentos e holerites; não é mesclagem.
+
+### 10.2 Lacuna corrigida nesta revisão
+A restauração MHBK não verificava explicitamente os indicadores persistentes de degradação do IndexedDB antes de iniciar a substituição. Como snapshots estritos leem somente dados persistidos, registros mantidos apenas em fallback temporário poderiam não fazer parte do snapshot confiável.
+
+Correção aplicada:
+- `restoreUnifiedEncryptedBackup()` agora interrompe a restauração antes de qualquer escrita se `idbDocsTemporary` ou `idbPayslipsTemporary` estiver ativo.
+- A mensagem orienta a recuperar/exportar os registros temporários antes de tentar restaurar outro backup.
+- Foram adicionados dois casos de regressão ao `test_backup_restore_faults.js`: fallback temporário de documentos e fallback temporário de holerites.
+- Os testes verificam ausência de gravações e preservação dos arrays de fallback.
+
+Commits:
+- `4bbd747d37bad79bb01bae0ac792a09cc1517b0b` — bloqueio preventivo em `backup.js`.
+- `fd82a0502a07ada7d5d35238bb8b1000cfaf62b2` — testes de regressão.
+
+**Status de validação:** GitHub Actions foi iniciado para o commit `fd82a0502a07ada7d5d35238bb8b1000cfaf62b2`; resultado ainda pendente nesta atualização. Não há validação manual Android desta alteração.
+
+### 10.3 Próximas lacunas
+1. Implementar prévia de restauração com contagens, categorias, anexos, conflitos e consequência de cada modo.
+2. Criar modo de mesclagem separado, com regras específicas por tipo de dado e tratamento de exclusões/tombstones; não concatenar listas genericamente.
+3. Definir cópia de segurança do estado atual antes da restauração, com recuperação testada e sem depender apenas do rollback em memória.
+4. Revisar o fluxo de restauração JSON legado para garantir que a interface também explique claramente seu alcance e risco de substituição.
+5. Verificar a relação entre fallbacks em memória, indicadores persistentes de degradação e snapshots em todos os caminhos de falha/recuperação.
