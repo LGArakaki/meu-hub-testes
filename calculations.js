@@ -766,7 +766,8 @@ function validateInvestmentCorporateAction(action, investment) {
     return { ok: false, reason: 'Tipo de evento corporativo não suportado nesta etapa.' };
   }
   const date = String(action.effectiveDate || '');
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(Date.parse(date + 'T00:00:00Z')) ||
+  const dateMatch = date.match(/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/);
+  if (!dateMatch || !Number.isFinite(Date.parse(date + 'T00:00:00Z')) ||
       new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) {
     return { ok: false, reason: 'Data efetiva do evento inválida.' };
   }
