@@ -119,6 +119,9 @@ function getDefaultState() {
       budgets: {},
       netWorthSnapshots: [],
       investmentEvents: [],
+      investmentOperations: [],
+      investmentQuotes: [],
+      investmentCorporateActions: [],
       cards: [],
       cardPurchases: [],
       cardInvoicePayments: [],
@@ -159,6 +162,9 @@ function migrateState(parsed) {
   if (!Array.isArray(fin.fxRates)) fin.fxRates = [];
   if (!Array.isArray(fin.netWorthSnapshots)) fin.netWorthSnapshots = [];
   if (!Array.isArray(fin.investmentEvents)) fin.investmentEvents = [];
+  if (!Array.isArray(fin.investmentOperations)) fin.investmentOperations = [];
+  if (!Array.isArray(fin.investmentQuotes)) fin.investmentQuotes = [];
+  if (!Array.isArray(fin.investmentCorporateActions)) fin.investmentCorporateActions = [];
   if (!Array.isArray(fin.cards)) fin.cards = [];
   if (!Array.isArray(fin.cardPurchases)) fin.cardPurchases = [];
   if (!Array.isArray(fin.cardInvoicePayments)) fin.cardInvoicePayments = [];
@@ -348,7 +354,7 @@ function validateStateStructure(obj) {
   if (!obj.finance || typeof obj.finance !== 'object' || Array.isArray(obj.finance)) return false;
   const financeArrays = [
     'fxRates', 'accounts', 'transactions', 'investments', 'otherAssets',
-    'debts', 'goals', 'netWorthSnapshots', 'investmentEvents', 'cards',
+    'debts', 'goals', 'netWorthSnapshots', 'investmentEvents', 'investmentOperations',\n    'investmentQuotes', 'investmentCorporateActions', 'cards',
     'cardPurchases', 'cardInvoicePayments', 'finHistory', 'trash'
   ];
   if (!financeArrays.every(key => Array.isArray(obj.finance[key]))) return false;
