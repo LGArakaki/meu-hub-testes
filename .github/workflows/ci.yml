@@ -48,6 +48,9 @@ jobs:
       - name: Run calculation tests
         run: node test_calculations.js
 
+      - name: Run investment portfolio and persistence tests
+        run: node --test tests/investment-*.test.js
+
       - name: Run storage and history tests
         run: node test_storage_history.js
 
