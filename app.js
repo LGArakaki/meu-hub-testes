@@ -1,6 +1,7 @@
 // Meu Hub - Inicialização, Navegação, Tema e PIN
 
 let confirmCallback = null;
+let confirmModalOriginalParent = null;
 
       function showToast(msg, type = 'info') {
         const container = document.getElementById('toast-container');
@@ -37,11 +38,31 @@ let confirmCallback = null;
         window.scrollTo(0, 0);
       }
 
-      function openConfirm(title, message, onConfirm) {
+      function openConfirm(title, message, onConfirm, parentModalId = null) {
+        const modal = document.getElementById('modal-confirm');
+        if (parentModalId) {
+          const parent = document.getElementById(parentModalId);
+          if (parent && modal.parentElement !== parent) {
+            if (!confirmModalOriginalParent) confirmModalOriginalParent = modal.parentElement;
+            parent.appendChild(modal);
+          }
+        } else if (confirmModalOriginalParent) {
+          confirmModalOriginalParent.appendChild(modal);
+          confirmModalOriginalParent = null;
+        }
         document.getElementById('confirm-title').textContent = title;
         document.getElementById('confirm-message').textContent = message;
         confirmCallback = onConfirm;
-        document.getElementById('modal-confirm').classList.remove('hidden');
+        modal.classList.remove('hidden');
+      }
+
+      function closeConfirmModal() {
+        const modal = document.getElementById('modal-confirm');
+        modal.classList.add('hidden');
+        if (confirmModalOriginalParent) {
+          confirmModalOriginalParent.appendChild(modal);
+          confirmModalOriginalParent = null;
+        }
       }
 
       function closeModal(id) {
@@ -298,12 +319,12 @@ let confirmCallback = null;
       // Custom Confirm Modal Handlers
       document.getElementById('btn-confirm-cancel').addEventListener('click', () => {
         confirmCallback = null;
-        closeModal('modal-confirm');
+        closeConfirmModal();
       });
       document.getElementById('btn-confirm-ok').addEventListener('click', () => {
         const cb = confirmCallback;
         confirmCallback = null;
-        closeModal('modal-confirm');
+        closeConfirmModal();
         if (cb) cb();
       });
 
