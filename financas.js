@@ -74,7 +74,10 @@
         const title = document.getElementById('fin-section-title');
         if (title) title.textContent = titles[tab] || '';
         if (tab === 'categorias') renderFinCategories();
-        if (tab === 'investimentos') renderFinInvestments();
+        if (tab === 'investimentos') {
+          renderFinInvestments();
+          renderFinEvolution();
+        }
         if (tab === 'metas') renderFinGoals();
         if (tab === 'calendario') renderFinCalendar();
         if (tab === 'holerites') renderFinPayslips();
