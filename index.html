@@ -2676,6 +2676,59 @@
     </div>
   </div>
 
+  <!-- Modal: Compra / Venda de Ativo em Bolsa -->
+  <div id="modal-market-investment-operation" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-3.5 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h3 id="market-op-title" class="font-bold text-slate-900 text-base">Registrar operação</h3>
+          <p class="text-[11px] text-slate-500">Registre uma compra ou venda já realizada na corretora.</p>
+        </div>
+        <button type="button" data-close-modal="modal-market-investment-operation" aria-label="Fechar" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="form-market-investment-operation" class="space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-2.5">
+          <label class="block">
+            <span class="block font-semibold text-slate-600 mb-1">Operação *</span>
+            <select id="market-op-side" required class="w-full border border-slate-300 rounded-xl px-3 py-2.5 bg-white">
+              <option value="buy">Compra</option>
+              <option value="sell">Venda</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="block font-semibold text-slate-600 mb-1">Data *</span>
+            <input type="date" id="market-op-date" required class="w-full border border-slate-300 rounded-xl px-3 py-2.5" />
+          </label>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <label class="block">
+            <span class="block font-semibold text-slate-600 mb-1">Quantidade *</span>
+            <input type="number" id="market-op-quantity" required min="0.00000001" step="any" inputmode="decimal" class="w-full border border-slate-300 rounded-xl px-3 py-2.5" />
+          </label>
+          <label class="block">
+            <span class="block font-semibold text-slate-600 mb-1">Preço unitário *</span>
+            <input type="number" id="market-op-price" required min="0.00000001" step="any" inputmode="decimal" class="w-full border border-slate-300 rounded-xl px-3 py-2.5" />
+          </label>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <label class="block">
+            <span class="block font-semibold text-slate-600 mb-1">Tarifas</span>
+            <input type="number" id="market-op-fees" min="0" step="any" value="0" inputmode="decimal" class="w-full border border-slate-300 rounded-xl px-3 py-2.5" />
+          </label>
+          <label class="block">
+            <span class="block font-semibold text-slate-600 mb-1">Impostos</span>
+            <input type="number" id="market-op-taxes" min="0" step="any" value="0" inputmode="decimal" class="w-full border border-slate-300 rounded-xl px-3 py-2.5" />
+          </label>
+        </div>
+        <p class="rounded-xl border border-indigo-100 bg-indigo-50 p-2.5 text-[11px] text-indigo-800">A moeda é definida pelo cadastro do ativo. Esta operação será registrada no histórico local; nenhuma ordem será enviada à corretora.</p>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" data-close-modal="modal-market-investment-operation" class="btn-secondary">Cancelar</button>
+          <button type="submit" class="btn-primary px-4 py-2 rounded-xl font-bold">Registrar operação</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal: Recuperação de Dados Corrompidos -->
   <div id="modal-data-recovery" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl space-y-3.5 text-sm">
@@ -3052,7 +3105,7 @@
     </div>
   </div>
 
-  <script src="financas.js?v=66"></script>
+  <script src="financas.js?v=67"></script>
   <script src="documentos.js?v=51"></script>
   <script src="app.js?v=53"></script>
 </body>
