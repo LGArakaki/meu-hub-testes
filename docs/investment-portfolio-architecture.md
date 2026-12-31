@@ -217,8 +217,12 @@ A consolidação entre moedas só deve ocorrer quando houver taxa cambial válid
 ## 11. Andamento registrado
 
 - **Contrato de arquitetura:** documentado nesta especificação.
-- **Núcleo puro inicial:** implementados `getInvestmentValuationMode`, `validateMarketInvestmentOperation` e `computeMarketInvestmentPosition` em `calculations.js`.
-- **Regras cobertas:** modo manual por padrão; compra/venda confirmada; validação de moeda, data, quantidade, tarifas e impostos; custo médio ponderado móvel; resultado realizado; cotação com moeda compatível; exclusão de operações anuladas.
-- **Testes sintéticos:** `tests/investment-portfolio.test.js` contém 7 testes. Os 7 cenários foram executados no ambiente de validação isolado e passaram. A execução pelo runner Node do repositório ainda não foi confirmada.
-- **Cache PWA:** versão do script e cache atualizadas para que o navegador não reutilize a versão anterior de `calculations.js`.
-- **Ainda não implementado:** interface de ticker/operações, persistência da nova coleção, adaptação do backup/lixeira, provedor de cotações e eventos corporativos. Essas etapas exigem integração coordenada e testes próprios.
+- **Núcleo puro:** implementados `getInvestmentValuationMode`, `validateMarketInvestmentOperation` e `computeMarketInvestmentPosition` em `calculations.js`.
+- **Persistência:** schema atualizado para `3.8`; `storage.js` cria e migra as coleções `investmentOperations`, `investmentQuotes` e `investmentCorporateActions`, mantendo `investmentEvents` legado.
+- **Validação do estado:** as quatro coleções são exigidas pelo validador do estado atual; estados antigos recebem arrays vazios na migração, sem apagar investimentos ou eventos existentes.
+- **Backup:** o validador JSON reconhece as novas coleções, continua aceitando backups anteriores que não as contêm e rejeita IDs duplicados dentro de cada coleção. O teste cobre validação do arquivo, não uma restauração completa ponta a ponta.
+- **Lixeira:** exclusão de ativo move operações, cotações e eventos corporativos vinculados junto com os eventos monetários; restauração versão 2 verifica vínculo com o ativo e colisões de IDs. Formato antigo da lixeira continua suportado.
+- **Testes:** 17 casos sintéticos passaram no harness isolado desta etapa: 7 do núcleo, 4 de migração/estado, 3 de backup e 3 de integração da lixeira. Os arquivos estão em `tests/investment-*.test.js`. A execução pelo runner Node/CI ainda não foi confirmada.
+- **Sintaxe:** `storage.js`, `calculations.js`, `backup.js` e `financas.js` passaram pela análise sintática JavaScript.
+- **Cache PWA:** referências dos scripts e cache atualizados para `storage.js?v=52`, `backup.js?v=50`, `financas.js?v=57` e cache `meu-hub-testes-v72`.
+- **Ainda não implementado:** interface de ticker/operações, integração com provedores de cotações, eventos corporativos automáticos e teste ponta a ponta de exportação/restauração. Não há conexão com corretora nem envio de ordens.
