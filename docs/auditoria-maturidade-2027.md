@@ -127,3 +127,35 @@ Nos casos da terceira categoria, a interface pode continuar a renderização ou 
 4. Depois, concluir o mapa de IndexedDB e a auditoria visual de backup/restauração.
 
 Nenhuma dessas correções funcionais foi aplicada nesta revisão. A mudança desta seção é documental e baseada nos trechos de código inspecionados.
+
+
+## 9. Backup em nuvem — decisão arquitetural inicial (2027-01-01)
+
+### 9.1 Estado atual confirmado por leitura estática
+- O backup unificado criptografado é montado em `createUnifiedEncryptedBackup()`, com AES-GCM, derivação PBKDF2 e formato MHBK2.
+- Após gerar o arquivo, o fluxo cria um `Blob` e aciona o download local com nome `.mhbk`.
+- O fluxo bloqueia a geração quando documentos ou holerites estão em armazenamento temporário, evitando declarar backup completo sem incluir esses dados.
+- O HTML carrega `backup.js` diretamente; não foi encontrado provedor Google Drive nem fluxo OAuth na lista de scripts inspecionada.
+- Portanto, a integração de nuvem não está implementada nesta revisão. A decisão é acrescentá-la como destino opcional do mesmo arquivo criptografado, sem retirar download/restauração local.
+
+### 9.2 Direção técnica aprovada para protótipo
+- Google Drive como primeiro provedor candidato, sem habilitar billing ou contratar serviços.
+- Começar por sincronização iniciada pelo usuário com sessão presente, evitando guardar refresh tokens no navegador.
+- Solicitar somente escopo OAuth mínimo compatível com criar/listar/baixar os arquivos próprios do aplicativo; avaliar `drive.file` e validar seu comportamento para pasta visível.
+- Preferir uma pasta visível no Meu Drive para que o usuário possa localizar e baixar manualmente os backups. `appDataFolder` é alternativa oculta e não oferece administração direta pela interface do Drive.
+- Upload somente do arquivo MHBK já criptografado; senha e chave não são enviadas à nuvem.
+- Confirmar o resultado do upload antes de atualizar estado para sincronizado; falhas não podem invalidar nem apagar a cópia local.
+- Manter histórico de versões e evitar substituir o único backup remoto íntegro.
+
+### 9.3 Limite de arquitetura que precisa permanecer explícito
+O fluxo web de autorização simples depende da presença/ação do usuário e de tokens de acesso temporários. A documentação atual do Google recomenda Authorization Code para maior segurança e acesso offline, mas esse fluxo requer endpoint backend e armazenamento seguro de refresh tokens. Logo, sincronização agendada quando o Meu Hub está fechado não integra o protótipo sem backend. Qualquer infraestrutura adicional deve passar por avaliação de custo, segurança e autorização explícita.
+
+### 9.4 Próximos passos técnicos
+1. Fechar auditoria do caminho local de backup/restauração, incluindo prévia de impacto e cobertura de stores.
+2. Definir uma interface de provedor de armazenamento independente de Google Drive.
+3. Prototipar OAuth e upload/download com dados sintéticos e conta de teste.
+4. Testar expiração/revogação de token, quota, falta de rede, duplicidade, integridade e recuperação em outro navegador.
+5. Rever CSP e política de armazenamento de tokens antes de integrar a UI.
+6. Não publicar nem habilitar integração para dados reais até revisão de segurança e autorização do usuário.
+
+**Status:** decisão e requisitos documentados; nenhuma chamada OAuth, upload remoto, criação de projeto Google Cloud ou alteração funcional foi realizada.
