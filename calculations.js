@@ -754,6 +754,65 @@ function computeMarketInvestmentPosition(investment, operations = [], quote = nu
   };
 }
 
+function validateInvestmentCorporateAction(action, investment) {
+  if (!action || typeof action !== 'object' || !investment || typeof investment !== 'object' || !investment.id) {
+    return { ok: false, reason: 'Evento corporativo ou ativo inválido.' };
+  }
+  if (getInvestmentValuationMode(investment) !== 'market' || action.investmentId !== investment.id) {
+    return { ok: false, reason: 'O evento deve estar vinculado ao ativo negociado correto.' };
+  }
+  const allowedTypes = ['split', 'reverse_split', 'bonus'];
+  if (!allowedTypes.includes(String(action.type || '').toLowerCase())) {
+    return { ok: false, reason: 'Tipo de evento corporativo não suportado nesta etapa.' };
+  }
+  const date = String(action.effectiveDate || '');
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(Date.parse(date + 'T00:00:00Z')) ||
+      new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) {
+    return { ok: false, reason: 'Data efetiva do evento inválida.' };
+  }
+  const factor = Number(action.factor);
+  if (!Number.isFinite(factor) || factor <= 0 || factor > 1000000) {
+    return { ok: false, reason: 'O fator do evento deve ser positivo e válido.' };
+  }
+  if (action.status && !['pending', 'confirmed', 'applied', 'void'].includes(String(action.status).toLowerCase())) {
+    return { ok: false, reason: 'Estado do evento corporativo inválido.' };
+  }
+  return { ok: true, factor, type: String(action.type).toLowerCase(), effectiveDate: date };
+}
+
+function previewInvestmentCorporateAction(action, investment, position) {
+  const validation = validateInvestmentCorporateAction(action, investment);
+  if (!validation.ok) return { ok: false, reason: validation.reason };
+  if (!position || position.positionIntegrity !== true || !Number.isFinite(Number(position.quantity)) ||
+      !Number.isFinite(Number(position.costBasis)) || Number(position.quantity) < 0 || Number(position.costBasis) < 0) {
+    return { ok: false, reason: 'Não é possível simular o evento com uma posição inconsistente ou incompleta.' };
+  }
+  if (String(action.status || 'pending').toLowerCase() === 'void') {
+    return { ok: false, reason: 'Um evento anulado não pode ser simulado.' };
+  }
+  const beforeQuantity = Number(position.quantity);
+  const afterQuantity = beforeQuantity * validation.factor;
+  if (!Number.isFinite(afterQuantity)) return { ok: false, reason: 'A quantidade resultante excede o limite numérico.' };
+  const costBasis = Number(position.costBasis);
+  return {
+    ok: true,
+    previewOnly: true,
+    requiresConfirmation: true,
+    eventId: action.id || null,
+    eventType: validation.type,
+    effectiveDate: validation.effectiveDate,
+    factor: validation.factor,
+    beforeQuantity,
+    afterQuantity,
+    costBasisBefore: costBasis,
+    costBasisAfter: costBasis,
+    averageCostBefore: beforeQuantity > 0 ? costBasis / beforeQuantity : null,
+    averageCostAfter: afterQuantity > 0 ? costBasis / afterQuantity : null,
+    fractionalQuantity: Math.abs(afterQuantity - Math.trunc(afterQuantity)) > 1e-8 ? afterQuantity - Math.trunc(afterQuantity) : 0,
+    note: 'Simulação matemática. Não altera operações, posição, custo, proventos ou histórico.'
+  };
+}
+
 function getLatestInvestmentQuote(fin = {}, investment, refDate = new Date()) {
   if (!investment || !investment.id) return null;
   const expectedCurrencyRaw = investment.quoteCurrency || investment.currency || 'JPY';
