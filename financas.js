@@ -555,9 +555,9 @@
                 <div class="flex items-center gap-1.5 shrink-0">
                   <span class="font-bold text-slate-900 text-sm tabular-nums money-val">${inv.currentValue === null ? '—' : formatCurrency(inv.currentValue, cur)}</span>
                   ${inv.archived
-                    ? `<button type="button" data-unarchive-inv="${esc(inv.id)}" title="Reativar investimento" aria-label="Reativar investimento" class="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg"><i data-lucide="rotate-ccw" class="w-4 h-4"></i></button>`
-                    : `<button type="button" data-archive-inv="${esc(inv.id)}" title="Arquivar investimento" aria-label="Arquivar investimento" class="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg"><i data-lucide="archive" class="w-4 h-4"></i></button>`}
-                  <button type="button" data-del-inv="${esc(inv.id)}" title="Mover para lixeira" aria-label="Mover investimento para lixeira" class="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    ? `<button type="button" data-unarchive-inv="${esc(inv.id)}" title="Reativar investimento" aria-label="Reativar investimento" class="w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation text-indigo-600 hover:bg-indigo-50 active:bg-indigo-100 rounded-xl"><i data-lucide="rotate-ccw" class="w-5 h-5 pointer-events-none"></i></button>`
+                    : `<button type="button" data-archive-inv="${esc(inv.id)}" title="Arquivar investimento" aria-label="Arquivar investimento" class="w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation text-slate-500 hover:bg-slate-100 active:bg-slate-200 rounded-xl"><i data-lucide="archive" class="w-5 h-5 pointer-events-none"></i></button>`}
+                  <button type="button" data-del-inv="${esc(inv.id)}" title="Mover para lixeira" aria-label="Mover investimento para lixeira" class="w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation text-rose-500 hover:bg-rose-50 active:bg-rose-100 rounded-xl"><i data-lucide="trash-2" class="w-5 h-5 pointer-events-none"></i></button>
                 </div>
               </div>`;
             }).join('');
