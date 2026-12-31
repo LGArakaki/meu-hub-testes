@@ -787,11 +787,17 @@ function getLatestInvestmentQuote(fin = {}, investment, refDate = new Date()) {
     : (selected.maxAgeMinutes !== undefined && selected.maxAgeMinutes !== null && selected.maxAgeMinutes !== ''
       ? Number(selected.maxAgeMinutes) * 60 * 1000
       : NaN);
-  const hasMaxAge = Number.isFinite(maxAgeMsRaw) && maxAgeMsRaw >= 0;
+  const hasMaxAgeField = selected.maxAgeMs !== undefined && selected.maxAgeMs !== null && selected.maxAgeMs !== '' ||
+    selected.maxAgeMinutes !== undefined && selected.maxAgeMinutes !== null && selected.maxAgeMinutes !== '';
+  const hasMaxAge = hasMaxAgeField && Number.isFinite(maxAgeMsRaw) && maxAgeMsRaw >= 0;
   const hasInvalidExpiry = Boolean(selected.staleAfter) && !Number.isFinite(staleAfterTime);
+  const hasInvalidMaxAge = hasMaxAgeField && !hasMaxAge;
+  const cannotVerifyMaxAge = hasMaxAge && !Number.isFinite(observedTime);
   const isExpired = (Number.isFinite(staleAfterTime) && reference > staleAfterTime) ||
     (hasMaxAge && Number.isFinite(observedTime) && reference - observedTime > maxAgeMsRaw);
-  const status = selectedStatus === 'stale' || hasInvalidExpiry || isExpired ? 'stale' : selectedStatus;
+  const status = selectedStatus === 'stale' || hasInvalidExpiry || hasInvalidMaxAge || cannotVerifyMaxAge || isExpired
+    ? 'stale'
+    : selectedStatus;
   return {
     ...selected,
     isValid: true,
