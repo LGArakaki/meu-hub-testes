@@ -924,7 +924,6 @@
       document.getElementById('btn-nav-financas').addEventListener('click', openFinanceHub);
       document.getElementById('btn-fin-nav-ponto').addEventListener('click', closeFinanceHubToPonto);
       document.getElementById('btn-fin-nav-financas').addEventListener('click', openFinanceHub);
-      document.getElementById('btn-fin-open-drawer').addEventListener('click', () => openDrawer());
       document.getElementById('drawer-go-financas').addEventListener('click', () => { closeDrawer(); openFinanceHub(); });
 
       // A navegação das áreas financeiras é delegada globalmente em app.js.
