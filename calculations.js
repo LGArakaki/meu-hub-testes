@@ -715,8 +715,11 @@ function computeMarketInvestmentPosition(investment, operations = [], quote = nu
   const quotePrice = quote && quote.isValid !== false && quote.valid !== false ? Number(quote.price) : NaN;
   const quoteCurrency = isSupportedCurrencyCode(quoteCurrencyRaw) ? normalizeCurrencyCode(quoteCurrencyRaw) : null;
   const quoteUsable = isSupportedCurrencyCode(expectedCurrencyRaw) && Number.isFinite(quotePrice) && quotePrice > 0 && quoteCurrency === normalizedCurrency;
-  const marketValue = quoteUsable ? quantity * quotePrice : null;
-  const costBasisComplete = investment.costBasisComplete === true;
+  // Any invalid operation makes the reconstructed position incomplete. Keep the
+  // valid-operation subtotal for diagnostics, but fail closed for valuation and returns.
+  const positionIntegrity = invalidOperations.length === 0;
+  const marketValue = quoteUsable && positionIntegrity ? quantity * quotePrice : null;
+  const costBasisComplete = investment.costBasisComplete === true && positionIntegrity;
   const unrealizedGain = marketValue !== null && costBasisComplete ? marketValue - costBasis : null;
   const totalGain = unrealizedGain !== null ? realizedGain + unrealizedGain : null;
   const profitabilityPct = totalGain !== null && grossAcquisitionCost > 0
@@ -733,8 +736,9 @@ function computeMarketInvestmentPosition(investment, operations = [], quote = nu
     netSaleProceeds,
     averageCost: quantity > 0 && costBasisComplete ? averageCost : null,
     costBasisComplete,
+    positionIntegrity,
     marketValue,
-    quotePrice: quoteUsable ? quotePrice : null,
+    quotePrice: quoteUsable && positionIntegrity ? quotePrice : null,
     quoteCurrency: quoteUsable ? quoteCurrency : null,
     quoteSource: quote && quoteUsable ? (quote.source || null) : null,
     quoteObservedAt: quote && quoteUsable ? (quote.observedAt || null) : null,
