@@ -1497,6 +1497,8 @@ if (typeof module !== 'undefined' && module.exports) {
     getInvestmentValuationMode,
     validateMarketInvestmentOperation,
     computeMarketInvestmentPosition,
+    validateInvestmentCorporateAction,
+    previewInvestmentCorporateAction,
     getLatestInvestmentQuote,
     getInvestmentValuationSnapshot,
     computeInvestmentPortfolioSummary,
