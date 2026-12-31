@@ -814,6 +814,92 @@ function previewInvestmentCorporateAction(action, investment, position) {
   };
 }
 
+
+function replayMarketInvestmentHistory(investment, operations = [], corporateActions = []) {
+  if (!investment || getInvestmentValuationMode(investment) !== 'market') {
+    return { ok: false, positionIntegrity: false, reason: 'O replay exige um ativo negociado em mercado.' };
+  }
+  const sourceOperations = Array.isArray(operations) ? operations : [];
+  const sourceActions = Array.isArray(corporateActions) ? corporateActions : [];
+  const relevantOperations = sourceOperations.filter(item => item && item.investmentId === investment.id);
+  const relevantActions = sourceActions.filter(item => item && item.investmentId === investment.id);
+  const activeActions = relevantActions.filter(item => !['pending', 'void'].includes(String(item.status || 'pending').toLowerCase()));
+  const invalidActions = [];
+  const validActions = [];
+
+  activeActions.forEach(action => {
+    const validation = validateInvestmentCorporateAction(action, investment);
+    if (!validation.ok) {
+      invalidActions.push({ id: action.id || null, reason: validation.reason });
+      return;
+    }
+    if (!action.id) {
+      invalidActions.push({ id: null, reason: 'Evento corporativo sem identificador estável.' });
+      return;
+    }
+    validActions.push({ ...action, factor: validation.factor, effectiveDate: validation.effectiveDate });
+  });
+
+  const seenActionIds = new Set();
+  validActions.forEach(action => {
+    if (seenActionIds.has(action.id)) invalidActions.push({ id: action.id, reason: 'Identificador de evento corporativo duplicado.' });
+    seenActionIds.add(action.id);
+  });
+  if (invalidActions.length) {
+    return { ok: false, positionIntegrity: false, invalidActions, reason: 'Há eventos corporativos inválidos; a posição foi bloqueada para revisão.' };
+  }
+
+  const sortedActions = validActions.slice().sort((a, b) =>
+    a.effectiveDate.localeCompare(b.effectiveDate) ||
+    (Number(a.sequence) || 0) - (Number(b.sequence) || 0) ||
+    String(a.id).localeCompare(String(b.id))
+  );
+  const sortedOperations = relevantOperations.slice().sort((a, b) =>
+    String(a.tradeDate || '').localeCompare(String(b.tradeDate || '')) ||
+    (Number(a.sequence) || 0) - (Number(b.sequence) || 0) ||
+    String(a.id || '').localeCompare(String(b.id || ''))
+  );
+
+  const ambiguousDates = new Set();
+  sortedActions.forEach(action => {
+    if (sortedOperations.some(operation => operation.tradeDate === action.effectiveDate &&
+        operation.sequence === undefined && action.sequence === undefined)) {
+      ambiguousDates.add(action.effectiveDate);
+    }
+  });
+  if (ambiguousDates.size) {
+    return { ok: false, positionIntegrity: false, invalidActions: [], reason: 'Há operações e eventos na mesma data sem sequência explícita; informe a ordem cronológica para evitar ambiguidade.', ambiguousDates: Array.from(ambiguousDates) };
+  }
+
+  const transformedOperations = sortedOperations.map(operation => {
+    const operationDate = String(operation.tradeDate || '');
+    const laterFactor = sortedActions.reduce((factor, action) =>
+      action.effectiveDate > operationDate ? factor * action.factor : factor, 1);
+    if (!Number.isFinite(laterFactor) || laterFactor <= 0) {
+      return { ...operation, quantity: NaN };
+    }
+    return {
+      ...operation,
+      quantity: Number(operation.quantity) * laterFactor,
+      unitPrice: Number(operation.unitPrice) / laterFactor
+    };
+  });
+
+  const position = computeMarketInvestmentPosition(investment, transformedOperations);
+  if (position.positionIntegrity !== true) {
+    return { ok: false, positionIntegrity: false, position, invalidActions: [], reason: 'O histórico de operações é inconsistente após o replay cronológico.' };
+  }
+  return {
+    ok: true,
+    positionIntegrity: true,
+    position,
+    appliedActionIds: sortedActions.map(action => action.id),
+    ignoredPendingActionIds: relevantActions.filter(action => String(action.status || 'pending').toLowerCase() === 'pending').map(action => action.id || null),
+    ignoredVoidedActionIds: relevantActions.filter(action => String(action.status || '').toLowerCase() === 'void').map(action => action.id || null),
+    note: 'Replay matemático somente de eventos confirmados/aplicados. O histórico original não é alterado.'
+  };
+}
+
 function getLatestInvestmentQuote(fin = {}, investment, refDate = new Date()) {
   if (!investment || !investment.id) return null;
   const expectedCurrencyRaw = investment.quoteCurrency || investment.currency || 'JPY';
