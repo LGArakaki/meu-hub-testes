@@ -205,6 +205,19 @@ A consolidação entre moedas só deve ocorrer quando houver taxa cambial válid
 - Valores em moedas distintas não são somados sem conversão válida.
 - Nenhum teste usa credenciais ou dados financeiros reais.
 
+## 9.1 Replay cronológico inicial de eventos corporativos
+
+Foi adicionada a função pura `replayMarketInvestmentHistory(investment, operations, corporateActions)`, ainda sem ligação à interface nem persistência de aplicação:
+
+- Considera somente eventos com estado `confirmed` ou `applied`; eventos `pending` e `void` são ignorados e identificados no retorno.
+- O fator é multiplicador total de quantidade: split 2:1 usa `2`; reverse split 1:2 usa `0.5`; bonificação de 10% usa `1.1`.
+- Para operações anteriores ao evento, ajusta matematicamente quantidade e preço unitário em sentidos inversos, preservando o custo monetário; operações posteriores permanecem nas unidades vigentes após o evento.
+- Quando evento e operação ocorrem na mesma data, exige `sequence` numérica em ambos para determinar a ordem; sem isso, bloqueia o replay.
+- Evento confirmado/aplicado inválido, identificador ausente ou duplicado bloqueia o resultado. Operações inválidas também deixam a posição inconsistente.
+- Não altera as coleções de origem, não grava snapshots, não cria eventos compensatórios e não executa liquidação de frações. É um cálculo derivado, não uma aplicação operacional auditada.
+
+Testes adicionados cobrem split entre compras, preservação do custo, exclusão de eventos pendentes/anulados e bloqueio de evento inválido ou sequência ambígua. O replay ainda precisa de revisão para regras específicas de mercado e de testes adicionais para vendas antes/depois do evento, múltiplos eventos encadeados, bônus e frações antes de qualquer integração à UI.
+
 ## 10. Fora do escopo desta etapa
 
 - Execução de ordens ou conexão com corretoras.
