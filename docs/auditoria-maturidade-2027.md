@@ -83,3 +83,47 @@ Isto comprova que as etapas desse workflow passaram para o commit ao qual a exec
 Não implementar uma nova Central de Atenção nem ampliar relatórios antes de concluir o mapa de integração e confirmar a qualidade das fontes de dados. A prioridade é corrigir riscos confirmados, não adicionar complexidade.
 
 **Estado desta entrega:** documentação de auditoria criada com achados sustentados por leitura de arquivos e configuração de CI. Nenhuma alteração funcional, migração de dados ou publicação foi realizada.
+
+
+## 7. Mapa inicial dos caminhos de persistência
+
+### 7.1 Estado principal
+
+O HTML carrega `verified_storage_commit.js?v=2` antes de `storage.js?v=52`. A função global `saveState()` serializa e valida a estrutura, verifica conflito com o último valor conhecido e delega a gravação a `MeuHubVerifiedStorageCommit.commit()`. O primitive faz escrita, leitura de confirmação e rollback condicional quando a gravação falha.
+
+**Classificação:** caminho principal de gravação é verificado por read-back e rollback condicional. Isto não é criptografia em repouso e não fornece compare-and-swap atômico entre abas; o próprio módulo documenta a janela de corrida residual do localStorage.
+
+### 7.2 Infraestrutura presente, mas não ligada ao aplicativo
+
+- `encrypted_state_repository.js`: implementa repositório assíncrono versionado, com fila e revisão esperada; não aparece entre os scripts carregados no trecho final de `index.html`.
+- `async_state_coordinator.js`: implementa transação sobre draft, persistência antes de publicar estado e bloqueio após falha; o cabeçalho do módulo declara expressamente que não está ligado à UI.
+- `vault.js` e `vault_codec.js`: infraestrutura criptográfica e codec isolados, sem migração dos stores atuais.
+
+**Classificação:** experimental/não integrado. Não contar esses módulos como proteção ativa do usuário.
+
+### 7.3 Chamadores de `saveState()`
+
+A inspeção encontrou uma mistura de padrões:
+
+- **Verifica o resultado e trata falha:** cadastro/edição de empresa em `ponto.js` (trecho em torno da linha 1493); restauração/reset protegido em `storage.js`; `atomicStateUpdate()` restaura o snapshot em memória quando `saveState()` falha.
+- **Usa `atomicStateUpdate()`:** cadastro de holerite manual em `financas.js` (em torno da linha 3770), entre outros fluxos que precisam ser inventariados.
+- **Chama e ignora o retorno:** configurações gerais, carregamento de dados de demonstração e reset de Finanças em `app.js` (em torno das linhas 197, 226, 240 e 261); início/fim de ponto e duplicação de registro em `ponto.js` (exemplos em torno das linhas 1049, 1104, 1596 e 1612); alteração do prazo de alertas de documentos em `documentos.js` (em torno da linha 946).
+
+Nos casos da terceira categoria, a interface pode continuar a renderização ou exibir mensagem de sucesso mesmo se `saveState()` retornar `false`. Isto é uma lacuna de feedback/consistência a corrigir. O risco concreto é informar que uma ação foi salva quando a gravação foi bloqueada por conflito, estado corrompido ou falha de armazenamento. A inspeção estática ainda não demonstra perda permanente: em alguns fluxos o estado modificado pode continuar apenas em memória até recarregar.
+
+**Ação recomendada:** padronizar os chamadores para verificar o retorno e só exibir sucesso/fechar formulário depois de confirmação. Em fluxos que alteram estado antes de salvar, restaurar snapshot ou usar `atomicStateUpdate()` quando a semântica permitir. Não fazer substituição global automática: ações complexas e mutações com efeitos secundários exigem revisão individual.
+
+### 7.4 Stores IndexedDB
+
+`storage.js` implementa stores separados para anexos de holerites e documentos, transações IndexedDB e flags de armazenamento degradado. Existem caminhos de fallback em memória para indisponibilidade temporária. Os chamadores de anexos de holerites em `ponto.js` e `documentos.js` verificam `saveResult.ok` e sinalizam quando o registro ficou temporário.
+
+**Pendente:** mapear todas as operações de documentos/holerites (criar, editar, excluir, mover para lixeira, restaurar e backup) e comprovar que cada chamada aguarda a transação e diferencia persistência durável de fallback temporário. O levantamento atual não é suficiente para declarar cobertura integral.
+
+## 8. Próximo lote de correções proposto
+
+1. Corrigir primeiro os chamadores de `saveState()` que ignoram o retorno e exibem sucesso prematuro.
+2. Acrescentar testes de regressão que simulem `saveState() === false` e verifiquem que não há toast de sucesso, fechamento indevido do formulário ou estado inconsistente.
+3. Revisar as mutações de Ponto para confirmar rollback em falha, priorizando entrada/saída e duplicação.
+4. Depois, concluir o mapa de IndexedDB e a auditoria visual de backup/restauração.
+
+Nenhuma dessas correções funcionais foi aplicada nesta revisão. A mudança desta seção é documental e baseada nos trechos de código inspecionados.
