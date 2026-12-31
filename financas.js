@@ -722,6 +722,11 @@
           const inv = (state.finance.investments || []).find(x => x.id === addMarketOp.dataset.addMarketOperation);
           if (!inv || inv.valuationMode !== 'market') return;
           const form = document.getElementById('form-market-investment-operation');
+          const operationModal = document.getElementById('modal-market-investment-operation');
+          if (!form || !operationModal) {
+            showToast('O formulário de operações não está disponível nesta versão. Atualize o aplicativo e tente novamente.', 'error');
+            return;
+          }
           form.dataset.investmentId = inv.id;
           document.getElementById('market-op-title').textContent = `Operação · ${inv.name}`;
           document.getElementById('market-op-date').value = new Date().toISOString().slice(0, 10);
@@ -732,7 +737,8 @@
         }
       });
 
-      document.getElementById('form-market-investment-operation').addEventListener('submit', (e) => {
+      const marketOperationForm = document.getElementById('form-market-investment-operation');
+      if (marketOperationForm) marketOperationForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const form = e.currentTarget;
         const investmentId = form.dataset.investmentId;
