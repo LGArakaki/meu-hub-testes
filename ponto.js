@@ -1034,6 +1034,7 @@
         nextStart.setDate(nextStart.getDate() + 1);
         const nextEnd = new Date(orig.end);
         nextEnd.setDate(nextEnd.getDate() + 1);
+        const previousState = JSON.parse(JSON.stringify(state));
         state.records.push({
           id: `r_${Date.now()}`,
           companyId: orig.companyId,
@@ -1046,7 +1047,10 @@
           note: orig.note || ''
         });
         logHistory(orig.companyId, 'Duplicação', `Duplicado para ${toLocalInputValue(nextStart).slice(0, 10)}`, null, state.records[state.records.length - 1].id);
-        saveState();
+        if (!saveState()) {
+          state = previousState;
+          return;
+        }
         renderCompanyView();
         showToast('Registro duplicado para o dia seguinte!', 'success');
       }
@@ -1096,12 +1100,16 @@
         if (restBtn) {
           const h = (state.history || []).find(x => x.id === restBtn.dataset.restoreHistory);
           if (!h || !h.snapshotBefore) return;
+          const previousState = JSON.parse(JSON.stringify(state));
           const snap = JSON.parse(JSON.stringify(h.snapshotBefore));
           const idx = state.records.findIndex(r => r.id === snap.id);
           if (idx !== -1) state.records[idx] = snap;
           else state.records.push(snap);
           logHistory(activeCompanyId, 'Restauração', `Restaurado registro de ${snap.start.slice(0, 10)}`, null, snap.id);
-          saveState();
+          if (!saveState()) {
+            state = previousState;
+            return;
+          }
           renderCompanyView();
           renderHistoryModal();
           showToast('Registro restaurado!', 'success');
@@ -1266,9 +1274,13 @@
         if (delPayBtn) {
           const id = delPayBtn.dataset.deletePayment;
           openConfirm('Excluir pagamento', 'Deseja remover este registro de pagamento?', () => {
+            const previousState = JSON.parse(JSON.stringify(state));
             state.payments = state.payments.filter(p => p.id !== id);
             if (state.finance && Array.isArray(state.finance.transactions)) { state.finance.transactions = state.finance.transactions.filter(t => t.linkedPaymentId !== id); }
-            saveState();
+            if (!saveState()) {
+              state = previousState;
+              return;
+            }
             renderPaymentsTab();
             showToast('Pagamento removido.');
           });
@@ -1581,6 +1593,7 @@
         const nowStr = toLocalInputValue(new Date());
 
         if (!activeRec) {
+          const previousState = JSON.parse(JSON.stringify(state));
           const newRec = {
             id: `r_${Date.now()}`,
             companyId: comp.id,
@@ -1593,23 +1606,32 @@
           };
           state.records.push(newRec);
           logHistory(comp.id, 'Entrada', `Ponto iniciado em ${nowStr.replace('T', ' ')}`, null, newRec.id);
-          saveState();
+          if (!saveState()) {
+            state = previousState;
+            return;
+          }
           renderCompanyView();
           showToast('Entrada registrada!', 'success');
         } else {
           openConfirm('Registrar saída', `Deseja encerrar o ponto em aberto na empresa ${esc(comp.name)}?`, () => {
-            const snap = JSON.parse(JSON.stringify(activeRec));
-            activeRec.end = nowStr;
-            if (!activeRec.rateSnapshot) activeRec.rateSnapshot = buildRateSnapshot(comp);
-            const totalMin = Math.max(0, Math.round((new Date(nowStr) - new Date(activeRec.start)) / 60000));
-            const bNorm = activeRec.breakNormalMin !== undefined ? activeRec.breakNormalMin : (activeRec.breakMin || 0);
+            const previousState = JSON.parse(JSON.stringify(state));
+            const currentRec = state.records.find(r => r.id === activeRec.id);
+            if (!currentRec) return;
+            const snap = JSON.parse(JSON.stringify(currentRec));
+            currentRec.end = nowStr;
+            if (!currentRec.rateSnapshot) currentRec.rateSnapshot = buildRateSnapshot(comp);
+            const totalMin = Math.max(0, Math.round((new Date(nowStr) - new Date(currentRec.start)) / 60000));
+            const bNorm = currentRec.breakNormalMin !== undefined ? currentRec.breakNormalMin : (currentRec.breakMin || 0);
             const normalSpan = getNormalLimitMinutes(comp) + bNorm;
-            const defExtraBreak = activeRec.shift === 'night' ? (comp.breakNightExtraMin ?? 0) : (comp.breakDayExtraMin ?? 0);
+            const defExtraBreak = currentRec.shift === 'night' ? (comp.breakNightExtraMin ?? 0) : (comp.breakDayExtraMin ?? 0);
             if (totalMin - normalSpan > defExtraBreak && defExtraBreak > 0) {
-              activeRec.breakExtraMin = defExtraBreak;
+              currentRec.breakExtraMin = defExtraBreak;
             }
-            logHistory(comp.id, 'Saída', `Ponto encerrado em ${nowStr.replace('T', ' ')}`, snap, activeRec.id);
-            saveState();
+            logHistory(comp.id, 'Saída', `Ponto encerrado em ${nowStr.replace('T', ' ')}`, snap, currentRec.id);
+            if (!saveState()) {
+              state = previousState;
+              return;
+            }
             renderCompanyView();
             showToast('Saída registrada!', 'success');
           });
@@ -1667,6 +1689,7 @@
           hasReportPhoto: existingRec ? Boolean(existingRec.hasReportPhoto) : false,
           note: document.getElementById('rec-note').value.trim()
         };
+        const previousState = JSON.parse(JSON.stringify(state));
         if (id) {
           const idx = state.records.findIndex(r => r.id === id);
           if (idx !== -1) {
@@ -1677,7 +1700,10 @@
           state.records.push(payload);
           logHistory(activeCompanyId, 'Criação', `Criado registro manual em ${startVal.slice(0, 10)}`, null, payload.id);
         }
-        saveState();
+        if (!saveState()) {
+          state = previousState;
+          return;
+        }
         if (pendingModalPhotoRemoved && id) {
           removeDailyReportPhoto(id).then(() => renderCompanyView());
           pendingModalPhotoRemoved = false;
@@ -1754,6 +1780,7 @@
         const payDate = document.getElementById('pay-date').value;
         const payAmt = Number(document.getElementById('pay-amount').value) || 0;
         const payNote = document.getElementById('pay-note').value.trim();
+        const previousState = JSON.parse(JSON.stringify(state));
         state.payments.push({ id: payId, companyId: activeCompanyId, date: payDate, amount: payAmt, note: payNote });
 
         if (document.getElementById('pay-sync-fin').checked) {
@@ -1773,7 +1800,10 @@
           });
         }
 
-        saveState();
+        if (!saveState()) {
+          state = previousState;
+          return;
+        }
         closeModal('modal-payment');
         renderPaymentsTab();
         showToast('Pagamento registrado!', 'success');
@@ -1804,20 +1834,25 @@
 
       document.getElementById('form-add-dependent').addEventListener('submit', (e) => {
         e.preventDefault();
+        const previousState = JSON.parse(JSON.stringify(state));
         state.dependents = state.dependents || [];
         state.dependents.push({
           id: `dep_${Date.now()}`,
           name: document.getElementById('dep-name').value.trim(),
           relation: document.getElementById('dep-relation').value
         });
+        if (!saveState()) {
+          state = previousState;
+          return;
+        }
         document.getElementById('dep-name').value = '';
-        saveState();
         renderFinanceModal();
         showToast('Dependente adicionado!', 'success');
       });
 
       document.getElementById('form-add-expense').addEventListener('submit', (e) => {
         e.preventDefault();
+        const previousState = JSON.parse(JSON.stringify(state));
         state.expenses = state.expenses || [];
         const dueRaw = document.getElementById('exp-due-day') ? Number(document.getElementById('exp-due-day').value) : 0;
         state.expenses.push({
@@ -1828,10 +1863,13 @@
           dueDay: dueRaw >= 1 && dueRaw <= 31 ? dueRaw : null,
           amount: Number(document.getElementById('exp-amount').value) || 0
         });
+        if (!saveState()) {
+          state = previousState;
+          return;
+        }
         document.getElementById('exp-name').value = '';
         document.getElementById('exp-amount').value = '';
         if (document.getElementById('exp-due-day')) document.getElementById('exp-due-day').value = '';
-        saveState();
         renderFinanceModal();
         showToast('Despesa adicionada!', 'success');
       });
@@ -2556,8 +2594,12 @@
         }
         const delBtn = e.target.closest('[data-del-conf]');
         if (delBtn) {
+          const previousState = JSON.parse(JSON.stringify(state));
           state.paymentConferences = (state.paymentConferences || []).filter(c => c.id !== delBtn.dataset.delConf);
-          saveState();
+          if (!saveState()) {
+            state = previousState;
+            return;
+          }
           renderPaymentConferencesList();
           showToast('Conferência removida.');
         }
