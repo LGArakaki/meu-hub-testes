@@ -8,7 +8,9 @@ const {
   isSupportedCurrencyCode,
   getInvestmentValuationSnapshot,
   computeInvestmentPortfolioSummary,
-  computeNetWorthSummary
+  computeNetWorthSummary,
+  validateInvestmentCorporateAction,
+  previewInvestmentCorporateAction
 } = require('../calculations.js');
 
 const asset = {
@@ -231,6 +233,47 @@ test('market net worth groups valuation by quote currency, not legacy currency',
   const summary = computeNetWorthSummary(finance, 'JPY', new Date('2026-01-16T00:00:00Z'));
   assert.equal(summary.investmentsByCurr.USD, 24);
   assert.equal(summary.investmentsByCurr.JPY, undefined);
+});
+
+test('valida e simula desdobramento sem alterar custo total', () => {
+  const position = computeMarketInvestmentPosition(asset, [operation('split-buy', 'buy', 10, 20)]);
+  const action = { id: 'split-2x', investmentId: asset.id, type: 'split', effectiveDate: '2026-02-01', factor: 2, status: 'pending' };
+  const result = previewInvestmentCorporateAction(action, asset, position);
+  assert.equal(validateInvestmentCorporateAction(action, asset).ok, true);
+  assert.equal(result.ok, true);
+  assert.equal(result.previewOnly, true);
+  assert.equal(result.requiresConfirmation, true);
+  assert.equal(result.beforeQuantity, 10);
+  assert.equal(result.afterQuantity, 20);
+  assert.equal(result.costBasisBefore, 200);
+  assert.equal(result.costBasisAfter, 200);
+  assert.equal(result.averageCostAfter, 10);
+  assert.equal(computeMarketInvestmentPosition(asset, [operation('split-buy', 'buy', 10, 20)]).quantity, 10);
+});
+
+test('simulação de grupamento preserva custo e expõe fração sem arredondar', () => {
+  const position = computeMarketInvestmentPosition(asset, [operation('reverse-buy', 'buy', 15, 10)]);
+  const result = previewInvestmentCorporateAction({
+    id: 'reverse-2-for-3', investmentId: asset.id, type: 'reverse_split',
+    effectiveDate: '2026-02-01', factor: 1 / 3, status: 'pending'
+  }, asset, position);
+  assert.equal(result.ok, true);
+  assert.equal(result.afterQuantity, 5);
+  assert.equal(result.costBasisAfter, 150);
+  assert.equal(result.averageCostAfter, 30);
+  assert.equal(result.fractionalQuantity, 0);
+});
+
+test('evento corporativo inválido ou posição inconsistente não pode ser simulado', () => {
+  const position = computeMarketInvestmentPosition(asset, [operation('bad-sell', 'sell', 1, 10)]);
+  const badDate = previewInvestmentCorporateAction({
+    investmentId: asset.id, type: 'split', effectiveDate: '2026-02-30', factor: 2
+  }, asset, position);
+  const badPosition = previewInvestmentCorporateAction({
+    investmentId: asset.id, type: 'split', effectiveDate: '2026-02-01', factor: 2
+  }, asset, position);
+  assert.equal(badDate.ok, false);
+  assert.equal(badPosition.ok, false);
 });
 
 test('market asset without valid quote is not counted in net worth using its legacy manual value', () => {
