@@ -110,6 +110,44 @@ test('seleciona a cotação válida mais recente e ignora moeda errada e dados f
 });
 
 
+test('marca cotação como stale quando ultrapassa o prazo informado pela fonte', () => {
+  const quote = {
+    id: 'expired-quote',
+    investmentId: asset.id,
+    price: 15,
+    currency: 'BRL',
+    source: 'fixture',
+    observedAt: '2026-01-01T10:00:00Z',
+    maxAgeMinutes: 60
+  };
+  const selected = getLatestInvestmentQuote(
+    { investmentQuotes: [quote] },
+    asset,
+    new Date('2026-01-01T12:00:00Z')
+  );
+  assert.equal(selected.status, 'stale');
+
+  const position = computeMarketInvestmentPosition(asset, [
+    operation('buy-1', 'buy', 2, 10)
+  ], selected);
+  assert.equal(position.quoteStatus, 'stale');
+  assert.equal(position.marketValue, 30);
+});
+
+test('marca cotação com prazo de validade inválido como stale', () => {
+  const selected = getLatestInvestmentQuote({
+    investmentQuotes: [{
+      id: 'bad-expiry',
+      investmentId: asset.id,
+      price: 15,
+      currency: 'BRL',
+      observedAt: '2026-01-01T10:00:00Z',
+      staleAfter: 'data-invalida'
+    }]
+  }, asset, new Date('2026-01-01T12:00:00Z'));
+  assert.equal(selected.status, 'stale');
+});
+
 test('rejects unsupported currencies instead of silently converting them to JPY', () => {
   const jpyAsset = { id: 'jpy-asset', valuationMode: 'market', currency: 'JPY', quoteCurrency: 'JPY' };
   const unsupportedOperation = {
