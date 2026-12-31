@@ -430,15 +430,18 @@
         const fin = state.finance || { investments: [], fxRates: [] };
         const invs = fin.investments || [];
         const baseCurr = normalizeCurrencyCode(fin.baseCurrency || (state.companies[0] ? state.companies[0].currency : 'JPY'));
+        const port = computeInvestmentPortfolioSummary(fin, baseCurr, new Date());
+        const displayInvs = port.assets;
         const invByCurr = {};
         const retByCurr = {};
         const typeMap = {};
-        invs.forEach(inv => {
+        displayInvs.forEach(inv => {
           const cur = normalizeCurrencyCode(inv.currency || baseCurr);
-          const amt = getInvestmentCurrentValue(inv);
-          const rate = Number(inv.rate) || 0;
+          const amt = inv.currentValue === null ? null : (Number(inv.currentValue) || 0);
+          const rate = inv.valuationMode === 'market' ? 0 : (Number(inv.rate) || 0);
+          if (amt === null) return;
           invByCurr[cur] = (invByCurr[cur] || 0) + amt;
-          retByCurr[cur] = (retByCurr[cur] || 0) + amt * (rate / 100);
+          if (rate > 0) retByCurr[cur] = (retByCurr[cur] || 0) + amt * (rate / 100);
           const label = `${inv.type} (${cur})`;
           typeMap[label] = (typeMap[label] || 0) + amt;
         });
@@ -451,7 +454,7 @@
         const retMoText = (Object.keys(retMoMap).length > 1 && retFx.ok) ? formatCurrency(retFx.total / 12, baseCurr) : formatMultiCurrency(retMoMap, baseCurr);
 
         document.getElementById('fin-inv-summary-cards').innerHTML = `
-          <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-2.5"><p class="text-[10px] text-indigo-700">Investido</p><p class="text-xs font-extrabold text-indigo-700 mt-0.5 tabular-nums money-val truncate">${invText}</p></div>
+          <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-2.5"><p class="text-[10px] text-indigo-700">Valor atual</p><p class="text-xs font-extrabold text-indigo-700 mt-0.5 tabular-nums money-val truncate">${invText}</p></div>
           <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5"><p class="text-[10px] text-emerald-700">Rend. / mês</p><p class="text-xs font-extrabold text-emerald-700 mt-0.5 tabular-nums money-val truncate">+${retMoText}</p></div>
           <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5"><p class="text-[10px] text-slate-500">Rend. / ano</p><p class="text-xs font-extrabold text-slate-900 mt-0.5 tabular-nums money-val truncate">+${retYrText}</p></div>
         `;
@@ -460,9 +463,10 @@
         const convertedTypeMap = {};
         let invChartOk = true;
         const missingInvCurrs = new Set();
-        invs.forEach(inv => {
+        displayInvs.forEach(inv => {
           const cur = normalizeCurrencyCode(inv.currency || baseCurr);
-          const amt = getInvestmentCurrentValue(inv);
+          const amt = inv.currentValue === null ? null : (Number(inv.currentValue) || 0);
+          if (amt === null) return;
           if (cur === baseCurr) {
             convertedTypeMap[inv.type] = (convertedTypeMap[inv.type] || 0) + amt;
           } else {
@@ -500,7 +504,6 @@
           options: getChartThemeOptions()
         });
 
-        const port = computeInvestmentPortfolioSummary(fin, baseCurr, new Date());
         const portSumEl = document.getElementById('fin-inv-portfolio-summary');
         if (portSumEl) {
           portSumEl.innerHTML = Object.entries(port.totalsByCurr).map(([cur, t]) => `
@@ -510,10 +513,12 @@
                 <span class="font-extrabold text-indigo-700 money-val">${formatCurrency(t.current, cur)}</span>
               </div>
               <div class="grid grid-cols-3 gap-1 text-[10px] text-slate-600">
-                <span>Aportado: <strong class="money-val">${formatCurrency(t.invested, cur)}</strong></span>
-                <span>Resgatado: <strong class="money-val">${formatCurrency(t.redeemed, cur)}</strong></span>
-                <span>Rend.: <strong class="money-val text-emerald-700">${formatCurrency(t.yields, cur)}</strong></span>
+                <span>Compras/aportes: <strong class="money-val">${formatCurrency(t.invested, cur)}</strong></span>
+                <span>Vendas/resgates: <strong class="money-val">${formatCurrency(t.redeemed, cur)}</strong></span>
+                <span>Proventos: <strong class="money-val text-emerald-700">${formatCurrency(t.yields, cur)}</strong></span>
               </div>
+              ${t.unpricedCount ? `<p class="text-[10px] text-amber-700">${t.unpricedCount} ativo(s) sem cotação válida; não incluídos no valor atual.</p>` : ''}
+              ${t.staleQuoteCount ? `<p class="text-[10px] text-amber-700">${t.staleQuoteCount} cotação(ões) sinalizada(s) como desatualizada(s).</p>` : ''}
             </div>
           `).join('');
         }
@@ -531,15 +536,15 @@
               return `<div class="bg-white border border-slate-200 ${inv.archived ? 'opacity-65' : ''} rounded-2xl p-3.5 flex items-center justify-between gap-2">
                 <div class="min-w-0">
                   <p class="font-bold text-slate-900 text-sm truncate">${esc(inv.name)}${inv.archived ? ' <span class="text-[10px] font-semibold text-slate-400">(Arquivado)</span>' : ''}</p>
-                  <p class="text-[11px] text-slate-500">${esc(inv.type)} · ${esc(inv.rate)}% a.a. · Rentab.: <strong class="${inv.profitabilityPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${esc(Number(inv.profitabilityPct).toFixed(1))}%</strong></p>
-                  <p class="text-[10px] text-slate-400">Aporte: ${formatCurrency(inv.investedCapital, cur)} · Rend.: ${formatCurrency(inv.yieldsReceived, cur)}${inv.lastValuationDate ? ` · Aval.: ${esc(inv.lastValuationDate)}` : ''}</p>
+                  <p class="text-[11px] text-slate-500">${esc(inv.type)} · ${inv.valuationMode === 'market' ? `Ticker: ${esc(inv.ticker || '—')} · Qtd.: ${esc(inv.marketPosition ? inv.marketPosition.quantity : 0)} · PM: ${inv.marketPosition && inv.marketPosition.averageCost !== null ? formatCurrency(inv.marketPosition.averageCost, cur) : '—'}` : `${esc(inv.rate)}% a.a. · Rentab.: ${inv.profitabilityPct === null ? '—' : `<strong class="${inv.profitabilityPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${esc(Number(inv.profitabilityPct).toFixed(1))}%</strong>`}`}</p>
+                  <p class="text-[10px] text-slate-400">${inv.valuationMode === 'market' ? `Cotação: ${inv.marketPosition && inv.marketPosition.quotePrice !== null ? formatCurrency(inv.marketPosition.quotePrice, cur) : 'indisponível'} · ${esc(inv.quoteStatus || 'indisponível')}${inv.quoteObservedAt ? ` · ${esc(inv.quoteObservedAt)}` : ''}` : `Aporte: ${formatCurrency(inv.investedCapital, cur)} · Rend.: ${formatCurrency(inv.yieldsReceived, cur)}${inv.lastValuationDate ? ` · Aval.: ${esc(inv.lastValuationDate)}` : ''}`}</p>
                   <div class="flex items-center gap-3 mt-1">
-                    ${inv.archived ? '' : `<button type="button" data-add-inv-deposit="${esc(inv.id)}" class="text-[11px] font-semibold text-indigo-600 hover:underline">+ Novo aporte</button>`}
-                    <button type="button" data-open-inv-val="${esc(inv.id)}" class="text-[11px] font-semibold text-emerald-600 hover:underline">Atualizar valor</button>
+                    ${inv.archived || inv.valuationMode === 'market' ? '' : `<button type="button" data-add-inv-deposit="${esc(inv.id)}" class="text-[11px] font-semibold text-indigo-600 hover:underline">+ Novo aporte</button>`}
+                    ${inv.valuationMode === 'market' ? '' : `<button type="button" data-open-inv-val="${esc(inv.id)}" class="text-[11px] font-semibold text-emerald-600 hover:underline">Atualizar valor</button>`}
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <span class="font-bold text-slate-900 text-sm tabular-nums money-val">${formatCurrency(inv.currentValue, cur)}</span>
+                  <span class="font-bold text-slate-900 text-sm tabular-nums money-val">${inv.currentValue === null ? '—' : formatCurrency(inv.currentValue, cur)}</span>
                   ${inv.archived
                     ? `<button type="button" data-unarchive-inv="${esc(inv.id)}" title="Reativar investimento" aria-label="Reativar investimento" class="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg"><i data-lucide="rotate-ccw" class="w-4 h-4"></i></button>`
                     : `<button type="button" data-archive-inv="${esc(inv.id)}" title="Arquivar investimento" aria-label="Arquivar investimento" class="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg"><i data-lucide="archive" class="w-4 h-4"></i></button>`}
@@ -553,9 +558,9 @@
         document.getElementById('fin-net-worth-total').textContent = (multiNw && nw.netWorthFx.ok)
           ? formatCurrency(nw.netWorthFx.total, baseCurr)
           : formatMultiCurrency(nw.netWorthByCurr, baseCurr);
-        document.getElementById('fin-net-worth-badge').textContent = multiNw
-          ? (nw.netWorthFx.ok ? `Atual (${baseCurr})${nw.netWorthFx.hasStaleRates ? ' · ⚠ cotação >30d' : ''}` : 'Moedas separadas')
-          : `Atual (${baseCurr})`;
+        document.getElementById('fin-net-worth-badge').textContent = (multiNw
+          ? (nw.netWorthFx.ok ? `Atual (${baseCurr})${nw.netWorthFx.hasStaleRates ? ' · ⚠ câmbio >30d' : ''}` : 'Moedas separadas')
+          : `Atual (${baseCurr})`) + (nw.unpricedMarketInvestments ? ` · ⚠ ${nw.unpricedMarketInvestments} ativo(s) sem cotação` : '') + (nw.staleMarketInvestments ? ` · ⚠ ${nw.staleMarketInvestments} cotação(ões) antigas` : '');
         const projText = (Object.keys(nw.projectedNetWorthByCurr).length > 1 && nw.projectedNetWorthFx.ok)
           ? formatCurrency(nw.projectedNetWorthFx.total, baseCurr)
           : formatMultiCurrency(nw.projectedNetWorthByCurr, baseCurr);
