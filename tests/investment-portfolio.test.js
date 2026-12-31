@@ -116,7 +116,7 @@ test('market valuation uses operations and quote, never the legacy manual curren
   const valuation = getInvestmentValuationSnapshot(finance, marketAsset, new Date('2026-01-16T00:00:00Z'));
   assert.equal(valuation.currentValue, 120);
   assert.equal(valuation.position.quantity, 10);
-  assert.equal(valuation.quoteSource, undefined);
+  assert.equal(valuation.position.quoteSource, 'fixture');
   const summary = computeInvestmentPortfolioSummary(finance, 'BRL', new Date('2026-01-16T00:00:00Z'));
   assert.equal(summary.assets[0].currentValue, 120);
   assert.equal(summary.assets[0].valuationMode, 'market');
