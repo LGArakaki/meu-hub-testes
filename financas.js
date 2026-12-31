@@ -927,12 +927,8 @@
       document.getElementById('btn-fin-open-drawer').addEventListener('click', () => openDrawer());
       document.getElementById('drawer-go-financas').addEventListener('click', () => { closeDrawer(); openFinanceHub(); });
 
-      document.querySelectorAll('[data-fin-tab]').forEach(btn => {
-        btn.addEventListener('click', () => switchFinanceTab(btn.dataset.finTab));
-      });
-      document.querySelectorAll('[data-fin-back]').forEach(btn => {
-        btn.addEventListener('click', () => switchFinanceTab('inicio'));
-      });
+      // A navegação das áreas financeiras é delegada globalmente em app.js.
+      // Isso mantém os cartões funcionais mesmo após a substituição dos ícones Lucide.
       document.getElementById('btn-fin-prev-month').addEventListener('click', () => { finViewDate = new Date(finViewDate.getFullYear(), finViewDate.getMonth() - 1, 1); renderFinanceHub(); });
       document.getElementById('btn-fin-next-month').addEventListener('click', () => { finViewDate = new Date(finViewDate.getFullYear(), finViewDate.getMonth() + 1, 1); renderFinanceHub(); });
       document.getElementById('fin-ponto-source').addEventListener('change', renderFinanceHub);
