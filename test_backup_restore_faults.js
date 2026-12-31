@@ -165,6 +165,32 @@ async function assertOriginalDataRestored(env, label) {
 
 async function run() {
   {
+    const env = makeEnv(), backup = await makeBackup(env);
+    env.ctx.idbDocsTemporary = true;
+    env.ctx.memoryDocsFallback = [{ id: 'doc-temporary', name: 'Documento apenas em memória' }];
+    await assert.rejects(
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      /Armazenamento temporário detectado/
+    );
+    assert.ok(!env.events.some(event => event.startsWith('write-')), 'armazenamento de documentos degradado deve bloquear antes de qualquer gravação');
+    assert.strictEqual(env.ctx.memoryDocsFallback[0].id, 'doc-temporary', 'fallback temporário de documentos deve permanecer intacto');
+    await assertOriginalDataRestored(env, 'bloqueio por fallback temporário de documentos');
+    console.log('PASS: restauração criptografada bloqueia sem alterar dados quando documentos estão em armazenamento temporário');
+  }
+  {
+    const env = makeEnv(), backup = await makeBackup(env);
+    env.ctx.idbPayslipsTemporary = true;
+    env.ctx.memoryPayslipsFallback = [{ id: 'pay-temporary', companyId: 'company-original', name: 'Holerite apenas em memória' }];
+    await assert.rejects(
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      /Armazenamento temporário detectado/
+    );
+    assert.ok(!env.events.some(event => event.startsWith('write-')), 'armazenamento de holerites degradado deve bloquear antes de qualquer gravação');
+    assert.strictEqual(env.ctx.memoryPayslipsFallback[0].id, 'pay-temporary', 'fallback temporário de holerites deve permanecer intacto');
+    await assertOriginalDataRestored(env, 'bloqueio por fallback temporário de holerites');
+    console.log('PASS: restauração criptografada bloqueia sem alterar dados quando holerites estão em armazenamento temporário');
+  }
+  {
     const env = makeEnv();
     const docsFixture = [{
       record: { id: 'doc-restored', name: 'Documento restaurado', category: 'Pessoais' },
