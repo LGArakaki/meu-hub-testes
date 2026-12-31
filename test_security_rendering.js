@@ -45,7 +45,7 @@ assert.ok(storageAsset && swCode.includes('./' + storageAsset));
 assert.ok(swCode.includes('./documentos.js?v=51'));
 assert.ok(indexCode.includes('ponto.js?v=51'));
 assert.ok(swCode.includes('./ponto.js?v=51'));
-assert.ok(swCode.includes("'./financas.js?v=64'") && swCode.includes("'./documentos.js?v=51'"), 'Current navigation assets must be precached.');
+assert.ok(swCode.includes("'./financas.js?v=66'") && swCode.includes("'./documentos.js?v=51'"), 'Current navigation assets must be precached.');
 assert.ok(financeCode.includes('w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation'), 'Investment actions must have mobile-sized touch targets.');
 assert.ok(financeCode.includes('pointer-events-none'), 'Investment icon graphics must not intercept button taps.');
 assert.ok(!indexCode.includes('id="btn-dash-open-drawer"') && !indexCode.includes('id="btn-open-drawer"') && !indexCode.includes('id="btn-fin-open-drawer"') && !indexCode.includes('id="btn-docs-open-drawer"'), 'Duplicate hamburger buttons must remain removed.');
