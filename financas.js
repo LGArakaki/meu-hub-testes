@@ -540,12 +540,17 @@
           ? '<p class="text-center py-6 text-xs text-slate-400 bg-slate-50 rounded-2xl border border-slate-200">Nenhum investimento ativo.</p>'
           : visibleInvs.map(inv => {
               const cur = inv.currency;
-              const quoteStatusLabel = inv.quoteStatus === 'available' ? 'disponível' : inv.quoteStatus === 'stale' ? 'desatualizada' : inv.quoteStatus === 'manual' ? 'manual' : 'indisponível';
+              const invalidOperationCount = inv.marketPosition && Array.isArray(inv.marketPosition.invalidOperations)
+                ? inv.marketPosition.invalidOperations.length : 0;
+              const quoteStatusLabel = invalidOperationCount
+                ? 'revisar operações'
+                : inv.quoteStatus === 'available' ? 'disponível' : inv.quoteStatus === 'stale' ? 'desatualizada' : inv.quoteStatus === 'manual' ? 'manual' : 'indisponível';
               return `<div class="bg-white border border-slate-200 ${inv.archived ? 'opacity-65' : ''} rounded-2xl p-3.5 flex items-center justify-between gap-2">
                 <div class="min-w-0">
                   <p class="font-bold text-slate-900 text-sm truncate">${esc(inv.name)}${inv.archived ? ' <span class="text-[10px] font-semibold text-slate-400">(Arquivado)</span>' : ''}</p>
-                  <p class="text-[11px] text-slate-500">${esc(inv.type)} · ${inv.valuationMode === 'market' ? `Ticker: ${esc(inv.ticker || '—')}${inv.exchange ? ` · ${esc(inv.exchange)}` : ''} · Qtd.: ${esc(inv.marketPosition ? inv.marketPosition.quantity : 0)} · PM: ${inv.marketPosition && inv.marketPosition.averageCost !== null ? formatCurrency(inv.marketPosition.averageCost, cur) : '—'}` : `${esc(inv.rate)}% a.a. · Rentab.: ${inv.profitabilityPct === null ? '—' : `<strong class="${inv.profitabilityPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${esc(Number(inv.profitabilityPct).toFixed(1))}%</strong>`}`}</p>
+                  <p class="text-[11px] text-slate-500">${esc(inv.type)} · ${inv.valuationMode === 'market' ? `Ticker: ${esc(inv.ticker || '—')}${inv.exchange ? ` · ${esc(inv.exchange)}` : ''} · Qtd.: ${(invalidOperationCount ? '—' : esc(inv.marketPosition ? inv.marketPosition.quantity : 0))} · PM: ${inv.marketPosition && inv.marketPosition.averageCost !== null ? formatCurrency(inv.marketPosition.averageCost, cur) : '—'}` : `${esc(inv.rate)}% a.a. · Rentab.: ${inv.profitabilityPct === null ? '—' : `<strong class="${inv.profitabilityPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${esc(Number(inv.profitabilityPct).toFixed(1))}%</strong>`}`}</p>
                   <p class="text-[10px] text-slate-400">${inv.valuationMode === 'market' ? `Cotação: ${inv.marketPosition && inv.marketPosition.quotePrice !== null ? formatCurrency(inv.marketPosition.quotePrice, cur) : 'indisponível'} · ${esc(quoteStatusLabel)}${inv.quoteObservedAt ? ` · ${esc(inv.quoteObservedAt)}` : ''}` : `Aporte: ${formatCurrency(inv.investedCapital, cur)} · Rend.: ${formatCurrency(inv.yieldsReceived, cur)}${inv.lastValuationDate ? ` · Aval.: ${esc(inv.lastValuationDate)}` : ''}`}</p>
+                   ${invalidOperationCount ? `<p class="text-[10px] text-amber-700 font-semibold">⚠ ${invalidOperationCount} operação(ões) inválida(s). Posição e rentabilidade ocultadas até a revisão do histórico.</p>` : ''}
                   <div class="flex items-center gap-3 mt-1">
                     ${inv.archived || inv.valuationMode === 'market' ? '' : `<button type="button" data-add-inv-deposit="${esc(inv.id)}" class="text-[11px] font-semibold text-indigo-600 hover:underline">+ Novo aporte</button>`}
                     ${inv.valuationMode === 'market' ? '' : `<button type="button" data-open-inv-val="${esc(inv.id)}" class="text-[11px] font-semibold text-emerald-600 hover:underline">Atualizar valor</button>`}
