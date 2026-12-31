@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meu-hub-testes-v86';
+const CACHE_NAME = 'meu-hub-testes-v87';
 const CDN_CACHE = 'meu-hub-testes-cdn-v3';
 const ASSETS = [
   './',
@@ -16,7 +16,7 @@ const ASSETS = [
   './backup.js?v=50',
   './dashboard.js?v=50',
   './ponto.js?v=51',
-  './financas.js?v=67',
+  './financas.js?v=68',
   './documentos.js?v=51',
   './app.js?v=53',
   './manifest.json',
