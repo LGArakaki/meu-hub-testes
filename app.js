@@ -107,6 +107,23 @@ let confirmCallback = null;
           switchFinanceTab('holerites');
         }
       });
+      // Navegação financeira por delegação: clique no ícone, texto ou cartão inteiro.
+      // O listener fica no document para não depender dos nós internos gerados pelo Lucide.
+      document.addEventListener('click', (event) => {
+        const tabButton = event.target.closest('[data-fin-tab]');
+        if (tabButton) {
+          event.preventDefault();
+          const tab = tabButton.dataset.finTab;
+          if (typeof switchFinanceTab === 'function') switchFinanceTab(tab);
+          return;
+        }
+        const backButton = event.target.closest('[data-fin-back]');
+        if (backButton) {
+          event.preventDefault();
+          if (typeof switchFinanceTab === 'function') switchFinanceTab('inicio');
+        }
+      });
+
       document.getElementById('btn-open-drawer').addEventListener('click', openDrawer);
       document.getElementById('btn-close-drawer').addEventListener('click', closeDrawer);
       document.getElementById('side-drawer-overlay').addEventListener('click', (e) => {
