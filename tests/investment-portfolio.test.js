@@ -85,6 +85,23 @@ test('venda acima da posição é rejeitada e não reduz a quantidade abaixo de 
   assert.match(result.invalidOperations[0].reason, /excede a quantidade/);
 });
 
+test('histórico com operação inválida não gera posição ou rentabilidade confiável', () => {
+  const result = computeMarketInvestmentPosition(asset, [
+    operation('buy-1', 'buy', 3, 10),
+    operation('sell-invalid', 'sell', 4, 12, { tradeDate: '2026-01-16' })
+  ], { price: 15, currency: 'BRL', source: 'fixture' });
+
+  assert.equal(result.positionIntegrity, false);
+  assert.equal(result.costBasisComplete, false);
+  assert.equal(result.marketValue, null);
+  assert.equal(result.quotePrice, null);
+  assert.equal(result.averageCost, null);
+  assert.equal(result.unrealizedGain, null);
+  assert.equal(result.totalGain, null);
+  assert.equal(result.profitabilityPct, null);
+  assert.equal(result.invalidOperations.length, 1);
+});
+
 test('cotação de moeda diferente não gera valor de mercado', () => {
   const result = computeMarketInvestmentPosition(asset, [
     operation('buy-1', 'buy', 2, 10)
