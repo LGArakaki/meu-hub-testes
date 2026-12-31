@@ -330,12 +330,9 @@ html.dark-theme #modal-company .company-form-actions {
 }
 
 
-/* Hide the fixed mobile navigation whenever any modal/form is open. */
+
+/* Keep mobile navigation visible; open dialogs must stack above it. */
 @media (max-width: 767px) {
-  body:has([id^="modal-"]:not(.hidden)) .hub-bottom-nav {
-    display: none !important;
-  }
-  [id^="modal-"]:not(.hidden) {
-    z-index: 60 !important;
-  }
+  .hub-bottom-nav { z-index: 40; }
+  [id^="modal-"]:not(.hidden) { z-index: 60 !important; }
 }
