@@ -220,6 +220,19 @@ test('market valuation uses operations and quote, never the legacy manual curren
   assert.equal(summary.assets[0].valuationMode, 'market');
 });
 
+test('market net worth groups valuation by quote currency, not legacy currency', () => {
+  const usdAsset = { ...asset, id: 'usd-asset', currency: 'JPY', quoteCurrency: 'USD' };
+  const finance = {
+    baseCurrency: 'JPY', fxRates: [], accounts: [], transactions: [], cards: [], cardPurchases: [], cardInvoicePayments: [],
+    investments: [usdAsset],
+    investmentOperations: [operation('usd-buy', 'buy', 2, 10, { investmentId: usdAsset.id, currency: 'USD' })],
+    investmentQuotes: [{ id: 'usd-quote', investmentId: usdAsset.id, price: 12, currency: 'USD', source: 'fixture', status: 'available', fetchedAt: '2026-01-15T10:00:00Z' }]
+  };
+  const summary = computeNetWorthSummary(finance, 'JPY', new Date('2026-01-16T00:00:00Z'));
+  assert.equal(summary.investmentsByCurr.USD, 24);
+  assert.equal(summary.investmentsByCurr.JPY, undefined);
+});
+
 test('market asset without valid quote is not counted in net worth using its legacy manual value', () => {
   const marketAsset = { ...asset, currentValue: 999999 };
   const finance = {
