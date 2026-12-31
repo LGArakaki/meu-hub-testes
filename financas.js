@@ -489,6 +489,10 @@
             invNotice.className = 'text-[11px] rounded-xl px-3 py-2 border bg-indigo-50 border-indigo-200 text-indigo-800';
             invNotice.textContent = `Alocação convertida para ${baseCurr} com base nas cotações cadastradas.`;
             invNotice.classList.remove('hidden');
+          } else if (port.assets.some(a => a.valuationMode === 'market' && (a.currentValue === null || a.quoteStatus === 'stale'))) {
+            invNotice.className = 'text-[11px] rounded-xl px-3 py-2 border bg-amber-50 border-amber-200 text-amber-800';
+            invNotice.textContent = 'Há ativos sem cotação válida ou com cotação desatualizada. Eles não devem ser interpretados como valores de mercado atuais.';
+            invNotice.classList.remove('hidden');
           } else {
             invNotice.classList.add('hidden');
           }
@@ -533,11 +537,12 @@
           ? '<p class="text-center py-6 text-xs text-slate-400 bg-slate-50 rounded-2xl border border-slate-200">Nenhum investimento ativo.</p>'
           : visibleInvs.map(inv => {
               const cur = inv.currency;
+              const quoteStatusLabel = inv.quoteStatus === 'available' ? 'disponível' : inv.quoteStatus === 'stale' ? 'desatualizada' : inv.quoteStatus === 'manual' ? 'manual' : 'indisponível';
               return `<div class="bg-white border border-slate-200 ${inv.archived ? 'opacity-65' : ''} rounded-2xl p-3.5 flex items-center justify-between gap-2">
                 <div class="min-w-0">
                   <p class="font-bold text-slate-900 text-sm truncate">${esc(inv.name)}${inv.archived ? ' <span class="text-[10px] font-semibold text-slate-400">(Arquivado)</span>' : ''}</p>
-                  <p class="text-[11px] text-slate-500">${esc(inv.type)} · ${inv.valuationMode === 'market' ? `Ticker: ${esc(inv.ticker || '—')} · Qtd.: ${esc(inv.marketPosition ? inv.marketPosition.quantity : 0)} · PM: ${inv.marketPosition && inv.marketPosition.averageCost !== null ? formatCurrency(inv.marketPosition.averageCost, cur) : '—'}` : `${esc(inv.rate)}% a.a. · Rentab.: ${inv.profitabilityPct === null ? '—' : `<strong class="${inv.profitabilityPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${esc(Number(inv.profitabilityPct).toFixed(1))}%</strong>`}`}</p>
-                  <p class="text-[10px] text-slate-400">${inv.valuationMode === 'market' ? `Cotação: ${inv.marketPosition && inv.marketPosition.quotePrice !== null ? formatCurrency(inv.marketPosition.quotePrice, cur) : 'indisponível'} · ${esc(inv.quoteStatus || 'indisponível')}${inv.quoteObservedAt ? ` · ${esc(inv.quoteObservedAt)}` : ''}` : `Aporte: ${formatCurrency(inv.investedCapital, cur)} · Rend.: ${formatCurrency(inv.yieldsReceived, cur)}${inv.lastValuationDate ? ` · Aval.: ${esc(inv.lastValuationDate)}` : ''}`}</p>
+                  <p class="text-[11px] text-slate-500">${esc(inv.type)} · ${inv.valuationMode === 'market' ? `Ticker: ${esc(inv.ticker || '—')}${inv.exchange ? ` · ${esc(inv.exchange)}` : ''} · Qtd.: ${esc(inv.marketPosition ? inv.marketPosition.quantity : 0)} · PM: ${inv.marketPosition && inv.marketPosition.averageCost !== null ? formatCurrency(inv.marketPosition.averageCost, cur) : '—'}` : `${esc(inv.rate)}% a.a. · Rentab.: ${inv.profitabilityPct === null ? '—' : `<strong class="${inv.profitabilityPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${esc(Number(inv.profitabilityPct).toFixed(1))}%</strong>`}`}</p>
+                  <p class="text-[10px] text-slate-400">${inv.valuationMode === 'market' ? `Cotação: ${inv.marketPosition && inv.marketPosition.quotePrice !== null ? formatCurrency(inv.marketPosition.quotePrice, cur) : 'indisponível'} · ${esc(quoteStatusLabel)}${inv.quoteObservedAt ? ` · ${esc(inv.quoteObservedAt)}` : ''}` : `Aporte: ${formatCurrency(inv.investedCapital, cur)} · Rend.: ${formatCurrency(inv.yieldsReceived, cur)}${inv.lastValuationDate ? ` · Aval.: ${esc(inv.lastValuationDate)}` : ''}`}</p>
                   <div class="flex items-center gap-3 mt-1">
                     ${inv.archived || inv.valuationMode === 'market' ? '' : `<button type="button" data-add-inv-deposit="${esc(inv.id)}" class="text-[11px] font-semibold text-indigo-600 hover:underline">+ Novo aporte</button>`}
                     ${inv.valuationMode === 'market' ? '' : `<button type="button" data-open-inv-val="${esc(inv.id)}" class="text-[11px] font-semibold text-emerald-600 hover:underline">Atualizar valor</button>`}
