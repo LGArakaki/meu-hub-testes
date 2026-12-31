@@ -483,9 +483,17 @@ function computeNetWorthSummary(fin = {}, baseCurrency = 'JPY', refDate = new Da
   const currentAccountsByCurr = accBalances.currentByCurr;
 
   const investmentsByCurr = {};
+  let unpricedMarketInvestments = 0;
+  let staleMarketInvestments = 0;
   (fin.investments || []).forEach((inv) => {
+    const valuation = getInvestmentValuationSnapshot(fin, inv, refDate);
+    if (valuation.currentValue === null) {
+      if (valuation.valuationMode === 'market') unpricedMarketInvestments++;
+      return;
+    }
     const cur = normalizeCurrencyCode(inv.currency || base);
-    investmentsByCurr[cur] = (investmentsByCurr[cur] || 0) + getInvestmentCurrentValue(inv);
+    investmentsByCurr[cur] = (investmentsByCurr[cur] || 0) + valuation.currentValue;
+    if (valuation.valuationMode === 'market' && valuation.quoteStatus === 'stale') staleMarketInvestments++;
   });
 
   const otherAssetsByCurr = {};
@@ -557,6 +565,8 @@ function computeNetWorthSummary(fin = {}, baseCurrency = 'JPY', refDate = new Da
     currentAccountsByCurr,
     perAccount: accBalances.perAccount,
     investmentsByCurr,
+    unpricedMarketInvestments,
+    staleMarketInvestments,
     otherAssetsByCurr,
     debtsByCurr,
     cardUnpaidByCurr,
@@ -657,6 +667,8 @@ function computeMarketInvestmentPosition(investment, operations = [], quote = nu
   let quantity = 0;
   let costBasis = 0;
   let realizedGain = 0;
+  let grossAcquisitionCost = 0;
+  let netSaleProceeds = 0;
   let buyCount = 0;
   let sellCount = 0;
   const invalidOperations = [];
@@ -672,12 +684,14 @@ function computeMarketInvestmentPosition(investment, operations = [], quote = nu
     if (operation.side === 'buy') {
       quantity += units;
       costBasis += gross + fees + taxes;
+      grossAcquisitionCost += gross + fees + taxes;
       buyCount += 1;
       return;
     }
     const averageCostBeforeSale = quantity > 0 ? costBasis / quantity : 0;
     const allocatedCost = averageCostBeforeSale * units;
     const netProceeds = gross - fees - taxes;
+    netSaleProceeds += netProceeds;
     realizedGain += netProceeds - allocatedCost;
     quantity = Math.max(0, quantity - units);
     costBasis = quantity <= 1e-8 ? 0 : Math.max(0, costBasis - allocatedCost);
@@ -693,8 +707,8 @@ function computeMarketInvestmentPosition(investment, operations = [], quote = nu
   const costBasisComplete = investment.costBasisComplete === true;
   const unrealizedGain = marketValue !== null && costBasisComplete ? marketValue - costBasis : null;
   const totalGain = unrealizedGain !== null ? realizedGain + unrealizedGain : null;
-  const profitabilityPct = totalGain !== null && costBasis > 0
-    ? (totalGain / costBasis) * 100
+  const profitabilityPct = totalGain !== null && grossAcquisitionCost > 0
+    ? (totalGain / grossAcquisitionCost) * 100
     : null;
 
   return {
@@ -703,6 +717,8 @@ function computeMarketInvestmentPosition(investment, operations = [], quote = nu
     currency: normalizedCurrency,
     quantity,
     costBasis,
+    grossAcquisitionCost,
+    netSaleProceeds,
     averageCost: quantity > 0 && costBasisComplete ? averageCost : null,
     costBasisComplete,
     marketValue,
@@ -722,6 +738,66 @@ function computeMarketInvestmentPosition(investment, operations = [], quote = nu
   };
 }
 
+function getLatestInvestmentQuote(fin = {}, investment, refDate = new Date()) {
+  if (!investment || !investment.id) return null;
+  const expectedCurrency = normalizeCurrencyCode(investment.quoteCurrency || investment.currency || 'JPY');
+  const quotes = Array.isArray(fin.investmentQuotes) ? fin.investmentQuotes : [];
+  const referenceTime = refDate instanceof Date ? refDate.getTime() : new Date(refDate).getTime();
+  const candidates = quotes
+    .map((quote, index) => ({ quote, index }))
+    .filter(({ quote }) => {
+      if (!quote || quote.investmentId !== investment.id) return false;
+      const price = Number(quote.price);
+      if (!Number.isFinite(price) || price <= 0) return false;
+      if (normalizeCurrencyCode(quote.currency || expectedCurrency) !== expectedCurrency) return false;
+      const status = String(quote.status || 'available').toLowerCase();
+      if (['error', 'invalid', 'unavailable', 'rejected', 'void'].includes(status)) return false;
+      const fetchedAt = quote.fetchedAt ? Date.parse(quote.fetchedAt) : NaN;
+      if (Number.isFinite(referenceTime) && Number.isFinite(fetchedAt) && fetchedAt > referenceTime + 5 * 60 * 1000) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const aTime = Date.parse(a.quote.fetchedAt || a.quote.observedAt || a.quote.createdAt || '') || 0;
+      const bTime = Date.parse(b.quote.fetchedAt || b.quote.observedAt || b.quote.createdAt || '') || 0;
+      return bTime - aTime || b.index - a.index;
+    });
+  if (!candidates.length) return null;
+  const selected = candidates[0].quote;
+  return {
+    ...selected,
+    isValid: true,
+    currency: expectedCurrency,
+    status: String(selected.status || 'available').toLowerCase()
+  };
+}
+
+function getInvestmentValuationSnapshot(fin = {}, investment, refDate = new Date()) {
+  if (!investment || typeof investment !== 'object') {
+    return { valuationMode: 'manual', currentValue: 0, currentValueAvailable: true, position: null, quote: null, quoteStatus: 'manual' };
+  }
+  if (getInvestmentValuationMode(investment) !== 'market') {
+    return {
+      valuationMode: 'manual',
+      currentValue: getInvestmentCurrentValue(investment),
+      currentValueAvailable: true,
+      position: null,
+      quote: null,
+      quoteStatus: 'manual'
+    };
+  }
+  const quote = getLatestInvestmentQuote(fin, investment, refDate);
+  const operations = Array.isArray(fin.investmentOperations) ? fin.investmentOperations : [];
+  const position = computeMarketInvestmentPosition(investment, operations, quote);
+  return {
+    valuationMode: 'market',
+    currentValue: position.marketValue,
+    currentValueAvailable: position.marketValue !== null,
+    position,
+    quote,
+    quoteStatus: position.quoteStatus
+  };
+}
+
 function computeInvestmentPortfolioSummary(fin = {}, baseCurrency = 'JPY', refDate = new Date()) {
   const base = normalizeCurrencyCode(fin.baseCurrency || baseCurrency || 'JPY');
   const fxRates = Array.isArray(fin.fxRates) ? fin.fxRates : [];
@@ -730,47 +806,69 @@ function computeInvestmentPortfolioSummary(fin = {}, baseCurrency = 'JPY', refDa
 
   const totalsByCurr = {};
   const assets = invs.map((inv) => {
-    const cur = normalizeCurrencyCode(inv.currency || base);
+    const cur = normalizeCurrencyCode(inv.quoteCurrency || inv.currency || base);
+    const valuation = getInvestmentValuationSnapshot(fin, inv, refDate);
     const invEvents = events.filter(e => e.investmentId === inv.id);
-    const evAportes = invEvents.filter(e => e.kind === 'aporte').reduce((s, e) => s + (Number(e.amount) || 0), 0);
     const evResgates = invEvents.filter(e => e.kind === 'resgate').reduce((s, e) => s + (Number(e.amount) || 0), 0);
-    const evYields = invEvents.filter(e => e.kind === 'rendimento').reduce((s, e) => s + (Number(e.amount) || 0), 0);
-
-    const currentValue = getInvestmentCurrentValue(inv);
-    const investedCapital = inv.investedCapital !== undefined ? Number(inv.investedCapital) : currentValue;
-    const redeemedCapital = inv.redeemedCapital !== undefined ? Number(inv.redeemedCapital) : evResgates;
-    const yieldsReceived = inv.yieldsReceived !== undefined ? Number(inv.yieldsReceived) : evYields;
-    const yieldsDistributed = Number(inv.yieldsDistributed) || 0;
-    const yieldsReinvested = inv.yieldsReinvested !== undefined
+    const evYields = invEvents.filter(e => e.kind === 'rendimento' || e.kind === 'rendimento_recebido').reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    const isMarket = valuation.valuationMode === 'market';
+    const position = valuation.position;
+    const currentValue = valuation.currentValue;
+    const investedCapital = isMarket
+      ? (position.grossAcquisitionCost || 0)
+      : (inv.investedCapital !== undefined ? Number(inv.investedCapital) : getInvestmentCurrentValue(inv));
+    const redeemedCapital = isMarket
+      ? (position.netSaleProceeds || 0)
+      : (inv.redeemedCapital !== undefined ? Number(inv.redeemedCapital) : evResgates);
+    const yieldsReceived = isMarket
+      ? 0
+      : (inv.yieldsReceived !== undefined ? Number(inv.yieldsReceived) : evYields);
+    const yieldsDistributed = isMarket ? 0 : (Number(inv.yieldsDistributed) || 0);
+    const yieldsReinvested = isMarket ? 0 : (inv.yieldsReinvested !== undefined
       ? (Number(inv.yieldsReinvested) || 0)
-      : (inv.yieldsDistributed === undefined ? yieldsReceived : 0);
+      : (inv.yieldsDistributed === undefined ? yieldsReceived : 0));
     const netInvested = Math.max(0, investedCapital - redeemedCapital);
-    const priceVariation = currentValue - netInvested - yieldsReinvested;
-    const totalReturn = (currentValue + redeemedCapital + yieldsDistributed) - investedCapital;
-    const profitabilityPct = investedCapital > 0 ? (totalReturn / investedCapital) * 100 : 0;
+    const priceVariation = isMarket
+      ? (position.totalGain === null ? null : position.totalGain)
+      : ((currentValue || 0) - netInvested - yieldsReinvested);
+    const totalReturn = isMarket
+      ? position.totalGain
+      : (((currentValue || 0) + redeemedCapital + yieldsDistributed) - investedCapital);
+    const profitabilityPct = isMarket
+      ? position.profitabilityPct
+      : (investedCapital > 0 ? (totalReturn / investedCapital) * 100 : 0);
 
     if (!totalsByCurr[cur]) {
-      totalsByCurr[cur] = { invested: 0, redeemed: 0, current: 0, yields: 0, priceVariation: 0 };
+      totalsByCurr[cur] = { invested: 0, redeemed: 0, current: 0, yields: 0, priceVariation: 0, unpricedCount: 0, staleQuoteCount: 0 };
     }
     totalsByCurr[cur].invested += investedCapital;
     totalsByCurr[cur].redeemed += redeemedCapital;
-    totalsByCurr[cur].current += currentValue;
+    if (currentValue !== null) totalsByCurr[cur].current += currentValue;
+    else totalsByCurr[cur].unpricedCount += 1;
     totalsByCurr[cur].yields += yieldsReceived;
-    totalsByCurr[cur].priceVariation += priceVariation;
+    if (priceVariation !== null) totalsByCurr[cur].priceVariation += priceVariation;
+    if (isMarket && valuation.quoteStatus === 'stale') totalsByCurr[cur].staleQuoteCount += 1;
 
     return {
       ...inv,
       currency: cur,
+      valuationMode: valuation.valuationMode,
       investedCapital,
       redeemedCapital,
       yieldsReceived,
       yieldsDistributed,
       yieldsReinvested,
       currentValue,
+      currentValueAvailable: valuation.currentValueAvailable,
+      marketPosition: position,
+      quoteStatus: valuation.quoteStatus,
+      quoteSource: position ? position.quoteSource : null,
+      quoteObservedAt: position ? position.quoteObservedAt : null,
+      quoteFetchedAt: position ? position.quoteFetchedAt : null,
       priceVariation,
       totalReturn,
       profitabilityPct,
-      lastValuationDate: inv.lastValuationDate || null
+      lastValuationDate: inv.lastValuationDate || (position && position.quoteObservedAt) || null
     };
   });
 
@@ -1300,6 +1398,8 @@ if (typeof module !== 'undefined' && module.exports) {
     getInvestmentValuationMode,
     validateMarketInvestmentOperation,
     computeMarketInvestmentPosition,
+    getLatestInvestmentQuote,
+    getInvestmentValuationSnapshot,
     computeInvestmentPortfolioSummary,
   computeInvestmentEventAmounts,
     splitMoneyIntoInstallments,
