@@ -37,7 +37,7 @@ assert.ok(indexCode.includes('data-hub-nav="view-dashboard"') && indexCode.inclu
 assert.ok(indexCode.includes('data-hub-action="holerites"') && indexCode.includes('id="dash-date-label"'));
 assert.ok(appCode.includes('function navigateHubMain(targetId)'));
 assert.ok(appCode.includes("switchFinanceTab('holerites')"), 'The payslip shortcut must open the existing payslips module.');
-assert.ok(swCode.includes("'./dashboard.js?v=50'") && swCode.includes("'./app.js?v=50'"));
+assert.ok(swCode.includes("'./dashboard.js?v=50'") && swCode.includes("'./app.js?v=51'"));
 assert.ok(swCode.includes("./verified_storage_commit.js?v=2"), 'Verified commit primitive must be precached for offline use.');
 assert.ok(indexCode.includes('documentos.js?v=50'));
 const storageAsset = (indexCode.match(/storage\.js\?v=\d+/) || [])[0];
