@@ -148,6 +148,31 @@ test('marca cotação com prazo de validade inválido como stale', () => {
   assert.equal(selected.status, 'stale');
 });
 
+test('marca cotação como stale quando metadados de idade não podem ser validados', () => {
+  const invalidAge = getLatestInvestmentQuote({
+    investmentQuotes: [{
+      id: 'invalid-age',
+      investmentId: asset.id,
+      price: 15,
+      currency: 'BRL',
+      observedAt: '2026-01-01T10:00:00Z',
+      maxAgeMinutes: -5
+    }]
+  }, asset, new Date('2026-01-01T10:30:00Z'));
+  assert.equal(invalidAge.status, 'stale');
+
+  const missingObservation = getLatestInvestmentQuote({
+    investmentQuotes: [{
+      id: 'missing-observation',
+      investmentId: asset.id,
+      price: 15,
+      currency: 'BRL',
+      maxAgeMs: 60000
+    }]
+  }, asset, new Date('2026-01-01T10:30:00Z'));
+  assert.equal(missingObservation.status, 'stale');
+});
+
 test('rejects unsupported currencies instead of silently converting them to JPY', () => {
   const jpyAsset = { id: 'jpy-asset', valuationMode: 'market', currency: 'JPY', quoteCurrency: 'JPY' };
   const unsupportedOperation = {
