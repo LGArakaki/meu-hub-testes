@@ -3560,9 +3560,9 @@
                   ${item.paymentDate ? `<p class="text-[10px] text-slate-400">Pagamento: ${esc(item.paymentDate)}</p>` : ''}
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" data-print-payslip="${esc(item.id)}" title="Gerar PDF do holerite" aria-label="Gerar PDF do holerite" class="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50"><i data-lucide="file-down" class="w-4 h-4"></i></button>
-                  <button type="button" data-edit-payslip="${esc(item.id)}" title="Editar holerite" aria-label="Editar holerite" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"><i data-lucide="pencil" class="w-4 h-4"></i></button>
-                  <button type="button" data-delete-payslip="${esc(item.id)}" title="Excluir holerite" aria-label="Excluir holerite" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  <button type="button" data-print-payslip="${esc(item.id)}" title="Gerar PDF do holerite" aria-label="Gerar PDF do holerite" class="w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation rounded-xl text-indigo-600 hover:bg-indigo-50"><i data-lucide="file-down" class="w-5 h-5 pointer-events-none"></i></button>
+                  <button type="button" data-edit-payslip="${esc(item.id)}" title="Editar holerite" aria-label="Editar holerite" class="w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation rounded-xl text-slate-500 hover:bg-slate-100"><i data-lucide="pencil" class="w-5 h-5 pointer-events-none"></i></button>
+                  <button type="button" data-delete-payslip="${esc(item.id)}" title="Excluir holerite" aria-label="Excluir holerite" class="w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation rounded-xl text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-5 h-5 pointer-events-none"></i></button>
                 </div>
               </div>
               <div class="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
