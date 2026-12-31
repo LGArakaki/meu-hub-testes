@@ -17,7 +17,53 @@ Princípios:
 - **Privacidade:** minimizar exposição e proteger dados pessoais e financeiros.
 - **Custo zero por padrão:** nenhuma dependência paga ou compromisso externo sem autorização explícita.
 
-## 2. Inventário preliminar — recursos já existentes
+## 2. Direção aprovada: backup em nuvem sem dependência paga
+
+O backup criptografado local continua sendo a base e precisa continuar funcionando sem conexão ou conta Google. A integração com nuvem será uma camada adicional e independente, não uma substituição do mecanismo atual.
+
+### Objetivo de produto
+Permitir que o usuário recupere seus dados mesmo após perder, trocar ou danificar o dispositivo que continha os backups locais.
+
+### Primeira integração candidata
+Google Drive, usando a conta do próprio usuário e a camada gratuita padrão das APIs, sujeita às cotas e políticas vigentes do Google. Não habilitar faturamento, contratar armazenamento ou ativar qualquer plano pago. Se uma configuração exigir cartão, billing ou upgrade, interromper e pedir autorização em vez de prosseguir.
+
+### Arquitetura inicial preferida
+- Gerar o mesmo arquivo unificado criptografado `.mhbk` já utilizado pelo backup local.
+- Criptografar e validar o arquivo antes de iniciar o upload; a nuvem recebe somente o arquivo cifrado.
+- Usar OAuth com escopo mínimo, preferencialmente `drive.file`, sem solicitar acesso amplo a todo o Drive.
+- Começar com sincronização iniciada pelo usuário, enquanto o Meu Hub está aberto e o usuário está presente. Não armazenar senha Google nem refresh token no navegador.
+- Preferir uma pasta visível e identificável no Meu Drive para facilitar a recuperação manual, após confirmar compatibilidade do escopo OAuth e experiência de autorização. Avaliar `appDataFolder` apenas como alternativa: é oculto na interface do Drive e não pode ser gerenciado manualmente pelo usuário.
+- Manter metadados locais mínimos: identificador do arquivo remoto, data, versão, tamanho, estado de validação e último resultado da sincronização. Nunca registrar senha ou token em logs.
+- Confirmar upload concluído, obter metadados do arquivo e, quando viável, baixar/verificar o conteúdo ou checksum antes de mostrar “backup protegido na nuvem”.
+- Preservar múltiplas versões, com política de retenção configurável e exclusão explícita; não substituir o único backup válido.
+- Permitir baixar um backup remoto e encaminhá-lo ao fluxo de restauração já existente, sem restaurar automaticamente.
+- Exibir estados inequívocos: não conectado, aguardando ação, enviando, sincronizado, falha ou precisa reconectar.
+- Se a rede falhar, manter o backup local e informar que a cópia na nuvem ainda não foi confirmada.
+
+### Limite importante: sincronização automática em segundo plano
+O fluxo OAuth mais simples para uma aplicação web pode obter um token de acesso enquanto o usuário está presente, mas não oferece acesso duradouro sem nova interação. O fluxo recomendado pelo Google para acesso offline usa Authorization Code, backend e armazenamento seguro de refresh tokens. Portanto, sincronização agendada quando o app está fechado não faz parte da primeira versão gratuita/sem servidor; só poderá ser considerada depois de avaliar uma infraestrutura segura e seu custo, com autorização explícita.
+
+### Privacidade e segurança
+- O Google Drive não deve receber dados em texto claro, chaves de criptografia ou senha do backup.
+- A senha de backup deve ser independente da senha da conta Google.
+- Não guardar tokens OAuth em localStorage ou IndexedDB sem análise de risco e necessidade comprovada.
+- Usar proteção CSRF/PKCE conforme o fluxo suportado e revisar CSP, redirect URIs e escopos.
+- Revogação de acesso deve ser possível e explicada ao usuário.
+- A perda da senha do arquivo criptografado continua significando que o backup não pode ser descriptografado; a integração não substitui a guarda segura dessa senha.
+
+### Critérios para considerar a integração pronta
+1. Conectar e desconectar conta sem expor credenciais.
+2. Upload somente de arquivo criptografado.
+3. Confirmar conclusão e integridade; nunca exibir sucesso antes da confirmação.
+4. Tratar expiração de token, revogação, quota, falta de rede, arquivo duplicado e espaço insuficiente.
+5. Preservar backup local se o upload falhar.
+6. Listar versões remotas, baixar e verificar backup em outro dispositivo/navegador.
+7. Restaurar somente após confirmação e prévia; nunca substituir dados silenciosamente.
+8. Testes automatizados com respostas simuladas e teste manual com conta de teste, sem dados pessoais reais.
+9. Documentar escopos, permissões, limites gratuitos e passos de configuração sem exigir billing.
+10. Nenhum serviço pago, backend persistente ou publicação de produção sem aprovação explícita.
+
+## 3. Inventário preliminar — recursos já existentes
 
 Esta seção registra recursos identificados na leitura inicial do código e da documentação. A presença de um recurso não significa que todos os seus cenários estejam auditados ou validados manualmente.
 
@@ -49,10 +95,11 @@ Esta seção registra recursos identificados na leitura inicial do código e da 
 - Persistência local, IndexedDB, mecanismos de recuperação e detecção de conflitos entre abas.
 - Backup unificado criptografado, verificação de integridade e rollback em fluxos de restauração.
 - Suíte automatizada inclui testes de criptografia/cofre local, persistência, concorrência, backup, segurança, cálculos e E2E offline.
+- A integração de backup em nuvem ainda não está implementada. O fluxo atual de backup unificado gera um arquivo local para download; a integração com Drive será um provedor adicional, sem alterar o formato criptografado nem remover a exportação local.
 
 **Nota de documentação:** o README contém descrições e números de versão/cenários que aparentam não acompanhar a implementação atual. Antes de usar o README como fonte de verdade sobre a postura de segurança, reconciliar cada afirmação com o código e os testes atuais.
 
-## 3. Lacunas e perguntas para a auditoria completa
+## 4. Lacunas e perguntas para a auditoria completa
 
 ### A. Confiabilidade e proteção dos dados — prioridade máxima
 - Confirmar o fluxo real de proteção dos dados em repouso e o papel do PIN, do cofre local e das chaves.
@@ -62,6 +109,7 @@ Esta seção registra recursos identificados na leitura inicial do código e da 
 - Verificar consistência entre estado principal, IndexedDB, lixeira, histórico e snapshots.
 - Confirmar que exclusões e restaurações relacionadas preservam integridade referencial.
 - Documentar claramente o que está implementado, o que foi testado automaticamente e o que ainda depende de validação manual.
+- Projetar e testar backup remoto criptografado, recuperação entre dispositivos e falhas de autorização/rede antes de declarar a nuvem como proteção ativa.
 
 ### B. Integração entre módulos — prioridade alta
 - Mapear os fluxos de dados entre Ponto, Pagamentos, Holerites, Finanças e Calendário.
@@ -103,7 +151,7 @@ Esta seção registra recursos identificados na leitura inicial do código e da 
 - Verificar navegação por teclado, rótulos acessíveis, contraste, tamanho de toque e comportamento em telas pequenas.
 - Manter opções avançadas fora do caminho das tarefas comuns.
 
-## 4. Sequência proposta
+## 5. Sequência proposta
 
 ### Fase 0 — auditoria e documentação
 1. Conferir a estrutura atual e os módulos.
@@ -118,6 +166,7 @@ Esta seção registra recursos identificados na leitura inicial do código e da 
 3. Validar integridade referencial e operações críticas.
 4. Ampliar testes de falha e regressão.
 5. Atualizar documentação de segurança.
+6. Definir contrato independente de provedor para armazenamento remoto, mantendo o backup local funcional.
 
 ### Fase 2 — integração e rastreabilidade
 1. Mapear fluxos entre módulos.
@@ -136,7 +185,7 @@ Esta seção registra recursos identificados na leitura inicial do código e da 
 3. Atualizar documentação e critérios de aceite.
 4. Submeter mudanças relevantes à revisão antes de qualquer publicação oficial.
 
-## 5. Critérios de aceite gerais
+## 6. Critérios de aceite gerais
 
 Uma evolução só deve ser considerada concluída quando:
 - Não houver perda de compatibilidade com dados legados.
@@ -148,7 +197,7 @@ Uma evolução só deve ser considerada concluída quando:
 - A documentação refletir o comportamento real.
 - Qualquer validação manual pendente estiver explicitamente identificada.
 
-## 6. Estado inicial desta auditoria
+## 7. Estado inicial desta auditoria
 
 - O painel já contém indicadores, alertas e atividades recentes; a oportunidade é consolidá-los, não duplicá-los.
 - O calendário financeiro e vários relatórios já existem; precisam ser avaliados quanto à consistência e à integração.
