@@ -199,3 +199,7 @@ assert.ok(docsCode.includes('url: URL.createObjectURL(blob)'));
 assert.ok(docsCode.includes('const thumbUrl = firstBlob ? URL.createObjectURL(firstBlob) :'));
 
 console.log('PASS: HTML escaping helper and dynamic-attribute regression guards.');
+
+// Payslip action controls must remain large enough for mobile touch and icon SVGs must not intercept taps.
+assert.ok(financeCode.includes('data-print-payslip="${esc(item.id)}" title="Gerar PDF do holerite" aria-label="Gerar PDF do holerite" class="w-11 h-11') && financeCode.includes('data-edit-payslip="${esc(item.id)}" title="Editar holerite" aria-label="Editar holerite" class="w-11 h-11') && financeCode.includes('data-delete-payslip="${esc(item.id)}" title="Excluir holerite" aria-label="Excluir holerite" class="w-11 h-11'), 'Payslip PDF, edit and delete buttons must have mobile-friendly hit areas.');
+assert.ok((financeCode.match(/data-lucide="(?:file-down|pencil|trash-2)" class="w-5 h-5 pointer-events-none"/g) || []).length >= 3, 'Payslip action icons must not intercept touch events.');
