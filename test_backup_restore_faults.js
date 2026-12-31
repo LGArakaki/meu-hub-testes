@@ -225,7 +225,7 @@ async function run() {
     assert.strictEqual(preview.collections.companies.backupCount, 1);
     assert.strictEqual(preview.collections.records.currentCount, 2);
     assert.deepStrictEqual(preview.documents, {
-      backupCount: null, backupPagesCount: null, currentCount: 1, currentPagesCount: null, effect: 'preserve'
+      backupCount: null, backupPagesCount: null, currentCount: 1, currentPagesCount: 0, effect: 'preserve'
     });
     assert.deepStrictEqual(preview.payslips, { backupCount: null, currentCount: 1, effect: 'preserve' });
     assert.deepStrictEqual(preview.signature, { backupIncluded: false, currentPresent: true, effect: 'preserve' });
