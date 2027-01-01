@@ -309,7 +309,7 @@ function formatRestoreImpactPreviewMessage(preview) {
   const lines = [
     'Confira o que será afetado antes de confirmar:',
     `Arquivo: ${preview.fileName || 'não informado'}`,
-    'Formato: backup criptografado (.mhbk)',
+    `Formato: ${preview.format === 'JSON' ? 'backup JSON' : 'backup criptografado (.mhbk)'}`,
     `Exportado em: ${exportedAt}`,
     `Tamanho: ${count(preview.totalBytes)} bytes`,
     `Versão dos dados: ${preview.schemaVersion || 'não informada'}`,
@@ -1135,7 +1135,7 @@ function initBackupListeners() {
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       let parsed;
       try {
         parsed = JSON.parse(reader.result);
@@ -1150,13 +1150,31 @@ function initBackupListeners() {
         showToast(`Backup JSON inválido: ${validation.reason}`, 'error');
         return;
       }
-      const s = validation.summary;
-      const avisoLegado = s.legacyNoSchema ? ' (Aviso: arquivo sem schemaVersion; será migrado como legado.)' : '';
-      const detalheFin = s.hasFinance ? `, ${s.accountsCount} conta(s) e ${s.transactionsCount} lançamento(s)` : '';
-      const msg = `Isso substituirá os dados principais atuais (${s.companiesCount} empresa(s), ${s.recordsCount} registro(s)${detalheFin}, schema ${s.schemaLabel}). Documentos no IndexedDB serão preservados.${avisoLegado} Continuar?`;
-      openConfirm('Restaurar backup JSON', msg, () => {
-        executeLegacyJsonRestore(parsed);
+      let currentDocs = null;
+      let currentPayslips = null;
+      let signaturePresent = null;
+      try { currentDocs = await listAllDocRecordsStrict(); } catch (e) {}
+      try { currentPayslips = await listAllPayslipRecordsStrict(); } catch (e) {}
+      try { signaturePresent = localStorage.getItem(SIG_STORAGE_KEY) !== null; } catch (e) {}
+      const preview = buildRestoreImpactPreview('JSON', parsed, {
+        state,
+        docs: currentDocs,
+        payslips: currentPayslips,
+        signaturePresent,
+        fileSize: file.size
       });
+      preview.fileName = file.name || 'arquivo selecionado';
+      openConfirm(
+        'Revisar impacto da restauração JSON',
+        formatRestoreImpactPreviewMessage(preview),
+        async () => {
+          try {
+            await executeLegacyJsonRestore(parsed);
+          } catch (restoreError) {
+            showToast(restoreError && restoreError.message ? restoreError.message : 'Falha ao restaurar o backup JSON.', 'error');
+          }
+        }
+      );
     };
     reader.onerror = () => {
       console.warn('[MeuHub JSON Restore] Falha ao ler arquivo selecionado.');
