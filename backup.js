@@ -146,7 +146,7 @@ function askEncryptedBackupPass(isCreate, onRun) {
   document.getElementById('modal-enc-pass').classList.remove('hidden');
 }
 
-async function createUnifiedEncryptedBackup(pass) {
+async function createUnifiedEncryptedBackup(pass, options = {}) {
   window.isCriticalOpRunning = true;
   try {
   if (idbDocsTemporary) {
@@ -234,6 +234,10 @@ async function createUnifiedEncryptedBackup(pass) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveAesKey(pass, salt), fullPlain);
   const fileBlob = new Blob([MHBK_MAGIC_V2, salt, iv, cipher], { type: 'application/octet-stream' });
+
+  // Uso interno: permite criar a cópia de recuperação sem disparar download
+  // nem alterar os metadados do último backup externo.
+  if (options && options.returnBlob === true) return fileBlob;
 
   const url = URL.createObjectURL(fileBlob);
   const a = document.createElement('a');
@@ -609,6 +613,17 @@ async function restoreUnifiedEncryptedBackup(file, pass, impactConfirmed = false
     );
     return { ok: false, stage: 'confirmation-required', preview };
   }
+
+  // Antes da primeira escrita operacional, persistir e reler uma cópia MHBK
+  // criptografada do estado atual. Se qualquer etapa falhar, a restauração para aqui.
+  if (storageRecoveryState && storageRecoveryState.corrupted) {
+    throw new Error('O estado principal está sinalizado como corrompido. A cópia automática não pode ser tratada como confiável; restauração bloqueada preventivamente.');
+  }
+  if (!window.MeuHubRecoveryStore || typeof window.MeuHubRecoveryStore.createVerifiedCopy !== 'function') {
+    throw new Error('Armazenamento independente de recuperação indisponível. Nenhum dado foi alterado.');
+  }
+  const recoveryBlob = await createUnifiedEncryptedBackup(pass, { returnBlob: true });
+  await window.MeuHubRecoveryStore.createVerifiedCopy(recoveryBlob, { source: 'MHBK' });
 
   window.isCriticalOpRunning = true;
   try {
