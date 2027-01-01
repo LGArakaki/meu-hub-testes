@@ -205,6 +205,12 @@ async function run() {
     assert.deepStrictEqual(preview.payslips, { backupCount: 2, currentCount: 1, effect: 'replace' });
     assert.deepStrictEqual(preview.signature, { backupIncluded: true, currentPresent: true, effect: 'replace' });
     assert.strictEqual(preview.totalBytes, 4096);
+    const impactMessage = env.ctx.formatRestoreImpactPreviewMessage(preview);
+    assert.ok(impactMessage.includes('companies: backup 1 | atual 2'));
+    assert.ok(impactMessage.includes('Documentos: backup 1 | atual 1'));
+    assert.ok(impactMessage.includes('HOLERITES'));
+    assert.ok(impactMessage.includes('Se cancelar, nenhum dado será alterado.'));
+    assert.ok(impactMessage.includes('\n'), 'a prévia deve apresentar seções em linhas separadas');
     assert.strictEqual(currentSnapshot.state.companies.length, 2, 'a prévia não deve alterar o estado atual');
     console.log('PASS: prévia MHBK resume contagens e substituição sem expor dados nem alterar o estado');
   }
