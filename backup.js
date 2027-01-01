@@ -297,6 +297,47 @@ function countRestorePreviewArray(source, key) {
   return source && Array.isArray(source[key]) ? source[key].length : null;
 }
 
+function formatRestoreImpactPreviewMessage(preview) {
+  const count = value => value === null || value === undefined ? 'não informado' : String(value);
+  const action = effect => ({
+    replace: 'será substituído',
+    preserve: 'será preservado',
+    'schema-default': 'seguirá o padrão da versão do aplicativo'
+  }[effect] || 'ação não identificada');
+  const lines = [
+    'Confira o que será afetado antes de confirmar:',
+    '',
+    'DADOS PRINCIPAIS'
+  ];
+  for (const item of Object.values(preview.collections || {})) {
+    lines.push(`• ${item.label}: backup ${count(item.backupCount)} | atual ${count(item.currentCount)} — ${action(item.effect)}`);
+  }
+  const financeItems = Object.entries(preview.finance || {});
+  if (financeItems.length) {
+    lines.push('', 'FINANÇAS');
+    for (const [key, item] of financeItems) {
+      lines.push(`• ${key}: backup ${count(item.backupCount)} | atual ${count(item.currentCount)} — ${action(item.effect)}`);
+    }
+  }
+  lines.push(
+    '',
+    'DOCUMENTOS',
+    `• Documentos: backup ${count(preview.documents.backupCount)} | atual ${count(preview.documents.currentCount)} — ${action(preview.documents.effect)}`,
+    `• Páginas: backup ${count(preview.documents.backupPagesCount)} | atual ${count(preview.documents.currentPagesCount)}`,
+    '',
+    'HOLERITES',
+    `• Registros: backup ${count(preview.payslips.backupCount)} | atual ${count(preview.payslips.currentCount)} — ${action(preview.payslips.effect)}`,
+    '',
+    'ASSINATURA DIGITAL',
+    `• Incluída no backup: ${preview.signature.backupIncluded ? 'sim' : 'não'} | atual: ${preview.signature.currentPresent === null ? 'não verificado' : (preview.signature.currentPresent ? 'presente' : 'ausente')} — ${action(preview.signature.effect)}`,
+    '',
+    ...preview.warnings.map(warning => `ATENÇÃO: ${warning}`),
+    '',
+    'Se cancelar, nenhum dado será alterado.'
+  );
+  return lines.join('\\n');
+}
+
 function buildRestoreImpactPreview(format, backupPayload, currentSnapshot = {}) {
   if (format !== 'MHBK' && format !== 'JSON') {
     throw new Error('Formato de restauração não reconhecido para a prévia.');
@@ -391,7 +432,7 @@ function buildRestoreImpactPreview(format, backupPayload, currentSnapshot = {}) 
   };
 }
 
-async function restoreUnifiedEncryptedBackup(file, pass) {
+async function restoreUnifiedEncryptedBackup(file, pass, impactConfirmed = false) {
   const buf = new Uint8Array(await file.arrayBuffer());
   if (buf.byteLength < 38) throw new Error('Arquivo corrompido ou incompleto.');
   const magic = td.decode(buf.slice(0, 5));
@@ -532,6 +573,25 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
     prevPayslips = await listAllPayslipRecordsStrict();
   } catch (e) {
     throw new Error('IndexedDB indisponível: restauração cancelada para evitar gravação apenas temporária.');
+  }
+
+  if (!impactConfirmed) {
+    if (typeof openConfirm !== 'function') {
+      throw new Error('Não foi possível abrir a confirmação da prévia. Nenhum dado foi alterado.');
+    }
+    const preview = buildRestoreImpactPreview('MHBK', info, {
+      state,
+      docs: prevDocs,
+      payslips: prevPayslips,
+      signaturePresent: prevSigRaw !== null,
+      fileSize: file.size
+    });
+    openConfirm(
+      'Revisar impacto da restauração',
+      formatRestoreImpactPreviewMessage(preview),
+      () => restoreUnifiedEncryptedBackup(file, pass, true)
+    );
+    return { ok: false, stage: 'confirmation-required', preview };
   }
 
   window.isCriticalOpRunning = true;
