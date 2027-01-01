@@ -139,8 +139,8 @@ A cópia de recuperação será criada **depois da confirmação explícita da p
 - Nome proposto: `meu_hub_testes_recovery_db_v1`; store: `recoveryCopies`.
 - Cada cópia recebe ID único e é criada com operação `add`, nunca `put`, para impedir sobrescrita acidental.
 - Guardar somente o arquivo MHBK criptografado e metadados mínimos: ID, data, versão, tamanho, hash do arquivo e status/instante de verificação.
-- Não guardar senha nem chave derivada. A cópia usa a mesma senha informada para o backup selecionado na restauração; a interface deve avisar isso antes da confirmação.
-- Não apagar cópias automaticamente. Limpeza/gestão de retenção exige interface explícita e confirmação futura.
+- Não guardar senha nem chave derivada. Para restauração MHBK, usar a senha já informada para abrir o arquivo de origem; a interface deve avisar que a cópia local usará essa mesma senha. Para JSON legado, que não possui senha, solicitar uma senha de recuperação e confirmação antes de criar a cópia.
+- Não apagar cópias automaticamente. Implementar uma área de gerenciamento que liste data, tamanho e status, permita exportar uma cópia e só permita excluí-la após confirmação explícita. Se houver cópia anterior, preservá-la e criar novo ID; nunca sobrescrever.
 
 ### 10.2 Verificação obrigatória
 
@@ -160,7 +160,7 @@ A cópia de recuperação será criada **depois da confirmação explícita da p
 - Consultar `navigator.storage.estimate()` quando disponível e bloquear se a margem estimada for insuficiente; tratar quota excedida, transação abortada, banco bloqueado, indisponibilidade de IndexedDB e falha de leitura como bloqueios preventivos.
 - Não presumir que estimativa de quota garante gravação: a transação e a leitura posterior são a confirmação real.
 - Não remover cópias anteriores para liberar espaço. Se não houver espaço, a restauração solicitada deve ser cancelada e a interface deve explicar que o usuário precisa exportar/gerenciar cópias existentes por um fluxo próprio.
-- O estado principal já corrompido exige tratamento específico: não rotular uma cópia inválida como recuperável. A implementação deve preservar evidência bruta separadamente ou bloquear com instrução clara; não pode criar um MHBK aparentemente válido a partir de estado não confiável.
+- Se o estado principal já estiver marcado como corrompido, não serializar o estado em memória como se fosse confiável. Preservar a evidência bruta do estado corrompido em um artefato separado, criptografado com a senha de recuperação e claramente rotulado como evidência não restaurável; se isso não puder ser feito e verificado, bloquear a restauração e explicar a limitação.
 
 ### 10.4 Testes obrigatórios
 
@@ -172,5 +172,7 @@ A cópia de recuperação será criada **depois da confirmação explícita da p
 - Provar que a ordem é: cópia persistida e verificada → primeira escrita da restauração.
 - Falha ao criar/verificar a cópia deve deixar estado, documentos, holerites e assinatura inalterados.
 - Após restauração bem-sucedida, a cópia anterior continua disponível e verificável.
+- JSON legado solicita senha de recuperação; a cópia resultante deve ser validável e restaurável pelo fluxo próprio, sem incluir dados em claro.
+- A área de gerenciamento exporta a cópia original sem descriptografá-la e exclui somente o ID escolhido, após confirmação.
 
 **Status:** arquitetura especificada; ainda não implementada. A cópia não deve ser considerada ativa até testes de falha e E2E demonstrarem o bloqueio preventivo.
