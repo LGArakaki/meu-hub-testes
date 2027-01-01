@@ -111,7 +111,7 @@ Até essas regras serem implementadas e testadas, oferecer somente substituiçã
 1. Inventariar coleções efetivamente serializadas em `state` e stores IndexedDB, sem inferir categorias apenas pelos nomes dos módulos.
 2. Criar funções puras para resumir impacto dos payloads .mhbk e JSON.
 3. Cobrir essas funções com testes unitários e fixtures sintéticas.
-4. Integrar a prévia ao fluxo de senha e confirmação para .mhbk e JSON, sem alterar a lógica de gravação.
+4. Integrar a prévia ao fluxo de senha e confirmação para .mhbk e JSON, sem alterar a lógica de gravação. (Implementado; validar na suíte e em Android.)
 5. Implementar cópia de recuperação independente e validar restauração dessa cópia.
 6. Somente então integrar proteção de recuperação ao fluxo principal.
 7. Fazer revisão de segurança e teste manual Android antes de qualquer promoção para o repositório oficial.
