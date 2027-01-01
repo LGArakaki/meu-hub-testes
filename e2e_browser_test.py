@@ -361,7 +361,7 @@ async def run_tests():
                 const ctx = cv.getContext('2d'); ctx.fillStyle = '#e2e8f0'; ctx.fillRect(0, 0, w, h);
                 ctx.fillStyle = '#0f172a'; ctx.fillText(name, 20, 40);
                 const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.9));
-                return { id, name, cat: 'Pessoais', mode: 'a4', val: '2026-12-20', expired: false, del: false, created: new Date().toISOString(), pages: [blob] };
+                return { id, name, cat: 'Pessoais', mode: 'a4', val: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-20`, expired: false, del: false, created: new Date().toISOString(), pages: [blob] };
               };
               const dSmall = await mkDocBlob(200, 150, 'doc_small', 'Doc Pequeno');
               const dLarge = await mkDocBlob(1400, 1800, 'doc_large', 'Doc Grande');
