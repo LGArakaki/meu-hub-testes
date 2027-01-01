@@ -589,7 +589,15 @@ async function restoreUnifiedEncryptedBackup(file, pass, impactConfirmed = false
     openConfirm(
       'Revisar impacto da restauração',
       formatRestoreImpactPreviewMessage(preview),
-      () => restoreUnifiedEncryptedBackup(file, pass, true)
+      async () => {
+        try {
+          await restoreUnifiedEncryptedBackup(file, pass, true);
+        } catch (restoreError) {
+          if (typeof showToast === 'function') {
+            showToast(restoreError && restoreError.message ? restoreError.message : 'Falha ao restaurar o backup.', 'error');
+          }
+        }
+      }
     );
     return { ok: false, stage: 'confirmation-required', preview };
   }
