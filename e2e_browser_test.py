@@ -244,7 +244,7 @@ async def run_tests():
               const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
               const rec = {
                 id: 'doc_e2e_1', name: 'Holerite Dezembro', cat: 'Holerites', mode: 'a4',
-                val: '2026-12-25', expired: false, del: false, created: new Date().toISOString(),
+                val: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-25`, expired: false, del: false, created: new Date().toISOString(),
                 pages: [blob]
               };
               await docsTx('readwrite', s => s.put(rec));
