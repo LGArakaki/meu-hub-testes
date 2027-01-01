@@ -254,9 +254,27 @@ async function run() {
     console.log('PASS: prévia rejeita formato/payload inválido e MHBK sem coleções obrigatórias');
   }
   {
+    const env = makeEnv(), backup = await makeBackup(env);
+    let confirmation = null;
+    env.ctx.openConfirm = (title, message, onConfirm) => {
+      confirmation = { title, message, onConfirm };
+    };
+    const result = await env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123');
+    assert.strictEqual(result.stage, 'confirmation-required');
+    assert.ok(confirmation, 'a restauração deve solicitar confirmação da prévia');
+    assert.strictEqual(confirmation.title, 'Revisar impacto da restauração');
+    assert.ok(confirmation.message.includes('Documentos: backup 0'));
+    assert.ok(confirmation.message.includes('HOLERITES'));
+    assert.strictEqual(typeof confirmation.onConfirm, 'function');
+    assert.ok(!env.events.some(event => event.startsWith('write-')),
+      'nenhum dado pode ser gravado antes da confirmação da prévia');
+    await assertOriginalDataRestored(env, 'prévia antes da confirmação');
+    console.log('PASS: restauração apresenta prévia e não grava dados antes da confirmação');
+  }
+  {
     const env = makeEnv(), backup = await makeBackup(env, null, 0, [], null, ['docs']);
     await assert.rejects(
-      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
       /Backup MHBK incompleto: campo "docs" ausente ou inválido/
     );
     assert.ok(!env.events.some(event => event.startsWith('write-')),
@@ -267,7 +285,7 @@ async function run() {
   {
     const env = makeEnv(), backup = await makeBackup(env, null, 0, [], null, ['payslips']);
     await assert.rejects(
-      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
       /Backup MHBK incompleto: campo "payslips" ausente ou inválido/
     );
     assert.ok(!env.events.some(event => event.startsWith('write-')),
@@ -280,7 +298,7 @@ async function run() {
     env.ctx.idbDocsTemporary = true;
     env.ctx.memoryDocsFallback = [{ id: 'doc-temporary', name: 'Documento apenas em memória' }];
     await assert.rejects(
-      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
       /Armazenamento temporário detectado/
     );
     assert.ok(!env.events.some(event => event.startsWith('write-')), 'armazenamento de documentos degradado deve bloquear antes de qualquer gravação');
@@ -293,7 +311,7 @@ async function run() {
     env.ctx.idbPayslipsTemporary = true;
     env.ctx.memoryPayslipsFallback = [{ id: 'pay-temporary', companyId: 'company-original', name: 'Holerite apenas em memória' }];
     await assert.rejects(
-      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
       /Armazenamento temporário detectado/
     );
     assert.ok(!env.events.some(event => event.startsWith('write-')), 'armazenamento de holerites degradado deve bloquear antes de qualquer gravação');
@@ -310,7 +328,7 @@ async function run() {
     const backup = await makeBackup(env, null, 0, docsFixture);
     env.corruptDocsAfterNextWrite();
     await assert.rejects(
-      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
       /Conferência integral de metadados e bytes dos documentos/
     );
     await assertOriginalDataRestored(env, 'detecção de adulteração de bytes após gravação de documentos');
@@ -325,7 +343,7 @@ async function run() {
     const backup = await makeBackup(env, null, 0, [], payslipsFixture);
     env.corruptPayslipsAfterNextWrite();
     await assert.rejects(
-      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
       /Conferência integral do conteúdo dos holerites/
     );
     await assertOriginalDataRestored(env, 'detecção de adulteração de conteúdo de holerite após gravação');
@@ -334,7 +352,7 @@ async function run() {
   {
     const env = makeEnv(), backup = await makeBackup(env, null, 7);
     await assert.rejects(
-      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
       /bytes excedentes ou dados não referenciados/
     );
     assert.ok(!env.events.some(event => event.startsWith('write-')),
@@ -351,7 +369,7 @@ async function run() {
     };
     const backup = await makeBackup(env, duplicateState);
     await assert.rejects(
-      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
       /Estado do backup inválido: Identificador duplicado/
     );
     assert.ok(!env.events.some(event => event.startsWith('write-')),
@@ -368,7 +386,7 @@ async function run() {
     };
     const backup = await makeBackup(env, emptyIdState);
     await assert.rejects(
-      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
       /Estado do backup inválido: Identificador vazio/
     );
     assert.ok(!env.events.some(event => event.startsWith('write-')),
@@ -381,7 +399,7 @@ async function run() {
     env.ctx.storageRecoveryState = { corrupted: true, rawBackup: '{preserved-corrupt-source', reason: 'fixture corruption' };
     env.failDocsWrite();
     await assert.rejects(
-      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
       /rollback automático NÃO pôde ser concluído integralmente para: dados principais/
     );
     assert.strictEqual(vm.runInContext('state.companies[0].id', env.ctx), 'company-restored',
@@ -404,28 +422,28 @@ async function run() {
   {
     const env = makeEnv(), backup = await makeBackup(env);
     env.failPayslipsWrite();
-    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /Restauração revertida/);
+    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true), /Restauração revertida/);
     await assertOriginalDataRestored(env, 'falha na gravação de holerites');
     console.log('PASS: falha após gravar estado principal restaura state e preserva anexos/assinatura');
   }
   {
     const env = makeEnv(), backup = await makeBackup(env);
     env.failDocsWrite();
-    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /Restauração revertida/);
+    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true), /Restauração revertida/);
     await assertOriginalDataRestored(env, 'falha na gravação de documentos');
     console.log('PASS: falha após gravar holerites reverte state, holerites e documentos');
   }
   {
     const env = makeEnv(), backup = await makeBackup(env);
     env.failSignatureWrite();
-    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /Restauração revertida/);
+    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true), /Restauração revertida/);
     await assertOriginalDataRestored(env, 'falha na gravação da assinatura');
     console.log('PASS: falha ao gravar assinatura reverte todos os componentes anteriores');
   }
   {
     const env = makeEnv(), backup = await makeBackup(env);
     env.failDocsReadDuringVerification();
-    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /IndexedDB indisponível/);
+    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true), /IndexedDB indisponível/);
     await assertOriginalDataRestored(env, 'falha ao capturar snapshot');
     assert.ok(!env.events.some(event => event.startsWith('write-')), 'nenhuma store deve ser alterada se o snapshot falhar');
     console.log('PASS: falha ao capturar snapshot de documentos cancela restauração antes de qualquer gravação');
@@ -433,7 +451,7 @@ async function run() {
   {
     const env = makeEnv(), backup = await makeBackup(env);
     env.failPayslipsReadDuringSnapshot();
-    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'), /IndexedDB indisponível/);
+    await assert.rejects(() => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true), /IndexedDB indisponível/);
     await assertOriginalDataRestored(env, 'falha ao capturar snapshot de holerites');
     assert.ok(!env.events.some(event => event.startsWith('write-')), 'nenhuma store deve ser alterada se o snapshot de holerites falhar');
     console.log('PASS: falha ao capturar snapshot estrito de holerites cancela restauração antes de qualquer gravação');
@@ -445,7 +463,7 @@ async function run() {
     env.failDocsWriteOnCall(2);
     env.failSignatureWrite();
     await assert.rejects(
-      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
       /rollback automático NÃO pôde ser concluído integralmente para: documentos/
     );
     assert.strictEqual(vm.runInContext('state.companies[0].id', env.ctx), 'company-original',
