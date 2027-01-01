@@ -124,6 +124,53 @@ Até essas regras serem implementadas e testadas, oferecer somente substituiçã
 - O fluxo .mhbk bloqueia quando os indicadores de documentos/holerites temporários estão ativos.
 - O fluxo JSON valida e migra o estado principal; documentos e holerites no IndexedDB permanecem fora do escopo da substituição.
 - A interface `.mhbk` agora solicita a senha, valida/descriptografa o arquivo, captura snapshots estritos e apresenta uma confirmação de impacto antes de qualquer gravação. O resumo inclui nome/formato/data/tamanho/versão do arquivo, contagens das coleções principais e financeiras, documentos/páginas, holerites, assinatura e aviso de substituição. Cancelar não grava dados.
-- O fluxo JSON ainda precisa integrar a prévia ao caminho real de restauração e deixar explícita a preservação de documentos, holerites e assinatura.
+- O fluxo JSON já integra a prévia ao caminho real de restauração e informa que documentos, holerites e assinatura atuais serão preservados; essa integração está coberta pelos testes automatizados, mas ainda requer validação manual no Android.
 - A cópia de recuperação independente ainda não foi implementada.
 - Nenhum provedor de nuvem está integrado. O Google Drive permanece uma etapa posterior, opcional e sujeita a validação de custo e segurança.
+
+
+## 10. Projeto da cópia independente de recuperação (decisão técnica para implementação)
+
+A cópia de recuperação será criada **depois da confirmação explícita da prévia e imediatamente antes da primeira escrita** da restauração solicitada.
+
+### 10.1 Armazenamento
+
+- Usar um banco IndexedDB dedicado, separado dos bancos operacionais de documentos e holerites e do `localStorage` principal.
+- Nome proposto: `meu_hub_testes_recovery_db_v1`; store: `recoveryCopies`.
+- Cada cópia recebe ID único e é criada com operação `add`, nunca `put`, para impedir sobrescrita acidental.
+- Guardar somente o arquivo MHBK criptografado e metadados mínimos: ID, data, versão, tamanho, hash do arquivo e status/instante de verificação.
+- Não guardar senha nem chave derivada. A cópia usa a mesma senha informada para o backup selecionado na restauração; a interface deve avisar isso antes da confirmação.
+- Não apagar cópias automaticamente. Limpeza/gestão de retenção exige interface explícita e confirmação futura.
+
+### 10.2 Verificação obrigatória
+
+1. Capturar novamente, por leitura estrita, estado principal, documentos, holerites e assinatura; bloquear se houver fallback temporário ou leitura inconsistente.
+2. Gerar um MHBK completo criptografado do estado atual, sem iniciar download nem alterar os metadados de backup externo.
+3. Persistir a cópia no banco dedicado usando uma nova chave.
+4. Fechar e reabrir o banco; ler a cópia persistida.
+5. Comparar tamanho e SHA-256 do arquivo lido com o artefato recém-gerado.
+6. Descriptografar e validar autenticação, hash interno, estrutura, manifesto, metadados e bytes dos anexos, sem executar qualquer escrita operacional.
+7. Marcar como verificada somente depois de concluir todas as etapas e reler o registro marcado.
+8. Só então permitir a primeira escrita da restauração solicitada. Qualquer falha aborta antes de alterar estado principal, documentos, holerites ou assinatura.
+
+### 10.3 Limites e falhas
+
+- O banco dedicado é independente dos bancos operacionais, mas continua no armazenamento local do mesmo navegador/origem. Não protege contra limpeza de dados do site, perda do dispositivo, falha física ou comprometimento da conta/dispositivo.
+- A cópia local não substitui o arquivo MHBK externo do usuário nem sincronização em nuvem.
+- Consultar `navigator.storage.estimate()` quando disponível e bloquear se a margem estimada for insuficiente; tratar quota excedida, transação abortada, banco bloqueado, indisponibilidade de IndexedDB e falha de leitura como bloqueios preventivos.
+- Não presumir que estimativa de quota garante gravação: a transação e a leitura posterior são a confirmação real.
+- Não remover cópias anteriores para liberar espaço. Se não houver espaço, a restauração solicitada deve ser cancelada e a interface deve explicar que o usuário precisa exportar/gerenciar cópias existentes por um fluxo próprio.
+- O estado principal já corrompido exige tratamento específico: não rotular uma cópia inválida como recuperável. A implementação deve preservar evidência bruta separadamente ou bloquear com instrução clara; não pode criar um MHBK aparentemente válido a partir de estado não confiável.
+
+### 10.4 Testes obrigatórios
+
+- Persistência e leitura após fechar/reabrir o banco dedicado.
+- IDs distintos e prevenção de sobrescrita.
+- Corrupção/truncamento do blob, hash divergente, senha incorreta e payload inválido.
+- Falha de quota, transação abortada, banco bloqueado e IndexedDB indisponível.
+- Fallback temporário de documentos/holerites e falha em qualquer snapshot: zero escritas operacionais.
+- Provar que a ordem é: cópia persistida e verificada → primeira escrita da restauração.
+- Falha ao criar/verificar a cópia deve deixar estado, documentos, holerites e assinatura inalterados.
+- Após restauração bem-sucedida, a cópia anterior continua disponível e verificável.
+
+**Status:** arquitetura especificada; ainda não implementada. A cópia não deve ser considerada ativa até testes de falha e E2E demonstrarem o bloqueio preventivo.
