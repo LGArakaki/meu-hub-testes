@@ -388,7 +388,7 @@ async def run_tests():
               window.replaceAllDocsTransactional = async () => { throw new Error('Falha simulada IDB'); };
               let rollbackTriggered = false;
               try {
-                await restoreUnifiedEncryptedBackup(mhbkBlob, 'testeTransacao99');
+                await restoreUnifiedEncryptedBackup(mhbkBlob, 'testeTransacao99', true);
               } catch (e) {
                 rollbackTriggered = e.message.includes('Restauração revertida') || (e.message.includes('rollback automático NÃO pôde ser concluído') && e.message.includes('documentos'));
               }
@@ -397,7 +397,7 @@ async def run_tests():
               // Agora restauração real completa
               await replaceAllDocsTransactional([]);
               await replaceAllPayslipsTransactional([]);
-              const resOk = await restoreUnifiedEncryptedBackup(mhbkBlob, 'testeTransacao99');
+              const resOk = await restoreUnifiedEncryptedBackup(mhbkBlob, 'testeTransacao99', true);
               const verifyDocs = await listAllDocRecordsStrict();
               const verifyPs = await listAllPayslipRecords();
               return { rollbackTriggered, ok: resOk.ok, docsRestored: verifyDocs.length, psRestored: verifyPs.length };
@@ -1069,7 +1069,7 @@ async def run_tests():
               }
               state = getDefaultState();
               saveState();
-              const rest = await restoreUnifiedEncryptedBackup(capturedBlob, 'SenhaMigracao36');
+              const rest = await restoreUnifiedEncryptedBackup(capturedBlob, 'SenhaMigracao36', true);
               const nwAfter = computeNetWorthSummary(state.finance, 'JPY', new Date()).netWorthByCurr.JPY;
               return {
                 migratedVer: migrated.schemaVersion,
@@ -1376,7 +1376,7 @@ async def run_tests():
               await replaceAllDocsTransactional([]);
               state = getDefaultState();
               saveState();
-              const restOk = await restoreUnifiedEncryptedBackup(capturedBlob, 'Senha37Forte');
+              const restOk = await restoreUnifiedEncryptedBackup(capturedBlob, 'Senha37Forte', true);
               const docsAfter = await listAllDocRecordsStrict();
               const hasDoc37 = docsAfter.some(d => d.id === 'doc_37' && d.name === 'Doc 37');
 
@@ -1488,7 +1488,7 @@ async def run_tests():
 
               // Restaura em ambiente sem assinatura -> deve restaurar sigA
               localStorage.removeItem('meu_hub_testes_sig_v1');
-              await restoreUnifiedEncryptedBackup(blobWithSig, 'Senha40Forte');
+              await restoreUnifiedEncryptedBackup(blobWithSig, 'Senha40Forte', true);
               const sigRestored = localStorage.getItem('meu_hub_testes_sig_v1') === sigA;
 
               // Backup legado sem extras.encryptedSignature -> deve preservar sigB existente no dispositivo
@@ -1501,7 +1501,7 @@ async def run_tests():
                 URL.createObjectURL = origCreate;
               }
               localStorage.setItem('meu_hub_testes_sig_v1', sigB);
-              await restoreUnifiedEncryptedBackup(blobNoSig, 'Senha40Forte');
+              await restoreUnifiedEncryptedBackup(blobNoSig, 'Senha40Forte', true);
               const sigPreservedOnLegacy = localStorage.getItem('meu_hub_testes_sig_v1') === sigB;
 
               // Assinatura malformada deve ser rejeitada
@@ -1544,7 +1544,7 @@ async def run_tests():
                 URL.createObjectURL = origCreate;
               }
               await replaceAllDocsTransactional([]);
-              await restoreUnifiedEncryptedBackup(captured, 'Senha41Forte');
+              await restoreUnifiedEncryptedBackup(captured, 'Senha41Forte', true);
               const docs = await listAllDocRecordsStrict();
               const d = docs.find(x => x.id === 'doc_mime');
               const mime0 = d && d.pages[0] ? d.pages[0].type : null;
@@ -1568,14 +1568,14 @@ async def run_tests():
               const iv = crypto.getRandomValues(new Uint8Array(12));
               const ciph = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveAesKey('Senha41Forte', s), fp);
               const legacyBlob = new Blob([MHBK_MAGIC_V2, s, iv, ciph], { type: 'application/octet-stream' });
-              await restoreUnifiedEncryptedBackup(legacyBlob, 'Senha41Forte');
+              await restoreUnifiedEncryptedBackup(legacyBlob, 'Senha41Forte', true);
               const legDocs = await listAllDocRecordsStrict();
               const legDoc = legDocs.find(x => x.id === 'doc_old_mime');
               const legacyFallbackMime = legDoc && legDoc.pages[0] ? legDoc.pages[0].type : null;
 
               // Também testa MHBK1 (legado sem hash SHA-256)
               const mhbk1Blob = new Blob([MHBK_MAGIC_V1, s, iv, await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveAesKey('Senha41Forte', s), bb)], { type: 'application/octet-stream' });
-              const resV1 = await restoreUnifiedEncryptedBackup(mhbk1Blob, 'Senha41Forte');
+              const resV1 = await restoreUnifiedEncryptedBackup(mhbk1Blob, 'Senha41Forte', true);
 
               return { mime0, mime1, legacyFallbackMime, resV1Ok: resV1.ok, resV1Ver: resV1.formatVersion };
             })()""")
@@ -1601,12 +1601,12 @@ async def run_tests():
               try {
                 // Falha tanto na escrita quanto no rollback de documentos
                 replaceAllDocsTransactional = async () => { throw new Error('IDB_DOCS_FAIL'); };
-                try { await restoreUnifiedEncryptedBackup(validBlob, 'Senha42Forte'); } catch (e) { msgDocs = e.message || String(e); }
+                try { await restoreUnifiedEncryptedBackup(validBlob, 'Senha42Forte', true); } catch (e) { msgDocs = e.message || String(e); }
                 replaceAllDocsTransactional = origDocs;
 
                 // Falha tanto na escrita quanto no rollback de holerites
                 replaceAllPayslipsTransactional = async () => { throw new Error('IDB_PS_FAIL'); };
-                try { await restoreUnifiedEncryptedBackup(validBlob, 'Senha42Forte'); } catch (e) { msgPs = e.message || String(e); }
+                try { await restoreUnifiedEncryptedBackup(validBlob, 'Senha42Forte', true); } catch (e) { msgPs = e.message || String(e); }
               } finally {
                 replaceAllDocsTransactional = origDocs;
                 replaceAllPayslipsTransactional = origPs;
