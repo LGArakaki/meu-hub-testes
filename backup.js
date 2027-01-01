@@ -305,6 +305,13 @@ function buildRestoreImpactPreview(format, backupPayload, currentSnapshot = {}) 
     throw new Error('Payload inválido para gerar a prévia de restauração.');
   }
   const isUnified = format === 'MHBK';
+  if (isUnified) {
+    for (const field of ['docs', 'payslips']) {
+      if (!Object.prototype.hasOwnProperty.call(backupPayload, field) || !Array.isArray(backupPayload[field])) {
+        throw new Error(`Backup MHBK incompleto: campo "${field}" ausente ou inválido; restauração cancelada para evitar substituição por lista vazia.`);
+      }
+    }
+  }
   const backupState = isUnified ? backupPayload.state : backupPayload;
   const currentState = currentSnapshot.state && typeof currentSnapshot.state === 'object'
     ? currentSnapshot.state : {};
@@ -419,6 +426,14 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
   const info = JSON.parse(td.decode(plainBuf.slice(4, 4 + jsonLen)));
   if (!info || typeof info !== 'object' || Array.isArray(info) || !info.state || typeof info.state !== 'object' || Array.isArray(info.state) || !Array.isArray(info.state.companies)) {
     throw new Error('Estrutura de dados inválida.');
+  }
+  // Um backup unificado precisa declarar explicitamente as duas stores.
+  // Campo ausente não significa coleção vazia: rejeitar evita apagar dados atuais
+  // ao restaurar arquivos antigos/incompletos ou payloads malformados.
+  for (const field of ['docs', 'payslips']) {
+    if (!Object.prototype.hasOwnProperty.call(info, field) || !Array.isArray(info[field])) {
+      throw new Error(`Backup MHBK incompleto: campo "${field}" ausente ou inválido. Nenhum dado foi alterado.`);
+    }
   }
   const payloadTreeValidation = validateJsonBackupTree(info);
   if (!payloadTreeValidation.ok) throw new Error(payloadTreeValidation.reason);
