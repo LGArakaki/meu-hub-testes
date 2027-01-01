@@ -206,7 +206,7 @@ async function run() {
     assert.deepStrictEqual(preview.signature, { backupIncluded: true, currentPresent: true, effect: 'replace' });
     assert.strictEqual(preview.totalBytes, 4096);
     const impactMessage = env.ctx.formatRestoreImpactPreviewMessage(preview);
-    assert.ok(impactMessage.includes('companies: backup 1 | atual 2'));
+    assert.ok(impactMessage.includes('Empresas: backup 1 | atual 2'));
     assert.ok(impactMessage.includes('Documentos: backup 1 | atual 1'));
     assert.ok(impactMessage.includes('HOLERITES'));
     assert.ok(impactMessage.includes('Se cancelar, nenhum dado será alterado.'));
