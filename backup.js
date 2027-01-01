@@ -304,8 +304,15 @@ function formatRestoreImpactPreviewMessage(preview) {
     preserve: 'será preservado',
     'schema-default': 'seguirá o padrão da versão do aplicativo'
   }[effect] || 'ação não identificada');
+  const exportedAt = preview.exportedAt && !Number.isNaN(Date.parse(preview.exportedAt))
+    ? new Date(preview.exportedAt).toLocaleString('pt-BR') : 'não informada';
   const lines = [
     'Confira o que será afetado antes de confirmar:',
+    `Arquivo: ${preview.fileName || 'não informado'}`,
+    'Formato: backup criptografado (.mhbk)',
+    `Exportado em: ${exportedAt}`,
+    `Tamanho: ${count(preview.totalBytes)} bytes`,
+    `Versão dos dados: ${preview.schemaVersion || 'não informada'}`,
     '',
     'DADOS PRINCIPAIS'
   ];
@@ -586,6 +593,7 @@ async function restoreUnifiedEncryptedBackup(file, pass, impactConfirmed = false
       signaturePresent: prevSigRaw !== null,
       fileSize: file.size
     });
+    preview.fileName = file.name || 'arquivo selecionado';
     openConfirm(
       'Revisar impacto da restauração',
       formatRestoreImpactPreviewMessage(preview),
