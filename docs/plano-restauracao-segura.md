@@ -53,6 +53,7 @@ Cancelar antes da primeira escrita quando:
 - não for possível ler snapshots estritos do IndexedDB;
 - arquivo, autenticação, hash, manifesto, estrutura, IDs, MIME, tamanhos ou bytes forem inválidos;
 - não for possível determinar o alcance do formato;
+- em backup `.mhbk`, os campos `docs` e `payslips` não estiverem presentes como arrays explícitos (inclusive quando vazios); campo ausente nunca será interpretado como autorização para apagar a store atual;
 - não for possível criar e verificar a cópia de segurança de recuperação definida na etapa 4.
 
 O cancelamento deve preservar o arquivo selecionado, os dados atuais e os fallbacks em memória; informar a causa e o próximo passo seguro.
@@ -118,6 +119,7 @@ Até essas regras serem implementadas e testadas, oferecer somente substituiçã
 ## 9. Estado atual conhecido
 
 - O fluxo .mhbk já valida autenticação, integridade, estrutura, IDs, manifesto e bytes dos anexos; captura snapshots estritos e tenta rollback.
+- A restauração e a prévia `.mhbk` agora exigem `docs` e `payslips` como arrays explícitos; payload incompleto é rejeitado antes de qualquer escrita, evitando que campo ausente seja convertido em lista vazia e apague dados atuais.
 - O fluxo .mhbk bloqueia quando os indicadores de documentos/holerites temporários estão ativos.
 - O fluxo JSON valida e migra o estado principal; documentos e holerites no IndexedDB permanecem fora do escopo da substituição.
 - A interface atual do .mhbk ainda não apresenta prévia de impacto.
