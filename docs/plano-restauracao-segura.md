@@ -111,7 +111,7 @@ Até essas regras serem implementadas e testadas, oferecer somente substituiçã
 1. Inventariar coleções efetivamente serializadas em `state` e stores IndexedDB, sem inferir categorias apenas pelos nomes dos módulos.
 2. Criar funções puras para resumir impacto dos payloads .mhbk e JSON.
 3. Cobrir essas funções com testes unitários e fixtures sintéticas.
-4. Integrar a prévia ao fluxo de senha e confirmação, sem alterar a lógica de gravação.
+4. Integrar a prévia ao fluxo de senha e confirmação para .mhbk e JSON, sem alterar a lógica de gravação.
 5. Implementar cópia de recuperação independente e validar restauração dessa cópia.
 6. Somente então integrar proteção de recuperação ao fluxo principal.
 7. Fazer revisão de segurança e teste manual Android antes de qualquer promoção para o repositório oficial.
@@ -119,10 +119,11 @@ Até essas regras serem implementadas e testadas, oferecer somente substituiçã
 ## 9. Estado atual conhecido
 
 - O fluxo .mhbk já valida autenticação, integridade, estrutura, IDs, manifesto e bytes dos anexos; captura snapshots estritos e tenta rollback.
-- A restauração e a prévia `.mhbk` agora exigem `docs` e `payslips` como arrays explícitos; payload incompleto é rejeitado antes de qualquer escrita, evitando que campo ausente seja convertido em lista vazia e apague dados atuais.
+- A restauração e a prévia `.mhbk` exigem `docs` e `payslips` como arrays explícitos; payload incompleto é rejeitado antes de qualquer escrita, evitando que campo ausente seja convertido em lista vazia e apague dados atuais.
+- Testes de regressão foram ampliados para verificar o resumo legível da prévia e comprovar que a restauração `.mhbk` não grava nada antes da confirmação explícita. Os testes de falha existentes chamam a rotina em modo confirmado para isolar a lógica transacional.
 - O fluxo .mhbk bloqueia quando os indicadores de documentos/holerites temporários estão ativos.
 - O fluxo JSON valida e migra o estado principal; documentos e holerites no IndexedDB permanecem fora do escopo da substituição.
-- A interface atual do .mhbk ainda não apresenta prévia de impacto.
-- A interface JSON apresenta um resumo parcial de empresas, ponto e alguns dados financeiros; deve ser ampliada e explicitar o escopo de preservação.
+- A interface `.mhbk` agora solicita a senha, valida/descriptografa o arquivo, captura snapshots estritos e apresenta uma confirmação de impacto antes de qualquer gravação. O resumo inclui nome/formato/data/tamanho/versão do arquivo, contagens das coleções principais e financeiras, documentos/páginas, holerites, assinatura e aviso de substituição. Cancelar não grava dados.
+- O fluxo JSON ainda precisa integrar a prévia ao caminho real de restauração e deixar explícita a preservação de documentos, holerites e assinatura.
 - A cópia de recuperação independente ainda não foi implementada.
 - Nenhum provedor de nuvem está integrado. O Google Drive permanece uma etapa posterior, opcional e sujeita a validação de custo e segurança.
