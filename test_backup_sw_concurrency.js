@@ -186,6 +186,13 @@ function makeBackupEnv() {
   vm.runInContext(commitCode, ctx);
   vm.runInContext(storageCode, ctx);
   vm.runInContext(backupCode, ctx);
+  win.MeuHubRecoveryStore = {
+    async createVerifiedCopy(blob) {
+      assert.ok(blob instanceof NodeBlob, 'backup de recuperação deve ser binário');
+      return { id: 'recovery-concurrency-test', status: 'verified' };
+    }
+  };
+  ctx.createUnifiedEncryptedBackup = async () => new NodeBlob(['MHBK2', new Uint8Array(40)]);
   vm.runInContext('state = loadState();', ctx);
   ctx.listAllDocRecordsStrict = async () => idbDocs.map((d) => ({ ...d }));
   ctx.listAllPayslipRecordsStrict = async () => idbPayslips.map((p) => ({ ...p }));
