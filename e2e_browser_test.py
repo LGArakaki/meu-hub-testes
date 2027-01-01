@@ -1374,6 +1374,9 @@ async def run_tests():
 
               // Limpa estado e docs e restaura backup válido, conferindo conteúdo (não apenas contagem)
               await replaceAllDocsTransactional([]);
+              // A restauração agora exige snapshot estrito sem fallback temporário/stale.
+              memoryDocsFallback = [];
+              memoryPayslipsFallback = [];
               state = getDefaultState();
               saveState();
               const restOk = await restoreUnifiedEncryptedBackup(capturedBlob, 'Senha37Forte', true);
