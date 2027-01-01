@@ -930,7 +930,6 @@
       });
       document.getElementById('btn-docs-nav-financas').addEventListener('click', openFinanceHub);
       document.getElementById('btn-docs-nav-docs').addEventListener('click', openDocsHub);
-      document.getElementById('btn-docs-open-drawer').addEventListener('click', () => openDrawer());
       document.getElementById('drawer-go-docs').addEventListener('click', () => { closeDrawer(); openDocsHub(); });
 
       document.getElementById('btn-scan-menu-top').addEventListener('click', () => document.getElementById('modal-doc-mode').classList.remove('hidden'));
@@ -943,8 +942,13 @@
       const docAlertDaysEl = document.getElementById('doc-alert-days');
       if (docAlertDaysEl) {
         docAlertDaysEl.addEventListener('change', (e) => {
+          const previousDays = state.docAlertDays;
           state.docAlertDays = Number(e.target.value) || 30;
-          saveState();
+          if (!saveState()) {
+            state.docAlertDays = previousDays;
+            e.target.value = String(previousDays || 30);
+            return;
+          }
           renderDocsHub();
         });
       }

@@ -186,9 +186,16 @@ function makeBackupEnv() {
   vm.runInContext(commitCode, ctx);
   vm.runInContext(storageCode, ctx);
   vm.runInContext(backupCode, ctx);
+  win.MeuHubRecoveryStore = {
+    async createVerifiedCopy(blob) {
+      assert.ok(blob instanceof NodeBlob, 'backup de recuperação deve ser binário');
+      return { id: 'recovery-concurrency-test', status: 'verified' };
+    }
+  };
   vm.runInContext('state = loadState();', ctx);
   ctx.listAllDocRecordsStrict = async () => idbDocs.map((d) => ({ ...d }));
   ctx.listAllPayslipRecordsStrict = async () => idbPayslips.map((p) => ({ ...p }));
+  ctx.listAllPayslipRecords = async () => idbPayslips.map((p) => ({ ...p }));
   ctx.replaceAllDocsTransactional = async (docs) => {
     if (failDocsWrite) throw new Error('DOCS_TX_FAIL');
     idbDocs = docs.map((d) => ({ ...d }));
@@ -244,7 +251,7 @@ async function runBackupTests() {
     const blob = await buildCustomMhbk(env.ctx, 'MHBK1', {
       version: 1, state: st, payslips: [], docs: [{ id: 'd1', name: 'OldV1', pages: [jpgBytes.byteLength] }]
     }, [jpgBytes], 'SenhaTeste123');
-    const res = await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123');
+    const res = await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123', true);
     assert.strictEqual(res.ok, true);
     assert.strictEqual(res.formatVersion, 'MHBK1');
     assert.strictEqual(env.getDocs()[0].pages[0].type, 'image/jpeg');
@@ -261,7 +268,7 @@ async function runBackupTests() {
     const blob = await buildCustomMhbk(env.ctx, 'MHBK2', {
       version: 2, manifest: { docsCount: 1, payslipsCount: 0 }, state: st, payslips: [], docs: [{ id: 'd2', name: 'OldV2', pages: [pngBytes.byteLength] }]
     }, [pngBytes], 'SenhaTeste123');
-    const res = await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123');
+    const res = await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123', true);
     assert.strictEqual(res.ok, true);
     assert.strictEqual(env.getDocs()[0].pages[0].type, 'image/jpeg');
     assert.strictEqual(env.getDocs()[0].pages[0].size, pngBytes.byteLength);
@@ -289,7 +296,7 @@ async function runBackupTests() {
     env.store.delete('meu_hub_testes_sig_v1');
     env.setDocs([]);
     env.setPayslips([]);
-    const res = await env.ctx.restoreUnifiedEncryptedBackup(mhbk, 'SenhaTeste123');
+    const res = await env.ctx.restoreUnifiedEncryptedBackup(mhbk, 'SenhaTeste123', true);
     assert.strictEqual(res.ok, true);
     assert.strictEqual(env.store.get('meu_hub_testes_sig_v1'), validSigA);
     const d = env.getDocs()[0];
@@ -309,7 +316,7 @@ async function runBackupTests() {
       version: 2, state: st, payslips: [], docs: [], extras: { encryptedSignature: '[[1,2],[3,4],[5]]' }
     }, [], 'SenhaTeste123');
     let errMsg = '';
-    try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123'); } catch (e) { errMsg = e.message; }
+    try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123', true); } catch (e) { errMsg = e.message; }
     assert.ok(errMsg.toLowerCase().includes('assinatura'));
     assert.strictEqual(env.store.get('meu_hub_testes_sig_v1'), validSigB);
     console.log('PASS: B4. Assinatura digital malformada rejeitada sem alterar assinatura existente');
@@ -322,7 +329,7 @@ async function runBackupTests() {
     const blob = await buildCustomMhbk(env.ctx, 'MHBK2', { version: 2, state: st, payslips: [], docs: [] }, [], 'SenhaTeste123');
     env.setFailDocs(true);
     let errMsg = '';
-    try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123'); } catch (e) { errMsg = e.message; }
+    try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123', true); } catch (e) { errMsg = e.message; }
     assert.ok(errMsg.includes('documentos') && errMsg.includes('NÃO pôde ser concluído'));
     console.log('PASS: B7. Falha no rollback de documentos reportada explicitamente');
   }
@@ -334,7 +341,7 @@ async function runBackupTests() {
     const blob = await buildCustomMhbk(env.ctx, 'MHBK2', { version: 2, state: st, payslips: [], docs: [] }, [], 'SenhaTeste123');
     env.setFailPs(true);
     let errMsg = '';
-    try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123'); } catch (e) { errMsg = e.message; }
+    try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123', true); } catch (e) { errMsg = e.message; }
     assert.ok(errMsg.includes('holerites') && errMsg.includes('NÃO pôde ser concluído'));
     console.log('PASS: B8. Falha no rollback de holerites reportada explicitamente');
   }
@@ -349,7 +356,7 @@ async function runBackupTests() {
     }, [], 'SenhaTeste123');
     env.setFailSigRollback(true);
     let errMsg = '';
-    try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123'); } catch (e) { errMsg = e.message; }
+    try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123', true); } catch (e) { errMsg = e.message; }
     assert.ok(errMsg.includes('assinatura digital') && errMsg.includes('NÃO pôde ser concluído'), `got: ${errMsg}`);
     console.log('PASS: B9. Falha no rollback da assinatura digital reportada explicitamente');
   }
@@ -381,7 +388,7 @@ async function runBackupTests() {
 
     env.setFailSigRead(true);
     let errMsg = '';
-    try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123'); } catch (e) { errMsg = e.message; }
+    try { await env.ctx.restoreUnifiedEncryptedBackup(blob, 'SenhaTeste123', true); } catch (e) { errMsg = e.message; }
     env.setFailSigRead(false);
 
     env.ctx.saveState = origSave;
@@ -511,7 +518,7 @@ async function runSwTests() {
     swFail.win.isCriticalOpRunning = true;
     swFail.listeners.controllerchange();
     assert.strictEqual(swFail.getReloads(), 0);
-    try { await env.ctx.restoreUnifiedEncryptedBackup(new NodeBlob([new Uint8Array([1, 2, 3])]), 'SenhaSW123'); } catch (e) {}
+    try { await env.ctx.restoreUnifiedEncryptedBackup(new NodeBlob([new Uint8Array([1, 2, 3])]), 'SenhaSW123', true); } catch (e) {}
     // restoreUnifiedEncryptedBackup tem finally que sempre limpa isCriticalOpRunning e notifica
     swFail.win.isCriticalOpRunning = false;
     swFail.win.notifyCriticalOpFinished();

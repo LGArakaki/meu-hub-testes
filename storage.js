@@ -119,6 +119,9 @@ function getDefaultState() {
       budgets: {},
       netWorthSnapshots: [],
       investmentEvents: [],
+      investmentOperations: [],
+      investmentQuotes: [],
+      investmentCorporateActions: [],
       cards: [],
       cardPurchases: [],
       cardInvoicePayments: [],
@@ -159,6 +162,9 @@ function migrateState(parsed) {
   if (!Array.isArray(fin.fxRates)) fin.fxRates = [];
   if (!Array.isArray(fin.netWorthSnapshots)) fin.netWorthSnapshots = [];
   if (!Array.isArray(fin.investmentEvents)) fin.investmentEvents = [];
+  if (!Array.isArray(fin.investmentOperations)) fin.investmentOperations = [];
+  if (!Array.isArray(fin.investmentQuotes)) fin.investmentQuotes = [];
+  if (!Array.isArray(fin.investmentCorporateActions)) fin.investmentCorporateActions = [];
   if (!Array.isArray(fin.cards)) fin.cards = [];
   if (!Array.isArray(fin.cardPurchases)) fin.cardPurchases = [];
   if (!Array.isArray(fin.cardInvoicePayments)) fin.cardInvoicePayments = [];
@@ -348,7 +354,8 @@ function validateStateStructure(obj) {
   if (!obj.finance || typeof obj.finance !== 'object' || Array.isArray(obj.finance)) return false;
   const financeArrays = [
     'fxRates', 'accounts', 'transactions', 'investments', 'otherAssets',
-    'debts', 'goals', 'netWorthSnapshots', 'investmentEvents', 'cards',
+    'debts', 'goals', 'netWorthSnapshots', 'investmentEvents', 'investmentOperations',
+    'investmentQuotes', 'investmentCorporateActions', 'cards',
     'cardPurchases', 'cardInvoicePayments', 'finHistory', 'trash'
   ];
   if (!financeArrays.every(key => Array.isArray(obj.finance[key]))) return false;
@@ -735,6 +742,19 @@ async function savePayslipRecord(item) {
   }
 }
 
+function mergePayslipRecordsWithFallback(persistedRecords) {
+  const merged = new Map();
+  for (const item of Array.isArray(persistedRecords) ? persistedRecords : []) {
+    if (item && item.id !== undefined && item.id !== null) merged.set(String(item.id), item);
+  }
+  // Fallbacks representam gravações mais recentes ainda não confirmadas no IndexedDB.
+  // Mantê-los visíveis evita que um registro pareça desaparecer se o banco voltar a responder.
+  for (const item of memoryPayslipsFallback) {
+    if (item && item.id !== undefined && item.id !== null) merged.set(String(item.id), item);
+  }
+  return Array.from(merged.values());
+}
+
 async function listPayslipsByCompany(companyId) {
   try {
     const db = await openPayslipDB();
@@ -743,12 +763,17 @@ async function listPayslipsByCompany(companyId) {
       const req = tx.objectStore(IDB_STORE).getAll();
       req.onsuccess = () => res(req.result || []);
       req.onerror = () => rej(req.error);
+      tx.onerror = tx.onabort = () => rej(tx.error || new Error('Falha ao ler holerites persistidos.'));
     });
-    return all.filter(x => x.companyId === companyId && x.kind !== 'daily_report').sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    return mergePayslipRecordsWithFallback(all)
+      .filter(x => x.companyId === companyId && x.kind !== 'daily_report')
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   } catch (e) {
     setPayslipsStorageDegraded(true);
     warnTemporaryStorage('holerites/fotos');
-    return memoryPayslipsFallback.filter(x => x.companyId === companyId && x.kind !== 'daily_report');
+    return mergePayslipRecordsWithFallback([])
+      .filter(x => x.companyId === companyId && x.kind !== 'daily_report')
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   }
 }
 
@@ -767,10 +792,11 @@ async function listAllPayslipRecordsStrict() {
 
 async function listAllPayslipRecords() {
   try {
-    return await listAllPayslipRecordsStrict();
+    const persisted = await listAllPayslipRecordsStrict();
+    return mergePayslipRecordsWithFallback(persisted);
   } catch (e) {
     setPayslipsStorageDegraded(true);
-    return memoryPayslipsFallback || [];
+    return mergePayslipRecordsWithFallback([]);
   }
 }
 

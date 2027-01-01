@@ -11,6 +11,7 @@ const financeCode = fs.readFileSync(path.join(__dirname, 'financas.js'), 'utf8')
 const pontoCode = fs.readFileSync(path.join(__dirname, 'ponto.js'), 'utf8');
 const swCode = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 const indexCode = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const appCode = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
 const fallbackCode = fs.readFileSync(path.join(__dirname, 'fallbacks.js'), 'utf8');
 assert.ok(storageCode.includes("const STORAGE_KEY = 'meu_hub_testes_state_v1';"));
 assert.ok(storageCode.includes("const IDB_NAME = 'meu_hub_testes_files_db_v1';"));
@@ -27,15 +28,32 @@ assert.ok(!indexCode.includes('<script>'), 'Inline script block detected in inde
 assert.ok(indexCode.includes('fallbacks.js?v=1'));
 assert.ok(fallbackCode.includes('window.lucide'));
 
-assert.ok(swCode.includes("const CACHE_NAME = 'meu-hub-testes-v58';"));
+assert.match(swCode, /const CACHE_NAME = 'meu-hub-testes-v\d+';/);
 assert.ok(swCode.includes("const CDN_CACHE = 'meu-hub-testes-cdn-v3';"));
+const visualCssAsset = (indexCode.match(/hub-visual-refresh\.css\?v=\d+/) || [])[0];
+assert.ok(visualCssAsset, 'The progressive visual layer must be linked.');
+assert.ok(swCode.includes("'./" + visualCssAsset + "'"), 'The progressive visual layer must be precached for offline use.');
+assert.ok(indexCode.includes('data-hub-nav="view-dashboard"') && indexCode.includes('data-hub-nav="view-docs-hub"'));
+assert.ok(indexCode.includes('data-hub-action="holerites"') && indexCode.includes('id="dash-date-label"'));
+assert.ok(appCode.includes('function navigateHubMain(targetId)'));
+assert.ok(appCode.includes("switchFinanceTab('holerites')"), 'The payslip shortcut must open the existing payslips module.');
+assert.ok(swCode.includes("'./dashboard.js?v=50'") && swCode.includes("'./app.js?v=53'"));
 assert.ok(swCode.includes("./verified_storage_commit.js?v=2"), 'Verified commit primitive must be precached for offline use.');
-assert.ok(indexCode.includes('documentos.js?v=50'));
-assert.ok(swCode.includes('./storage.js?v=51'));
-assert.ok(swCode.includes('./documentos.js?v=50'));
+assert.ok(indexCode.includes('documentos.js?v=51'));
+const storageAsset = (indexCode.match(/storage\.js\?v=\d+/) || [])[0];
+assert.ok(storageAsset && swCode.includes('./' + storageAsset));
+assert.ok(swCode.includes('./documentos.js?v=51'));
 assert.ok(indexCode.includes('ponto.js?v=51'));
 assert.ok(swCode.includes('./ponto.js?v=51'));
-assert.ok(indexCode.indexOf('verified_storage_commit.js?v=2') < indexCode.indexOf('storage.js?v=51'), 'Commit primitive must load before storage.js.');
+assert.ok(swCode.includes("'./financas.js?v=68'") && swCode.includes("'./documentos.js?v=51'"), 'Current navigation assets must be precached.');
+assert.ok(indexCode.includes('id="form-market-investment-operation"') && indexCode.includes('id="modal-market-investment-operation"'), 'Market investment operation form and modal must exist in the DOM.');
+assert.ok(financeCode.includes("const marketOperationForm = document.getElementById('form-market-investment-operation');") && financeCode.includes('if (marketOperationForm) marketOperationForm.addEventListener'), 'Market operation listener must be guarded against missing DOM.');
+assert.ok(financeCode.includes('w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation'), 'Investment actions must have mobile-sized touch targets.');
+assert.ok(financeCode.includes('pointer-events-none'), 'Investment icon graphics must not intercept button taps.');
+assert.ok(financeCode.includes('invalidOperationCount') && financeCode.includes('Posição e rentabilidade ocultadas até a revisão do histórico.'), 'Invalid market trade history must be visibly flagged and must not display partial position values.');
+assert.ok(!indexCode.includes('id="btn-dash-open-drawer"') && !indexCode.includes('id="btn-open-drawer"') && !indexCode.includes('id="btn-fin-open-drawer"') && !indexCode.includes('id="btn-docs-open-drawer"'), 'Duplicate hamburger buttons must remain removed.');
+assert.ok(indexCode.includes('data-hub-nav="more"') && appCode.includes("if (targetId === 'more') {") && appCode.includes('openDrawer();'), 'The bottom Mais navigation must continue opening the side drawer.');
+assert.ok(indexCode.indexOf('verified_storage_commit.js?v=2') < indexCode.indexOf(storageAsset), 'Commit primitive must load before storage.js.');
 
 assert.ok(swCode.includes("k.startsWith('meu-hub-testes-')"));
 assert.ok(!swCode.includes("k.startsWith('meu-hub-')"));
@@ -76,7 +94,7 @@ for (const snippet of [
 
 // Trash restore must reject identity collisions, incomplete linked packages, and keep the archived item on failure.
 assert.ok(financeCode.includes('const hasIdCollision = (list, item) =>'));
-assert.ok(financeCode.includes('hasLinkedIdCollision(st.finance.investmentEvents, events)'));
+assert.ok(financeCode.includes('hasLinkedIdCollision(st.finance[collection.name], collection.items)'));
 assert.ok(financeCode.includes("!Array.isArray(entry.extra.investmentEvents)) return false;"),
   'Missing investment event package must block restoration.');
 assert.ok(financeCode.includes("!Array.isArray(entry.extra.cardPurchases) || !Array.isArray(entry.extra.cardInvoicePayments)) return false;"),
@@ -184,3 +202,7 @@ assert.ok(docsCode.includes('url: URL.createObjectURL(blob)'));
 assert.ok(docsCode.includes('const thumbUrl = firstBlob ? URL.createObjectURL(firstBlob) :'));
 
 console.log('PASS: HTML escaping helper and dynamic-attribute regression guards.');
+
+// Payslip action controls must remain large enough for mobile touch and icon SVGs must not intercept taps.
+assert.ok(financeCode.includes('data-print-payslip="${esc(item.id)}" title="Gerar PDF do holerite" aria-label="Gerar PDF do holerite" class="w-11 h-11') && financeCode.includes('data-edit-payslip="${esc(item.id)}" title="Editar holerite" aria-label="Editar holerite" class="w-11 h-11') && financeCode.includes('data-delete-payslip="${esc(item.id)}" title="Excluir holerite" aria-label="Excluir holerite" class="w-11 h-11'), 'Payslip PDF, edit and delete buttons must have mobile-friendly hit areas.');
+assert.ok((financeCode.match(/data-lucide="(?:file-down|pencil|trash-2)" class="w-5 h-5 pointer-events-none"/g) || []).length >= 3, 'Payslip action icons must not intercept touch events.');

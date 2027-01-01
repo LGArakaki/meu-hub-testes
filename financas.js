@@ -1,7 +1,7 @@
 // Meu Hub - Módulo Minhas Finanças
 
       let finViewDate = new Date();
-      let activeFinTab = 'resumo';
+      let activeFinTab = 'inicio';
       let finEvoMode = 'monthly';
       let showArchivedAccounts = false;
       let showArchivedInvestments = false;
@@ -54,21 +54,36 @@
       }
 
       function switchFinanceTab(tab) {
+        const validTabs = ['inicio', 'resumo', 'categorias', 'investimentos', 'metas', 'calendario', 'holerites'];
+        if (!validTabs.includes(tab)) return;
         activeFinTab = tab;
-        document.querySelectorAll('.fin-tab-btn').forEach(btn => {
-          const isTarget = btn.dataset.finTab === tab;
-          btn.classList.toggle('tab-active', isTarget);
-          btn.classList.toggle('text-slate-600', !isTarget);
-        });
-        ['resumo', 'categorias', 'investimentos', 'metas', 'calendario', 'holerites'].forEach(t => {
+        validTabs.forEach(t => {
           const tabEl = document.getElementById(`fin-tab-${t}`);
           if (tabEl) tabEl.classList.toggle('hidden', t !== tab);
         });
+        const backbar = document.getElementById('fin-section-backbar');
+        if (backbar) backbar.classList.toggle('hidden', tab === 'inicio');
+        const titles = {
+          resumo: 'Carteira',
+          categorias: 'Análise de gastos',
+          investimentos: 'Carteira de investimentos',
+          metas: 'Meta financeira',
+          calendario: 'Calendário financeiro',
+          holerites: 'Holerite'
+        };
+        const title = document.getElementById('fin-section-title');
+        if (title) title.textContent = titles[tab] || '';
         if (tab === 'categorias') renderFinCategories();
-        if (tab === 'investimentos') renderFinInvestments();
+        if (tab === 'investimentos') {
+          renderFinInvestments();
+          renderFinEvolution();
+        }
         if (tab === 'metas') renderFinGoals();
         if (tab === 'calendario') renderFinCalendar();
         if (tab === 'holerites') renderFinPayslips();
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+        const panel = document.getElementById(`fin-tab-${tab}`);
+        if (panel) panel.scrollTop = 0;
       }
 
       function renderFinanceHub() {
@@ -418,15 +433,18 @@
         const fin = state.finance || { investments: [], fxRates: [] };
         const invs = fin.investments || [];
         const baseCurr = normalizeCurrencyCode(fin.baseCurrency || (state.companies[0] ? state.companies[0].currency : 'JPY'));
+        const port = computeInvestmentPortfolioSummary(fin, baseCurr, new Date());
+        const displayInvs = port.assets;
         const invByCurr = {};
         const retByCurr = {};
         const typeMap = {};
-        invs.forEach(inv => {
+        displayInvs.forEach(inv => {
           const cur = normalizeCurrencyCode(inv.currency || baseCurr);
-          const amt = getInvestmentCurrentValue(inv);
-          const rate = Number(inv.rate) || 0;
+          const amt = inv.currentValue === null ? null : (Number(inv.currentValue) || 0);
+          const rate = inv.valuationMode === 'market' ? 0 : (Number(inv.rate) || 0);
+          if (amt === null) return;
           invByCurr[cur] = (invByCurr[cur] || 0) + amt;
-          retByCurr[cur] = (retByCurr[cur] || 0) + amt * (rate / 100);
+          if (rate > 0) retByCurr[cur] = (retByCurr[cur] || 0) + amt * (rate / 100);
           const label = `${inv.type} (${cur})`;
           typeMap[label] = (typeMap[label] || 0) + amt;
         });
@@ -439,7 +457,7 @@
         const retMoText = (Object.keys(retMoMap).length > 1 && retFx.ok) ? formatCurrency(retFx.total / 12, baseCurr) : formatMultiCurrency(retMoMap, baseCurr);
 
         document.getElementById('fin-inv-summary-cards').innerHTML = `
-          <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-2.5"><p class="text-[10px] text-indigo-700">Investido</p><p class="text-xs font-extrabold text-indigo-700 mt-0.5 tabular-nums money-val truncate">${invText}</p></div>
+          <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-2.5"><p class="text-[10px] text-indigo-700">Valor atual</p><p class="text-xs font-extrabold text-indigo-700 mt-0.5 tabular-nums money-val truncate">${invText}</p></div>
           <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5"><p class="text-[10px] text-emerald-700">Rend. / mês</p><p class="text-xs font-extrabold text-emerald-700 mt-0.5 tabular-nums money-val truncate">+${retMoText}</p></div>
           <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5"><p class="text-[10px] text-slate-500">Rend. / ano</p><p class="text-xs font-extrabold text-slate-900 mt-0.5 tabular-nums money-val truncate">+${retYrText}</p></div>
         `;
@@ -448,9 +466,10 @@
         const convertedTypeMap = {};
         let invChartOk = true;
         const missingInvCurrs = new Set();
-        invs.forEach(inv => {
+        displayInvs.forEach(inv => {
           const cur = normalizeCurrencyCode(inv.currency || baseCurr);
-          const amt = getInvestmentCurrentValue(inv);
+          const amt = inv.currentValue === null ? null : (Number(inv.currentValue) || 0);
+          if (amt === null) return;
           if (cur === baseCurr) {
             convertedTypeMap[inv.type] = (convertedTypeMap[inv.type] || 0) + amt;
           } else {
@@ -473,6 +492,10 @@
             invNotice.className = 'text-[11px] rounded-xl px-3 py-2 border bg-indigo-50 border-indigo-200 text-indigo-800';
             invNotice.textContent = `Alocação convertida para ${baseCurr} com base nas cotações cadastradas.`;
             invNotice.classList.remove('hidden');
+          } else if (port.assets.some(a => a.valuationMode === 'market' && (a.currentValue === null || a.quoteStatus === 'stale'))) {
+            invNotice.className = 'text-[11px] rounded-xl px-3 py-2 border bg-amber-50 border-amber-200 text-amber-800';
+            invNotice.textContent = 'Há ativos sem cotação válida ou com cotação desatualizada. Eles não devem ser interpretados como valores de mercado atuais.';
+            invNotice.classList.remove('hidden');
           } else {
             invNotice.classList.add('hidden');
           }
@@ -488,7 +511,6 @@
           options: getChartThemeOptions()
         });
 
-        const port = computeInvestmentPortfolioSummary(fin, baseCurr, new Date());
         const portSumEl = document.getElementById('fin-inv-portfolio-summary');
         if (portSumEl) {
           portSumEl.innerHTML = Object.entries(port.totalsByCurr).map(([cur, t]) => `
@@ -498,10 +520,12 @@
                 <span class="font-extrabold text-indigo-700 money-val">${formatCurrency(t.current, cur)}</span>
               </div>
               <div class="grid grid-cols-3 gap-1 text-[10px] text-slate-600">
-                <span>Aportado: <strong class="money-val">${formatCurrency(t.invested, cur)}</strong></span>
-                <span>Resgatado: <strong class="money-val">${formatCurrency(t.redeemed, cur)}</strong></span>
-                <span>Rend.: <strong class="money-val text-emerald-700">${formatCurrency(t.yields, cur)}</strong></span>
+                <span>Compras/aportes: <strong class="money-val">${formatCurrency(t.invested, cur)}</strong></span>
+                <span>Vendas/resgates: <strong class="money-val">${formatCurrency(t.redeemed, cur)}</strong></span>
+                <span>Proventos: <strong class="money-val text-emerald-700">${formatCurrency(t.yields, cur)}</strong></span>
               </div>
+              ${t.unpricedCount ? `<p class="text-[10px] text-amber-700">${t.unpricedCount} ativo(s) sem cotação válida; não incluídos no valor atual.</p>` : ''}
+              ${t.staleQuoteCount ? `<p class="text-[10px] text-amber-700">${t.staleQuoteCount} cotação(ões) sinalizada(s) como desatualizada(s).</p>` : ''}
             </div>
           `).join('');
         }
@@ -516,22 +540,29 @@
           ? '<p class="text-center py-6 text-xs text-slate-400 bg-slate-50 rounded-2xl border border-slate-200">Nenhum investimento ativo.</p>'
           : visibleInvs.map(inv => {
               const cur = inv.currency;
+              const invalidOperationCount = inv.marketPosition && Array.isArray(inv.marketPosition.invalidOperations)
+                ? inv.marketPosition.invalidOperations.length : 0;
+              const quoteStatusLabel = invalidOperationCount
+                ? 'revisar operações'
+                : inv.quoteStatus === 'available' ? 'disponível' : inv.quoteStatus === 'stale' ? 'desatualizada' : inv.quoteStatus === 'manual' ? 'manual' : 'indisponível';
               return `<div class="bg-white border border-slate-200 ${inv.archived ? 'opacity-65' : ''} rounded-2xl p-3.5 flex items-center justify-between gap-2">
                 <div class="min-w-0">
                   <p class="font-bold text-slate-900 text-sm truncate">${esc(inv.name)}${inv.archived ? ' <span class="text-[10px] font-semibold text-slate-400">(Arquivado)</span>' : ''}</p>
-                  <p class="text-[11px] text-slate-500">${esc(inv.type)} · ${esc(inv.rate)}% a.a. · Rentab.: <strong class="${inv.profitabilityPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${esc(Number(inv.profitabilityPct).toFixed(1))}%</strong></p>
-                  <p class="text-[10px] text-slate-400">Aporte: ${formatCurrency(inv.investedCapital, cur)} · Rend.: ${formatCurrency(inv.yieldsReceived, cur)}${inv.lastValuationDate ? ` · Aval.: ${esc(inv.lastValuationDate)}` : ''}</p>
+                  <p class="text-[11px] text-slate-500">${esc(inv.type)} · ${inv.valuationMode === 'market' ? `Ticker: ${esc(inv.ticker || '—')}${inv.exchange ? ` · ${esc(inv.exchange)}` : ''} · Qtd.: ${(invalidOperationCount ? '—' : esc(inv.marketPosition ? inv.marketPosition.quantity : 0))} · PM: ${inv.marketPosition && inv.marketPosition.averageCost !== null ? formatCurrency(inv.marketPosition.averageCost, cur) : '—'}` : `${esc(inv.rate)}% a.a. · Rentab.: ${inv.profitabilityPct === null ? '—' : `<strong class="${inv.profitabilityPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${esc(Number(inv.profitabilityPct).toFixed(1))}%</strong>`}`}</p>
+                  <p class="text-[10px] text-slate-400">${inv.valuationMode === 'market' ? `Cotação: ${inv.marketPosition && inv.marketPosition.quotePrice !== null ? formatCurrency(inv.marketPosition.quotePrice, cur) : 'indisponível'} · ${esc(quoteStatusLabel)}${inv.quoteObservedAt ? ` · ${esc(inv.quoteObservedAt)}` : ''}` : `Aporte: ${formatCurrency(inv.investedCapital, cur)} · Rend.: ${formatCurrency(inv.yieldsReceived, cur)}${inv.lastValuationDate ? ` · Aval.: ${esc(inv.lastValuationDate)}` : ''}`}</p>
+                   ${invalidOperationCount ? `<p class="text-[10px] text-amber-700 font-semibold">⚠ ${invalidOperationCount} operação(ões) inválida(s). Posição e rentabilidade ocultadas até a revisão do histórico.</p>` : ''}
                   <div class="flex items-center gap-3 mt-1">
-                    ${inv.archived ? '' : `<button type="button" data-add-inv-deposit="${esc(inv.id)}" class="text-[11px] font-semibold text-indigo-600 hover:underline">+ Novo aporte</button>`}
-                    <button type="button" data-open-inv-val="${esc(inv.id)}" class="text-[11px] font-semibold text-emerald-600 hover:underline">Atualizar valor</button>
+                    ${inv.archived || inv.valuationMode === 'market' ? '' : `<button type="button" data-add-inv-deposit="${esc(inv.id)}" class="text-[11px] font-semibold text-indigo-600 hover:underline">+ Novo aporte</button>`}
+                    ${inv.valuationMode === 'market' ? '' : `<button type="button" data-open-inv-val="${esc(inv.id)}" class="text-[11px] font-semibold text-emerald-600 hover:underline">Atualizar valor</button>`}
+                    ${inv.valuationMode === 'market' && !inv.archived ? `<button type="button" data-add-market-operation="${esc(inv.id)}" class="text-[11px] font-semibold text-indigo-600 hover:underline">+ Registrar compra/venda</button>` : ''}
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <span class="font-bold text-slate-900 text-sm tabular-nums money-val">${formatCurrency(inv.currentValue, cur)}</span>
+                  <span class="font-bold text-slate-900 text-sm tabular-nums money-val">${inv.currentValue === null ? '—' : formatCurrency(inv.currentValue, cur)}</span>
                   ${inv.archived
-                    ? `<button type="button" data-unarchive-inv="${esc(inv.id)}" title="Reativar investimento" aria-label="Reativar investimento" class="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg"><i data-lucide="rotate-ccw" class="w-4 h-4"></i></button>`
-                    : `<button type="button" data-archive-inv="${esc(inv.id)}" title="Arquivar investimento" aria-label="Arquivar investimento" class="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg"><i data-lucide="archive" class="w-4 h-4"></i></button>`}
-                  <button type="button" data-del-inv="${esc(inv.id)}" title="Mover para lixeira" aria-label="Mover investimento para lixeira" class="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    ? `<button type="button" data-unarchive-inv="${esc(inv.id)}" title="Reativar investimento" aria-label="Reativar investimento" class="w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation text-indigo-600 hover:bg-indigo-50 active:bg-indigo-100 rounded-xl"><i data-lucide="rotate-ccw" class="w-5 h-5 pointer-events-none"></i></button>`
+                    : `<button type="button" data-archive-inv="${esc(inv.id)}" title="Arquivar investimento" aria-label="Arquivar investimento" class="w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation text-slate-500 hover:bg-slate-100 active:bg-slate-200 rounded-xl"><i data-lucide="archive" class="w-5 h-5 pointer-events-none"></i></button>`}
+                  <button type="button" data-del-inv="${esc(inv.id)}" title="Mover para lixeira" aria-label="Mover investimento para lixeira" class="w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation text-rose-500 hover:bg-rose-50 active:bg-rose-100 rounded-xl"><i data-lucide="trash-2" class="w-5 h-5 pointer-events-none"></i></button>
                 </div>
               </div>`;
             }).join('');
@@ -541,9 +572,9 @@
         document.getElementById('fin-net-worth-total').textContent = (multiNw && nw.netWorthFx.ok)
           ? formatCurrency(nw.netWorthFx.total, baseCurr)
           : formatMultiCurrency(nw.netWorthByCurr, baseCurr);
-        document.getElementById('fin-net-worth-badge').textContent = multiNw
-          ? (nw.netWorthFx.ok ? `Atual (${baseCurr})${nw.netWorthFx.hasStaleRates ? ' · ⚠ cotação >30d' : ''}` : 'Moedas separadas')
-          : `Atual (${baseCurr})`;
+        document.getElementById('fin-net-worth-badge').textContent = (multiNw
+          ? (nw.netWorthFx.ok ? `Atual (${baseCurr})${nw.netWorthFx.hasStaleRates ? ' · ⚠ câmbio >30d' : ''}` : 'Moedas separadas')
+          : `Atual (${baseCurr})`) + (nw.unpricedMarketInvestments ? ` · ⚠ ${nw.unpricedMarketInvestments} ativo(s) sem cotação` : '') + (nw.staleMarketInvestments ? ` · ⚠ ${nw.staleMarketInvestments} cotação(ões) antigas` : '');
         const projText = (Object.keys(nw.projectedNetWorthByCurr).length > 1 && nw.projectedNetWorthFx.ok)
           ? formatCurrency(nw.projectedNetWorthFx.total, baseCurr)
           : formatMultiCurrency(nw.projectedNetWorthByCurr, baseCurr);
@@ -593,12 +624,34 @@
         lucide.createIcons();
       }
 
+      const marketModeEl = document.getElementById('inv-valuation-mode');
+      const marketFieldsEl = document.getElementById('inv-market-fields');
+      const manualFieldsEl = document.getElementById('inv-manual-fields');
+      function syncInvestmentModeFields() {
+        const market = marketModeEl && marketModeEl.value === 'market';
+        if (marketFieldsEl) marketFieldsEl.classList.toggle('hidden', !market);
+        if (manualFieldsEl) manualFieldsEl.classList.toggle('hidden', !!market);
+        const ticker = document.getElementById('inv-ticker');
+        if (ticker) ticker.required = !!market;
+        const manualAmount = document.getElementById('inv-manual-amount');
+        const manualRate = document.getElementById('inv-manual-rate');
+        const amountInput = document.getElementById('inv-amount');
+        if (manualRate) manualRate.classList.toggle('hidden', !!market);
+        if (manualAmount) manualAmount.classList.toggle('hidden', !!market);
+        if (amountInput) amountInput.required = !market;
+      }
+      if (marketModeEl) marketModeEl.addEventListener('change', syncInvestmentModeFields);
+
       document.getElementById('btn-open-add-investment').addEventListener('click', () => {
         const baseCurr = normalizeCurrencyCode((state.finance && state.finance.baseCurrency) || (state.companies[0] ? state.companies[0].currency : 'JPY'));
         document.getElementById('inv-name').value = '';
         document.getElementById('inv-currency').value = baseCurr;
         document.getElementById('inv-amount').value = '';
         document.getElementById('inv-rate').value = '6';
+        if (marketModeEl) marketModeEl.value = 'manual';
+        document.getElementById('inv-ticker').value = '';
+        document.getElementById('inv-exchange').value = 'B3';
+        syncInvestmentModeFields();
         document.getElementById('modal-investment').classList.remove('hidden');
       });
 
@@ -614,8 +667,13 @@
             currency: normalizeCurrencyCode(document.getElementById('inv-currency').value),
             rate: Number(document.getElementById('inv-rate').value) || 0,
             amount: Number(document.getElementById('inv-amount').value) || 0,
-            currentValue: Number(document.getElementById('inv-amount').value) || 0,
-            investedCapital: Number(document.getElementById('inv-amount').value) || 0,
+            currentValue: marketModeEl && marketModeEl.value === 'market' ? 0 : (Number(document.getElementById('inv-amount').value) || 0),
+            investedCapital: marketModeEl && marketModeEl.value === 'market' ? 0 : (Number(document.getElementById('inv-amount').value) || 0),
+            valuationMode: marketModeEl && marketModeEl.value === 'market' ? 'market' : 'manual',
+            ticker: marketModeEl && marketModeEl.value === 'market' ? document.getElementById('inv-ticker').value.trim().toUpperCase() : null,
+            exchange: marketModeEl && marketModeEl.value === 'market' ? document.getElementById('inv-exchange').value : null,
+            quoteCurrency: normalizeCurrencyCode(document.getElementById('inv-currency').value),
+            costBasisComplete: true,
             redeemedCapital: 0,
             yieldsReceived: 0,
             yieldsDistributed: 0,
@@ -623,6 +681,7 @@
             archived: false,
             valuations: []
           };
+          if (newInv.valuationMode === 'market' && !newInv.ticker) return false;
           st.finance.investments.push(newInv);
           logFinHistory('create_investment', `Investimento criado: ${newInv.name}`, null, {
             origin: 'Investimentos',
@@ -663,6 +722,83 @@
       }
 
       document.addEventListener('click', (e) => {
+        const addMarketOp = e.target.closest('[data-add-market-operation]');
+        if (addMarketOp) {
+          const inv = (state.finance.investments || []).find(x => x.id === addMarketOp.dataset.addMarketOperation);
+          if (!inv || inv.valuationMode !== 'market') return;
+          const form = document.getElementById('form-market-investment-operation');
+          const operationModal = document.getElementById('modal-market-investment-operation');
+          if (!form || !operationModal) {
+            showToast('O formulário de operações não está disponível nesta versão. Atualize o aplicativo e tente novamente.', 'error');
+            return;
+          }
+          form.dataset.investmentId = inv.id;
+          document.getElementById('market-op-title').textContent = `Operação · ${inv.name}`;
+          document.getElementById('market-op-date').value = new Date().toISOString().slice(0, 10);
+          document.getElementById('market-op-side').value = 'buy';
+          ['market-op-quantity','market-op-price','market-op-fees','market-op-taxes'].forEach(id => { document.getElementById(id).value = id === 'market-op-fees' || id === 'market-op-taxes' ? '0' : ''; });
+          document.getElementById('modal-market-investment-operation').classList.remove('hidden');
+          return;
+        }
+      });
+
+      const marketOperationForm = document.getElementById('form-market-investment-operation');
+      if (marketOperationForm) marketOperationForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const investmentId = form.dataset.investmentId;
+        const inv = (state.finance.investments || []).find(x => x.id === investmentId);
+        if (!inv || inv.valuationMode !== 'market') return;
+        const existingOps = (state.finance.investmentOperations || []).filter(op => op.investmentId === inv.id);
+        const currentPosition = computeMarketInvestmentPosition(inv, existingOps, null);
+        const operation = {
+          id: `iop_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          investmentId: inv.id,
+          side: document.getElementById('market-op-side').value,
+          tradeDate: document.getElementById('market-op-date').value,
+          quantity: Number(document.getElementById('market-op-quantity').value),
+          unitPrice: Number(document.getElementById('market-op-price').value),
+          fees: Number(document.getElementById('market-op-fees').value || 0),
+          taxes: Number(document.getElementById('market-op-taxes').value || 0),
+          currency: normalizeCurrencyCode(inv.quoteCurrency || inv.currency),
+          status: 'confirmed',
+          createdAt: new Date().toISOString()
+        };
+        const validation = validateMarketInvestmentOperation(operation, inv, currentPosition.quantity || 0);
+        if (!validation.ok) {
+          showToast(validation.reason, 'error');
+          return;
+        }
+        const ok = safeAtomicFinUpdate((st) => {
+          if (!st.finance) st.finance = getDefaultState().finance;
+          if (!Array.isArray(st.finance.investmentOperations)) st.finance.investmentOperations = [];
+          if (st.finance.investmentOperations.some(op => op.id === operation.id)) return false;
+          const latest = computeMarketInvestmentPosition(inv, st.finance.investmentOperations, null);
+          const recheck = validateMarketInvestmentOperation(operation, inv, latest.quantity || 0);
+          if (!recheck.ok) return false;
+          st.finance.investmentOperations.push(operation);
+          logFinHistory('market_investment_operation', `${operation.side === 'buy' ? 'Compra' : 'Venda'} registrada: ${inv.name}`, null, {
+            origin: 'Carteira de investimentos',
+            type: operation.side,
+            entityType: 'investmentOperation',
+            entityId: operation.id,
+            refId: inv.id,
+            amount: operation.quantity * operation.unitPrice,
+            currency: operation.currency,
+            date: operation.tradeDate
+          });
+        });
+        if (!ok) {
+          showToast('Não foi possível salvar. Verifique se a posição mudou e tente novamente.', 'error');
+          return;
+        }
+        closeModal('modal-market-investment-operation');
+        renderFinInvestments();
+        renderFinanceHub();
+        showToast('Operação registrada no histórico.', 'success');
+      });
+
+      document.addEventListener('click', (e) => {
         const delInv = e.target.closest('[data-del-inv]');
         if (delInv) {
           const inv = (state.finance.investments || []).find(x => x.id === delInv.dataset.delInv);
@@ -670,9 +806,21 @@
           openConfirm('Mover investimento para lixeira', `Deseja mover "${inv.name}" para a lixeira recuperável?`, () => {
             const ok = safeAtomicFinUpdate((st) => {
               const linkedEvents = (st.finance.investmentEvents || []).filter(ev => ev.investmentId === inv.id);
-              moveToFinTrash('investment', inv.name, inv, { investmentEvents: linkedEvents });
+              const linkedOperations = (st.finance.investmentOperations || []).filter(op => op.investmentId === inv.id);
+              const linkedQuotes = (st.finance.investmentQuotes || []).filter(quote => quote.investmentId === inv.id);
+              const linkedCorporateActions = (st.finance.investmentCorporateActions || []).filter(action => action.investmentId === inv.id);
+              moveToFinTrash('investment', inv.name, inv, {
+                version: 2,
+                investmentEvents: linkedEvents,
+                investmentOperations: linkedOperations,
+                investmentQuotes: linkedQuotes,
+                investmentCorporateActions: linkedCorporateActions
+              });
               st.finance.investments = (st.finance.investments || []).filter(x => x.id !== inv.id);
               st.finance.investmentEvents = (st.finance.investmentEvents || []).filter(ev => ev.investmentId !== inv.id);
+              st.finance.investmentOperations = (st.finance.investmentOperations || []).filter(op => op.investmentId !== inv.id);
+              st.finance.investmentQuotes = (st.finance.investmentQuotes || []).filter(quote => quote.investmentId !== inv.id);
+              st.finance.investmentCorporateActions = (st.finance.investmentCorporateActions || []).filter(action => action.investmentId !== inv.id);
             });
             if (!ok) return;
             renderFinInvestments(); renderFinanceHub();
@@ -787,12 +935,10 @@
       document.getElementById('btn-nav-financas').addEventListener('click', openFinanceHub);
       document.getElementById('btn-fin-nav-ponto').addEventListener('click', closeFinanceHubToPonto);
       document.getElementById('btn-fin-nav-financas').addEventListener('click', openFinanceHub);
-      document.getElementById('btn-fin-open-drawer').addEventListener('click', () => openDrawer());
       document.getElementById('drawer-go-financas').addEventListener('click', () => { closeDrawer(); openFinanceHub(); });
 
-      document.querySelectorAll('.fin-tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => switchFinanceTab(btn.dataset.finTab));
-      });
+      // A navegação das áreas financeiras é delegada globalmente em app.js.
+      // Isso mantém os cartões funcionais mesmo após a substituição dos ícones Lucide.
       document.getElementById('btn-fin-prev-month').addEventListener('click', () => { finViewDate = new Date(finViewDate.getFullYear(), finViewDate.getMonth() - 1, 1); renderFinanceHub(); });
       document.getElementById('btn-fin-next-month').addEventListener('click', () => { finViewDate = new Date(finViewDate.getFullYear(), finViewDate.getMonth() + 1, 1); renderFinanceHub(); });
       document.getElementById('fin-ponto-source').addEventListener('change', renderFinanceHub);
@@ -2921,12 +3067,35 @@
               if (!Array.isArray(st.finance[collectionName])) st.finance[collectionName] = [];
               if (hasIdCollision(st.finance[collectionName], entry.item)) return false;
               if (entry.entityType === 'investment') {
-                if (!entry.extra || typeof entry.extra !== 'object' || !Array.isArray(entry.extra.investmentEvents)) return false;
+                if (!entry.extra || typeof entry.extra !== 'object' || Array.isArray(entry.extra) ||
+                    !Array.isArray(entry.extra.investmentEvents)) return false;
+                const isVersion2 = entry.extra.version === 2;
+                if (entry.extra.version !== undefined && !isVersion2) return false;
+                if (!isVersion2 && (
+                    entry.extra.investmentOperations !== undefined ||
+                    entry.extra.investmentQuotes !== undefined ||
+                    entry.extra.investmentCorporateActions !== undefined
+                )) return false;
                 const events = entry.extra.investmentEvents;
-                if (!Array.isArray(st.finance.investmentEvents)) st.finance.investmentEvents = [];
-                if (hasLinkedIdCollision(st.finance.investmentEvents, events)) return false;
-                if (events.some(event => event.investmentId !== entry.item.id)) return false;
+                const operations = isVersion2 ? entry.extra.investmentOperations : [];
+                const quotes = isVersion2 ? entry.extra.investmentQuotes : [];
+                const corporateActions = isVersion2 ? entry.extra.investmentCorporateActions : [];
+                if (!Array.isArray(operations) || !Array.isArray(quotes) || !Array.isArray(corporateActions)) return false;
+                const linkedCollections = [
+                  { name: 'investmentEvents', items: events },
+                  { name: 'investmentOperations', items: operations },
+                  { name: 'investmentQuotes', items: quotes },
+                  { name: 'investmentCorporateActions', items: corporateActions }
+                ];
+                for (const collection of linkedCollections) {
+                  if (collection.items.some(item => !item || item.investmentId !== entry.item.id)) return false;
+                  if (!Array.isArray(st.finance[collection.name])) st.finance[collection.name] = [];
+                  if (hasLinkedIdCollision(st.finance[collection.name], collection.items)) return false;
+                }
                 st.finance.investmentEvents.push(...events);
+                st.finance.investmentOperations.push(...operations);
+                st.finance.investmentQuotes.push(...quotes);
+                st.finance.investmentCorporateActions.push(...corporateActions);
               } else if (entry.entityType === 'card') {
                 if (!entry.extra || typeof entry.extra !== 'object' ||
                     !Array.isArray(entry.extra.cardPurchases) || !Array.isArray(entry.extra.cardInvoicePayments)) return false;
@@ -3065,7 +3234,7 @@
             if (!ok) return;
             renderFinTrashModal();
             showToast('Item excluído definitivamente.', 'info');
-          });
+          }, 'modal-fin-trash');
         }
       });
 
@@ -3073,6 +3242,7 @@
       // ==================== CENTRAL DE HOLERITES (CADASTRO MANUAL) ====================
       let editingPayslipStatementId = null;
       let editingPayslipSnapshot = null;
+      let payslipPontoImportSnapshot = null;
 
       function createPayslipLineId(prefix = 'psl') {
         const cryptoApi = typeof window !== 'undefined' ? window.crypto : null;
@@ -3127,9 +3297,20 @@
         row.className = 'grid grid-cols-[minmax(0,1fr)_112px_32px] gap-1.5 items-center';
         row.dataset.payslipLine = kind;
         row.dataset.lineId = item.id || createPayslipLineId();
+        row.dataset.source = item.source === 'ponto' || item.source === 'editado' ? item.source : 'manual';
+        if (item.importedAmount !== undefined && Number.isFinite(Number(item.importedAmount))) {
+          row.dataset.importedAmount = String(Number(item.importedAmount));
+        }
         const amount = Number(item.amount);
+        const sourceLabel = row.dataset.source === 'ponto' ? 'Importado do Ponto'
+          : row.dataset.source === 'editado' ? 'Editado após importação' : 'Preenchimento manual';
+        const sourceClass = row.dataset.source === 'ponto' ? 'text-indigo-600'
+          : row.dataset.source === 'editado' ? 'text-amber-700' : 'text-slate-400';
         row.innerHTML = `
-          <input type="text" data-payslip-line-desc maxlength="120" value="${esc(item.description || '')}" placeholder="${kind === 'earning' ? 'Ex.: Salário base' : 'Ex.: Imposto / seguro'}" class="min-w-0 w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs" />
+          <div class="min-w-0">
+            <span data-payslip-source-label class="block text-[9px] font-semibold ${sourceClass} mb-0.5">${sourceLabel}</span>
+            <input type="text" data-payslip-line-desc maxlength="120" value="${esc(item.description || '')}" placeholder="${kind === 'earning' ? 'Ex.: Salário base' : 'Ex.: Imposto / seguro'}" class="min-w-0 w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs" />
+          </div>
           <input type="number" data-payslip-line-amount min="0" max="1000000000000" step="0.01" value="${Number.isFinite(amount) && amount > 0 ? amount : ''}" placeholder="0.00" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-2 text-xs text-right tabular-nums" />
           <button type="button" data-remove-payslip-line title="Remover linha" aria-label="Remover linha" class="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
         `;
@@ -3154,10 +3335,143 @@
           rows.push({
             id: row.dataset.lineId || createPayslipLineId(),
             description,
-            amount: Math.round(amount * 100) / 100
+            amount: Math.round(amount * 100) / 100,
+            source: row.dataset.source === 'ponto' || row.dataset.source === 'editado' ? row.dataset.source : 'manual',
+            ...(row.dataset.importedAmount !== undefined ? { importedAmount: Number(row.dataset.importedAmount) } : {})
           });
         }
         return { ok: true, rows };
+      }
+
+
+      function buildPayslipPontoImport(companyId, referenceMonth) {
+        const company = (state.companies || []).find(item => item.id === companyId);
+        if (!company) return { ok: false, error: 'Selecione uma empresa válida.' };
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(referenceMonth || '')) {
+          return { ok: false, error: 'Informe um mês de referência válido.' };
+        }
+        const [year, month] = referenceMonth.split('-').map(Number);
+        const periodRef = new Date(year, month - 1, 1, 12, 0, 0);
+        const records = getCompanyRecordsForPeriod(companyId, periodRef);
+        const hasAbsence = records.some(item => item.dayType === 'absence');
+        const completed = records.filter(item => item && item.dayType !== 'off' && item.dayType !== 'absence' && item.start && item.end);
+        if (!completed.length) {
+          return { ok: false, error: 'Não há registros de ponto concluídos para essa empresa e período.' };
+        }
+
+        const totals = {
+          normalMin: 0, overtimeMin: 0, nightMin: 0,
+          basePay: 0, otExtraPay: 0, nightExtraPay: 0, weekendExtraPay: 0
+        };
+        const workedDates = new Set();
+        completed.forEach(record => {
+          const metrics = calculateRecordMetrics(record, company);
+          totals.normalMin += Number(metrics.normalMin) || 0;
+          totals.overtimeMin += Number(metrics.overtimeMin) || 0;
+          totals.nightMin += Number(metrics.nightMin) || 0;
+          totals.basePay += Number(metrics.basePay) || 0;
+          totals.otExtraPay += Number(metrics.otExtraPay) || 0;
+          totals.nightExtraPay += Number(metrics.nightExtraPay) || 0;
+          totals.weekendExtraPay += Number(metrics.weekendExtraPay) || 0;
+          const date = new Date(record.start);
+          if (!Number.isNaN(date.getTime())) workedDates.add(toLocalDateStr(date));
+        });
+        const monthlyBonuses = Number(getMonthlyBonuses(company, completed.length, hasAbsence)) || 0;
+        const roundMoney = value => Math.round((Number(value) || 0) * 100) / 100;
+        const earnings = [
+          { description: `Remuneração das horas trabalhadas (${formatHours(totals.normalMin + totals.overtimeMin)})`, amount: roundMoney(totals.basePay) },
+          { description: `Adicional de horas extras (${formatHours(totals.overtimeMin)})`, amount: roundMoney(totals.otExtraPay) },
+          { description: `Adicional noturno (${formatHours(totals.nightMin)})`, amount: roundMoney(totals.nightExtraPay) },
+          { description: 'Adicional de fim de semana', amount: roundMoney(totals.weekendExtraPay) },
+          { description: 'Benefícios e adicionais mensais', amount: roundMoney(monthlyBonuses) }
+        ].filter(item => item.amount > 0);
+
+        if (!earnings.length) {
+          return { ok: false, error: 'Os registros foram encontrados, mas não há valores calculáveis. Confira a remuneração e as regras cadastradas na empresa.' };
+        }
+        const { start, end } = getPeriodRange(periodRef, company.closingDay);
+        const gross = earnings.reduce((sum, item) => sum + item.amount, 0);
+        return {
+          ok: true,
+          earnings,
+          snapshot: {
+            source: 'ponto',
+            companyId,
+            currency: normalizeCurrencyCode(company.currency || 'JPY'),
+            referenceMonth,
+            importedAt: new Date().toISOString(),
+            periodStart: toLocalDateStr(start),
+            periodEnd: toLocalDateStr(end),
+            completedRecords: completed.length,
+            workedDays: workedDates.size,
+            absenceRecords: records.filter(item => item.dayType === 'absence').length,
+            normalMinutes: Math.round(totals.normalMin),
+            overtimeMinutes: Math.round(totals.overtimeMin),
+            nightMinutes: Math.round(totals.nightMin),
+            grossFromPonto: roundMoney(gross)
+          }
+        };
+      }
+
+      function renderPayslipPontoImportStatus() {
+        const status = document.getElementById('payslip-ponto-import-status');
+        if (!status) return;
+        if (!payslipPontoImportSnapshot) {
+          status.textContent = 'Importação opcional: os proventos atuais serão substituídos; os descontos serão preservados.';
+          return;
+        }
+        const date = new Date(payslipPontoImportSnapshot.importedAt || '');
+        const dateLabel = Number.isNaN(date.getTime()) ? '' : date.toLocaleString('pt-BR');
+        const selectedCompany = document.getElementById('payslip-company')?.value || '';
+        const selectedMonth = document.getElementById('payslip-month')?.value || '';
+        const selectedCurrency = normalizeCurrencyCode(document.getElementById('payslip-currency')?.value || 'JPY');
+        const company = (state.companies || []).find(item => item.id === selectedCompany);
+        const companyCurrency = company ? normalizeCurrencyCode(company.currency || 'JPY') : '';
+        const currencyMismatch = Boolean(payslipPontoImportSnapshot.currency) &&
+          (selectedCurrency !== payslipPontoImportSnapshot.currency || (companyCurrency && companyCurrency !== payslipPontoImportSnapshot.currency));
+        const stale = selectedCompany !== payslipPontoImportSnapshot.companyId ||
+          selectedMonth !== payslipPontoImportSnapshot.referenceMonth || currencyMismatch;
+        status.textContent = stale
+          ? `Importação anterior: ${payslipPontoImportSnapshot.referenceMonth || 'período não informado'} · ${payslipPontoImportSnapshot.workedDays || 0} dias. Empresa, mês ou moeda divergente; confira a moeda e importe novamente para atualizar os proventos.`
+          : `Ponto importado: ${payslipPontoImportSnapshot.workedDays || 0} dias · ${formatHours((payslipPontoImportSnapshot.normalMinutes || 0) + (payslipPontoImportSnapshot.overtimeMinutes || 0))} · ${payslipPontoImportSnapshot.completedRecords || 0} registros concluídos · ${payslipPontoImportSnapshot.currency || selectedCurrency}${dateLabel ? ' · ' + dateLabel : ''}. Valores continuam editáveis.`;
+      }
+
+      function importPayslipPontoData() {
+        const companyId = document.getElementById('payslip-company')?.value || '';
+        const month = document.getElementById('payslip-month')?.value || '';
+        const company = (state.companies || []).find(item => item.id === companyId);
+        const result = buildPayslipPontoImport(companyId, month);
+        if (!result.ok) {
+          showToast(result.error, 'info');
+          return;
+        }
+        const companyCurrency = normalizeCurrencyCode(company.currency || 'JPY');
+        const currencySelect = document.getElementById('payslip-currency');
+        const supportedCurrency = Array.from(currencySelect?.options || []).some(option => option.value === companyCurrency);
+        if (!supportedCurrency) {
+          showToast(`A moeda ${companyCurrency} da empresa não está disponível no cadastro de holerite. Preencha os valores manualmente para evitar conversão incorreta.`, 'error');
+          return;
+        }
+        if (normalizeCurrencyCode(currencySelect.value || 'JPY') !== companyCurrency) {
+          if (!window.confirm(`Os valores importados do Ponto estão em ${companyCurrency}. Deseja alterar a moeda do holerite para ${companyCurrency} antes de importar?`)) return;
+          currencySelect.value = companyCurrency;
+        }
+        const existing = collectPayslipLines('earning');
+        if (existing.ok && existing.rows.length && !window.confirm('A importação substituirá os proventos preenchidos atualmente. Os descontos serão mantidos. Deseja continuar?')) {
+          return;
+        }
+        const container = document.getElementById('payslip-earnings-list');
+        if (!container) return;
+        container.innerHTML = '';
+        result.earnings.forEach(item => addPayslipLine('earning', {
+          ...item,
+          source: 'ponto',
+          importedAmount: item.amount
+        }));
+        payslipPontoImportSnapshot = result.snapshot;
+        renderPayslipPontoImportStatus();
+        updatePayslipPreview();
+        showToast('Dados do Ponto importados. Revise e ajuste os proventos antes de salvar.', 'success');
       }
 
       function updatePayslipPreview() {
@@ -3186,6 +3500,7 @@
           return;
         }
         editingPayslipStatementId = record ? record.id : null;
+        payslipPontoImportSnapshot = record && record.pontoImportSnapshot ? { ...record.pontoImportSnapshot } : null;
         editingPayslipSnapshot = record ? {
           companyId: record.companyId,
           companyNameSnapshot: record.companyNameSnapshot || record.companyName || '',
@@ -3218,6 +3533,7 @@
         deductions.forEach(item => addPayslipLine('deduction', item));
         updatePayslipCompanySnapshot();
         if (record) document.getElementById('payslip-currency').value = normalizeCurrencyCode(record.currency);
+        renderPayslipPontoImportStatus();
         document.getElementById('modal-payslip-statement').classList.remove('hidden');
         if (typeof lucide !== 'undefined') lucide.createIcons();
         updatePayslipPreview();
@@ -3255,8 +3571,9 @@
                   ${item.paymentDate ? `<p class="text-[10px] text-slate-400">Pagamento: ${esc(item.paymentDate)}</p>` : ''}
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" data-edit-payslip="${esc(item.id)}" title="Editar holerite" aria-label="Editar holerite" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"><i data-lucide="pencil" class="w-4 h-4"></i></button>
-                  <button type="button" data-delete-payslip="${esc(item.id)}" title="Excluir holerite" aria-label="Excluir holerite" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  <button type="button" data-print-payslip="${esc(item.id)}" title="Gerar PDF do holerite" aria-label="Gerar PDF do holerite" class="w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation rounded-xl text-indigo-600 hover:bg-indigo-50"><i data-lucide="file-down" class="w-5 h-5 pointer-events-none"></i></button>
+                  <button type="button" data-edit-payslip="${esc(item.id)}" title="Editar holerite" aria-label="Editar holerite" class="w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation rounded-xl text-slate-500 hover:bg-slate-100"><i data-lucide="pencil" class="w-5 h-5 pointer-events-none"></i></button>
+                  <button type="button" data-delete-payslip="${esc(item.id)}" title="Excluir holerite" aria-label="Excluir holerite" class="w-11 h-11 inline-flex items-center justify-center shrink-0 touch-manipulation rounded-xl text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-5 h-5 pointer-events-none"></i></button>
                 </div>
               </div>
               <div class="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
@@ -3268,6 +3585,138 @@
             </article>`;
         }).join('');
         if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+
+      function generatePayslipPdf(record) {
+        if (!record || typeof record !== 'object') {
+          showToast('Não foi possível localizar este holerite.', 'error');
+          return;
+        }
+        const currency = normalizeCurrencyCode(record.currency || 'JPY');
+        const month = /^\\d{4}-\\d{2}$/.test(record.referenceMonth || '')
+          ? new Date(Number(record.referenceMonth.slice(0, 4)), Number(record.referenceMonth.slice(5, 7)) - 1, 1)
+              .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+          : String(record.referenceMonth || 'Sem referência');
+        const company = String(record.companyNameSnapshot || 'Empresa');
+        const employment = record.employmentTypeSnapshot === 'outsourced'
+          ? 'Terceirizado' + (record.staffingAgencySnapshot ? ' · ' + String(record.staffingAgencySnapshot) : '')
+          : 'Contratação direta';
+        const dateLabel = record.paymentDate
+          ? new Date(record.paymentDate + 'T00:00:00').toLocaleDateString('pt-BR')
+          : 'Não informada';
+        const renderRows = (rows) => (Array.isArray(rows) ? rows : []).map(item => `
+          <tr><td>${esc(item.description || '')}</td><td class="amount">${esc(formatCurrency(Number(item.amount) || 0, currency))}</td></tr>
+        `).join('') || '<tr><td colspan="2" class="empty">Nenhum lançamento informado.</td></tr>';
+        const root = document.createElement('section');
+        root.id = 'payslip-print-root';
+        root.innerHTML = `
+          <div class="document">
+            <header class="hero">
+              <div class="brandline"><span class="brand-icon">MH</span><span>MEU HUB <i>•</i> FINANÇAS</span></div>
+              <div class="hero-row">
+                <div><p class="eyebrow">DEMONSTRATIVO DE PAGAMENTO</p><h1>Seu holerite</h1><p class="period">${esc(month)}</p></div>
+                <div class="doc-badge">DOCUMENTO<br><strong>PESSOAL</strong></div>
+              </div>
+            </header>
+            <section class="identity-card">
+              <div class="identity-main"><span class="label">EMPRESA</span><strong>${esc(company)}</strong></div>
+              <div class="identity-grid">
+                <div><span class="label">TIPO DE VÍNCULO</span><strong>${esc(employment)}</strong></div>
+                <div><span class="label">DATA DE PAGAMENTO</span><strong>${esc(dateLabel)}</strong></div>
+              </div>
+            </section>
+            <section class="summary-grid">
+              <div class="summary-card gross"><span class="label">TOTAL BRUTO</span><strong>${esc(formatCurrency(Number(record.grossTotal) || 0, currency))}</strong><small>Proventos</small></div>
+              <div class="summary-card deductions"><span class="label">DESCONTOS</span><strong>${esc(formatCurrency(Number(record.deductionsTotal) || 0, currency))}</strong><small>Deduções</small></div>
+              <div class="summary-card net"><span class="label">VALOR LÍQUIDO</span><strong>${esc(formatCurrency(Number(record.netTotal) || 0, currency))}</strong><small>Valor recebido</small></div>
+            </section>
+            <section class="detail-card earnings-card">
+              <div class="section-heading"><span class="section-icon plus">＋</span><div><h2>Proventos</h2><p>Valores que compõem sua remuneração</p></div></div>
+              <table><thead><tr><th>Descrição</th><th class="amount">Valor</th></tr></thead><tbody>${renderRows(record.earnings)}</tbody></table>
+            </section>
+            <section class="detail-card deductions-card">
+              <div class="section-heading"><span class="section-icon minus">−</span><div><h2>Descontos</h2><p>Valores deduzidos da remuneração</p></div></div>
+              <table><thead><tr><th>Descrição</th><th class="amount">Valor</th></tr></thead><tbody>${renderRows(record.deductions)}</tbody></table>
+            </section>
+            ${record.notes ? `<section class="notes-card"><span class="label">OBSERVAÇÕES</span><p>${esc(record.notes)}</p></section>` : ''}
+            <footer><strong>Meu Hub · Registro pessoal</strong><span>Documento elaborado com informações registradas, importadas do Ponto e/ou ajustadas manualmente pelo usuário. Não substitui o holerite oficial emitido pela empresa.</span></footer>
+          </div>`;
+        const style = document.createElement('style');
+        style.id = 'payslip-print-styles';
+        style.textContent = `
+          #payslip-print-root { display:none; }
+          @page { size:A4; margin:12mm; }
+          @media print {
+            * { box-sizing:border-box; -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+            body.payslip-print-mode { margin:0; background:#fff !important; color:#182338; font:11px/1.45 Arial,sans-serif; }
+            body.payslip-print-mode > *:not(#payslip-print-root) { display:none !important; }
+            body.payslip-print-mode #payslip-print-root { display:block !important; }
+            #payslip-print-root .document { width:100%; max-width:186mm; margin:0 auto; }
+            #payslip-print-root .hero { padding:20px 22px 22px; color:#fff; background:#172b4d; border-radius:13px; }
+            #payslip-print-root .brandline { display:flex; align-items:center; gap:8px; color:#dbeafe; font-size:9px; font-weight:700; letter-spacing:1.4px; }
+            #payslip-print-root .brandline i { color:#7dd3fc; font-style:normal; }
+            #payslip-print-root .brand-icon { display:inline-flex; width:25px; height:25px; align-items:center; justify-content:center; border-radius:7px; background:#ffffff24; color:#fff; font-size:10px; letter-spacing:0; }
+            #payslip-print-root .hero-row { display:flex; justify-content:space-between; align-items:flex-end; gap:15px; margin-top:22px; }
+            #payslip-print-root .eyebrow { margin:0 0 5px; color:#bfdbfe; font-size:8px; font-weight:700; letter-spacing:1.3px; }
+            #payslip-print-root h1 { margin:0; color:#fff; font-size:25px; line-height:1.1; }
+            #payslip-print-root .period { margin:7px 0 0; color:#dbeafe; font-size:12px; text-transform:capitalize; }
+            #payslip-print-root .doc-badge { padding:7px 10px; border:1px solid #ffffff55; border-radius:8px; color:#dbeafe; text-align:center; font-size:7px; letter-spacing:1px; line-height:1.5; }
+            #payslip-print-root .doc-badge strong { color:#fff; font-size:9px; }
+            #payslip-print-root .identity-card { margin-top:13px; padding:15px 17px; border:1px solid #e1e8f0; border-radius:11px; background:#f8fafc; }
+            #payslip-print-root .label { display:block; color:#718096; font-size:8px; font-weight:700; letter-spacing:1px; }
+            #payslip-print-root .identity-main strong { display:block; margin-top:4px; color:#182338; font-size:14px; overflow-wrap:anywhere; }
+            #payslip-print-root .identity-grid { display:grid; grid-template-columns:1fr 1fr; gap:15px; margin-top:13px; padding-top:11px; border-top:1px solid #e2e8f0; }
+            #payslip-print-root .identity-grid strong { display:block; margin-top:4px; color:#334155; font-size:10px; overflow-wrap:anywhere; }
+            #payslip-print-root .summary-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:13px; }
+            #payslip-print-root .summary-card { min-width:0; padding:13px 12px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; }
+            #payslip-print-root .summary-card strong { display:block; margin-top:7px; color:#182338; font-size:14px; overflow-wrap:anywhere; }
+            #payslip-print-root .summary-card small { display:block; margin-top:3px; color:#8290a3; font-size:8px; }
+            #payslip-print-root .summary-card.deductions { background:#fffafa; border-color:#f3dede; }
+            #payslip-print-root .summary-card.deductions strong { color:#b45353; }
+            #payslip-print-root .summary-card.net { background:#effaf6; border-color:#bfe8d8; }
+            #payslip-print-root .summary-card.net strong { color:#087f5b; font-size:16px; }
+            #payslip-print-root .detail-card { margin-top:13px; padding:14px 16px 8px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; break-inside:avoid; }
+            #payslip-print-root .section-heading { display:flex; align-items:center; gap:9px; margin-bottom:9px; }
+            #payslip-print-root .section-icon { display:flex; width:25px; height:25px; align-items:center; justify-content:center; border-radius:7px; font-size:16px; font-weight:700; }
+            #payslip-print-root .section-icon.plus { color:#087f5b; background:#e8f7f0; }
+            #payslip-print-root .section-icon.minus { color:#b45353; background:#fff0f0; }
+            #payslip-print-root h2 { margin:0; color:#182338; font-size:12px; }
+            #payslip-print-root .section-heading p { margin:2px 0 0; color:#8290a3; font-size:8px; }
+            #payslip-print-root table { width:100%; border-collapse:collapse; }
+            #payslip-print-root th, #payslip-print-root td { padding:7px 5px; border-bottom:1px solid #edf1f5; text-align:left; }
+            #payslip-print-root th { color:#8290a3; font-size:8px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; }
+            #payslip-print-root td { color:#334155; font-size:10px; }
+            #payslip-print-root .amount { text-align:right; white-space:nowrap; }
+            #payslip-print-root .empty { color:#94a3b8; font-style:italic; }
+            #payslip-print-root .notes-card { margin-top:13px; padding:12px 15px; border:1px solid #e2e8f0; border-radius:9px; background:#f8fafc; }
+            #payslip-print-root .notes-card p { margin:5px 0 0; color:#475569; white-space:pre-wrap; overflow-wrap:anywhere; }
+            #payslip-print-root footer { display:flex; flex-direction:column; gap:4px; margin-top:20px; padding-top:10px; border-top:1px solid #e2e8f0; color:#8290a3; font-size:8px; }
+            #payslip-print-root footer strong { color:#475569; font-size:9px; }
+          }
+        `;
+        // Página isolada para evitar interferência do layout e dos estilos do aplicativo.
+        const printWindow = window.open('', '_blank');
+        if (!printWindow) {
+          showToast('O navegador bloqueou a janela do PDF. Permita pop-ups para este aplicativo e tente novamente.', 'error');
+          return;
+        }
+        const printTitle = 'Holerite - ' + company + ' - ' + String(record.referenceMonth || '');
+        printWindow.document.open();
+        printWindow.document.write(`<!DOCTYPE html>
+          <html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(printTitle)}</title></head>
+          <body class="payslip-print-mode">${root.outerHTML}</body></html>`);
+        printWindow.document.close();
+        printWindow.document.head.appendChild(style.cloneNode(true));
+        let printStarted = false;
+        const runPrint = () => {
+          if (printStarted || printWindow.closed) return;
+          printStarted = true;
+          try { printWindow.focus(); printWindow.print(); }
+          catch (error) { printWindow.close(); showToast('Não foi possível abrir a impressão neste navegador.', 'error'); }
+        };
+        printWindow.addEventListener('afterprint', () => { try { printWindow.close(); } catch (_) {} }, { once:true });
+        printWindow.addEventListener('load', runPrint, { once:true });
+        window.setTimeout(() => { if (!printWindow.closed) runPrint(); }, 500);
       }
 
       function savePayslipStatementFromForm(event) {
@@ -3318,6 +3767,7 @@
           deductionsTotal,
           netTotal,
           notes: String(document.getElementById('payslip-notes').value || '').trim().slice(0, 2000),
+          pontoImportSnapshot: payslipPontoImportSnapshot ? { ...payslipPontoImportSnapshot } : null,
           createdAt: previous ? previous.createdAt : now,
           updatedAt: now
         };
@@ -3335,6 +3785,8 @@
         showToast(previous ? 'Holerite atualizado com sucesso!' : 'Holerite cadastrado com sucesso!', 'success');
       }
 
+      const btnImportPayslipPonto = document.getElementById('btn-import-payslip-ponto');
+      if (btnImportPayslipPonto) btnImportPayslipPonto.addEventListener('click', importPayslipPontoData);
       const btnAddPayslipStatement = document.getElementById('btn-add-payslip-statement');
       if (btnAddPayslipStatement) btnAddPayslipStatement.addEventListener('click', () => openPayslipStatementModal());
       const btnAddPayslipEarning = document.getElementById('btn-add-payslip-earning');
@@ -3347,28 +3799,56 @@
       if (payslipCompanySelect) payslipCompanySelect.addEventListener('change', () => {
         if (editingPayslipSnapshot && editingPayslipSnapshot.companyId !== payslipCompanySelect.value) editingPayslipSnapshot = null;
         updatePayslipCompanySnapshot();
+        renderPayslipPontoImportStatus();
         updatePayslipPreview();
       });
+      const payslipMonthInput = document.getElementById('payslip-month');
+      if (payslipMonthInput) payslipMonthInput.addEventListener('change', renderPayslipPontoImportStatus);
       const payslipCurrencySelect = document.getElementById('payslip-currency');
       if (payslipCurrencySelect) payslipCurrencySelect.addEventListener('change', updatePayslipPreview);
       document.addEventListener('input', (event) => {
-        if (event.target.closest('[data-payslip-line]')) updatePayslipPreview();
+        const line = event.target.closest('[data-payslip-line]');
+        if (line) {
+          if (line.dataset.source === 'ponto') {
+            line.dataset.source = 'editado';
+            const label = line.querySelector('[data-payslip-source-label]');
+            if (label) {
+              label.textContent = 'Editado após importação';
+              label.className = 'block text-[9px] font-semibold text-amber-700 mb-0.5';
+            }
+          }
+          updatePayslipPreview();
+        }
       });
       document.addEventListener('click', (event) => {
-        const removeLine = event.target.closest('[data-remove-payslip-line]');
+        const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+        const removeLine = target && target.closest('[data-remove-payslip-line]');
         if (removeLine) {
           const row = removeLine.closest('[data-payslip-line]');
           if (row) row.remove();
           updatePayslipPreview();
+        }
+      });
+
+      // Ações delegadas diretamente na lista: não dependem do listener global do documento.
+      const payslipList = document.getElementById('fin-payslips-list');
+      if (payslipList) payslipList.addEventListener('click', (event) => {
+        const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+        if (!target) return;
+        const printButton = target.closest('[data-print-payslip]');
+        if (printButton) {
+          const record = (state.payslipStatements || []).find(item => item.id === printButton.dataset.printPayslip);
+          if (record) generatePayslipPdf(record);
+          else showToast('Holerite não encontrado.', 'error');
           return;
         }
-        const editButton = event.target.closest('[data-edit-payslip]');
+        const editButton = target.closest('[data-edit-payslip]');
         if (editButton) {
           const record = (state.payslipStatements || []).find(item => item.id === editButton.dataset.editPayslip);
           if (record) openPayslipStatementModal(record);
           return;
         }
-        const deleteButton = event.target.closest('[data-delete-payslip]');
+        const deleteButton = target.closest('[data-delete-payslip]');
         if (deleteButton) {
           const id = deleteButton.dataset.deletePayslip;
           openConfirm('Excluir holerite', 'Este registro será removido permanentemente. Deseja continuar?', () => {
@@ -3381,5 +3861,5 @@
             }
           });
         }
-      });
+      }, true);
 

@@ -111,11 +111,12 @@ async function deriveAesKey(pass, salt) {
   );
 }
 
-function askEncryptedBackupPass(isCreate, onRun) {
-  document.getElementById('enc-pass-title').textContent = isCreate ? 'Criar Backup Criptografado' : 'Restaurar Backup Criptografado';
-  document.getElementById('enc-pass-help').textContent = isCreate
-    ? 'Use 8 ou mais caracteres. Sem essa senha não é possível recuperar o arquivo.'
-    : 'Digite a senha usada ao gerar este backup (.mhbk).';
+function askEncryptedBackupPass(isCreate, onRun, options = {}) {
+  const recoveryOnly = Boolean(options && options.recoveryOnly);
+  document.getElementById('enc-pass-title').textContent = recoveryOnly ? 'Proteger cópia de recuperação' : (isCreate ? 'Criar Backup Criptografado' : 'Restaurar Backup Criptografado');
+  document.getElementById('enc-pass-help').textContent = recoveryOnly
+    ? 'Defina uma senha com 8 ou mais caracteres. Ela protegerá a cópia local de recuperação e será necessária para restaurá-la.'
+    : (isCreate ? 'Use 8 ou mais caracteres. Sem essa senha não é possível recuperar o arquivo.' : 'Digite a senha usada ao gerar este backup (.mhbk).');
   document.getElementById('enc-pass-2-wrap').classList.toggle('hidden', !isCreate);
   document.getElementById('enc-pass-1').value = '';
   document.getElementById('enc-pass-2').value = '';
@@ -146,7 +147,7 @@ function askEncryptedBackupPass(isCreate, onRun) {
   document.getElementById('modal-enc-pass').classList.remove('hidden');
 }
 
-async function createUnifiedEncryptedBackup(pass) {
+async function createUnifiedEncryptedBackup(pass, options = {}) {
   window.isCriticalOpRunning = true;
   try {
   if (idbDocsTemporary) {
@@ -235,6 +236,10 @@ async function createUnifiedEncryptedBackup(pass) {
   const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveAesKey(pass, salt), fullPlain);
   const fileBlob = new Blob([MHBK_MAGIC_V2, salt, iv, cipher], { type: 'application/octet-stream' });
 
+  // Uso interno: permite criar a cópia de recuperação sem disparar download
+  // nem alterar os metadados do último backup externo.
+  if (options && options.returnBlob === true) return fileBlob;
+
   const url = URL.createObjectURL(fileBlob);
   const a = document.createElement('a');
   a.href = url;
@@ -273,7 +278,173 @@ async function createUnifiedEncryptedBackup(pass) {
   }
 }
 
-async function restoreUnifiedEncryptedBackup(file, pass) {
+// Produz um resumo de impacto sem expor valores pessoais. Deve ser chamado
+// somente após a validação/descriptografia do arquivo e antes de qualquer escrita.
+const RESTORE_PREVIEW_COLLECTIONS = [
+  ['companies', 'Empresas'],
+  ['records', 'Registros de ponto'],
+  ['history', 'Histórico'],
+  ['dependents', 'Dependentes'],
+  ['payments', 'Pagamentos'],
+  ['paymentConferences', 'Conferências de pagamento'],
+  ['payslipStatements', 'Demonstrativos de holerite'],
+  ['expenses', 'Despesas'],
+  ['trash', 'Lixeira']
+];
+const RESTORE_PREVIEW_FINANCE_COLLECTIONS = [
+  'accounts', 'transactions', 'investments', 'otherAssets', 'debts', 'goals',
+  'fxRates', 'netWorthSnapshots', 'investmentEvents', 'investmentOperations',
+  'investmentQuotes', 'investmentCorporateActions', 'cards',
+  'cardPurchases', 'cardInvoicePayments', 'finHistory', 'trash'
+];
+
+function countRestorePreviewArray(source, key) {
+  return source && Array.isArray(source[key]) ? source[key].length : null;
+}
+
+function formatRestoreImpactPreviewMessage(preview) {
+  const count = value => value === null || value === undefined ? 'não informado' : String(value);
+  const action = effect => ({
+    replace: 'será substituído',
+    preserve: 'será preservado',
+    'schema-default': 'seguirá o padrão da versão do aplicativo'
+  }[effect] || 'ação não identificada');
+  const exportedAt = preview.exportedAt && !Number.isNaN(Date.parse(preview.exportedAt))
+    ? new Date(preview.exportedAt).toLocaleString('pt-BR') : 'não informada';
+  const lines = [
+    'Confira o que será afetado antes de confirmar:',
+    `Arquivo: ${preview.fileName || 'não informado'}`,
+    `Formato: ${preview.format === 'JSON' ? 'backup JSON' : 'backup criptografado (.mhbk)'}`,
+    `Exportado em: ${exportedAt}`,
+    `Tamanho: ${count(preview.totalBytes)} bytes`,
+    `Versão dos dados: ${preview.schemaVersion || 'não informada'}`,
+    '',
+    'DADOS PRINCIPAIS'
+  ];
+  for (const item of Object.values(preview.collections || {})) {
+    lines.push(`• ${item.label}: backup ${count(item.backupCount)} | atual ${count(item.currentCount)} — ${action(item.effect)}`);
+  }
+  const financeItems = Object.entries(preview.finance || {});
+  if (financeItems.length) {
+    lines.push('', 'FINANÇAS');
+    for (const [key, item] of financeItems) {
+      lines.push(`• ${key}: backup ${count(item.backupCount)} | atual ${count(item.currentCount)} — ${action(item.effect)}`);
+    }
+  }
+  lines.push(
+    '',
+    'DOCUMENTOS',
+    `• Documentos: backup ${count(preview.documents.backupCount)} | atual ${count(preview.documents.currentCount)} — ${action(preview.documents.effect)}`,
+    `• Páginas: backup ${count(preview.documents.backupPagesCount)} | atual ${count(preview.documents.currentPagesCount)}`,
+    '',
+    'HOLERITES',
+    `• Registros: backup ${count(preview.payslips.backupCount)} | atual ${count(preview.payslips.currentCount)} — ${action(preview.payslips.effect)}`,
+    '',
+    'ASSINATURA DIGITAL',
+    `• Incluída no backup: ${preview.signature.backupIncluded ? 'sim' : 'não'} | atual: ${preview.signature.currentPresent === null ? 'não verificado' : (preview.signature.currentPresent ? 'presente' : 'ausente')} — ${action(preview.signature.effect)}`,
+    '',
+    ...preview.warnings.map(warning => `ATENÇÃO: ${warning}`),
+    '',
+    'Se cancelar, nenhum dado será alterado.'
+  );
+  return lines.join('\n');
+}
+
+function buildRestoreImpactPreview(format, backupPayload, currentSnapshot = {}) {
+  if (format !== 'MHBK' && format !== 'JSON') {
+    throw new Error('Formato de restauração não reconhecido para a prévia.');
+  }
+  if (!backupPayload || typeof backupPayload !== 'object' || Array.isArray(backupPayload)) {
+    throw new Error('Payload inválido para gerar a prévia de restauração.');
+  }
+  const isUnified = format === 'MHBK';
+  if (isUnified) {
+    for (const field of ['docs', 'payslips']) {
+      if (!Object.prototype.hasOwnProperty.call(backupPayload, field) || !Array.isArray(backupPayload[field])) {
+        throw new Error(`Backup MHBK incompleto: campo "${field}" ausente ou inválido; restauração cancelada para evitar substituição por lista vazia.`);
+      }
+    }
+  }
+  const backupState = isUnified ? backupPayload.state : backupPayload;
+  const currentState = currentSnapshot.state && typeof currentSnapshot.state === 'object'
+    ? currentSnapshot.state : {};
+  if (!backupState || typeof backupState !== 'object' || Array.isArray(backupState)) {
+    throw new Error('Estado do backup inválido para gerar a prévia.');
+  }
+
+  const collections = {};
+  for (const [key, label] of RESTORE_PREVIEW_COLLECTIONS) {
+    const backupCount = countRestorePreviewArray(backupState, key);
+    const currentCount = countRestorePreviewArray(currentState, key);
+    if (backupCount !== null || currentCount !== null) {
+      collections[key] = {
+        label,
+        backupCount,
+        currentCount,
+        effect: backupCount === null ? 'schema-default' : 'replace'
+      };
+    }
+  }
+
+  const backupFinance = backupState.finance && typeof backupState.finance === 'object'
+    ? backupState.finance : null;
+  const currentFinance = currentState.finance && typeof currentState.finance === 'object'
+    ? currentState.finance : null;
+  const finance = {};
+  for (const key of RESTORE_PREVIEW_FINANCE_COLLECTIONS) {
+    const backupCount = countRestorePreviewArray(backupFinance, key);
+    const currentCount = countRestorePreviewArray(currentFinance, key);
+    if (backupCount !== null || currentCount !== null) {
+      finance[key] = { backupCount, currentCount, effect: backupCount === null ? 'schema-default' : 'replace' };
+    }
+  }
+
+  const backupDocs = isUnified && Array.isArray(backupPayload.docs) ? backupPayload.docs : null;
+  const backupPayslips = isUnified && Array.isArray(backupPayload.payslips) ? backupPayload.payslips : null;
+  const backupPages = backupDocs === null ? null : backupDocs.reduce(
+    (sum, doc) => sum + (doc && Array.isArray(doc.pages) ? doc.pages.filter(size => size !== null && size !== undefined && size !== 0).length : 0), 0
+  );
+  const currentDocs = Array.isArray(currentSnapshot.docs) ? currentSnapshot.docs : null;
+  const currentPayslips = Array.isArray(currentSnapshot.payslips) ? currentSnapshot.payslips : null;
+  const backupHasSignature = Boolean(isUnified && backupPayload.extras
+    && Object.prototype.hasOwnProperty.call(backupPayload.extras, 'encryptedSignature')
+    && backupPayload.extras.encryptedSignature !== null
+    && backupPayload.extras.encryptedSignature !== undefined);
+
+  return {
+    format,
+    exportedAt: typeof backupPayload.exportedAt === 'string' ? backupPayload.exportedAt : null,
+    schemaVersion: typeof backupState.schemaVersion === 'string' ? backupState.schemaVersion : null,
+    totalBytes: Number.isFinite(currentSnapshot.fileSize) ? currentSnapshot.fileSize : null,
+    scope: isUnified ? 'state-documents-payslips' : 'state-only',
+    collections,
+    finance,
+    documents: {
+      backupCount: backupDocs === null ? null : backupDocs.length,
+      backupPagesCount: backupPages,
+      currentCount: currentDocs === null ? null : currentDocs.length,
+      currentPagesCount: currentDocs === null ? null : currentDocs.reduce(
+        (sum, doc) => sum + (doc && Array.isArray(doc.pages) ? doc.pages.filter(Boolean).length : 0), 0
+      ),
+      effect: isUnified ? 'replace' : 'preserve'
+    },
+    payslips: {
+      backupCount: backupPayslips === null ? null : backupPayslips.length,
+      currentCount: currentPayslips === null ? null : currentPayslips.length,
+      effect: isUnified ? 'replace' : 'preserve'
+    },
+    signature: {
+      backupIncluded: backupHasSignature,
+      currentPresent: typeof currentSnapshot.signaturePresent === 'boolean' ? currentSnapshot.signaturePresent : null,
+      effect: isUnified ? (backupHasSignature ? 'replace' : 'preserve') : 'preserve'
+    },
+    warnings: isUnified
+      ? ['Esta operação substitui os dados principais, documentos e holerites atuais; não é uma mesclagem.']
+      : ['Este JSON substitui somente os dados principais. Documentos, holerites e assinatura digital atuais serão preservados.']
+  };
+}
+
+async function restoreUnifiedEncryptedBackup(file, pass, impactConfirmed = false) {
   const buf = new Uint8Array(await file.arrayBuffer());
   if (buf.byteLength < 38) throw new Error('Arquivo corrompido ou incompleto.');
   const magic = td.decode(buf.slice(0, 5));
@@ -308,6 +479,14 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
   const info = JSON.parse(td.decode(plainBuf.slice(4, 4 + jsonLen)));
   if (!info || typeof info !== 'object' || Array.isArray(info) || !info.state || typeof info.state !== 'object' || Array.isArray(info.state) || !Array.isArray(info.state.companies)) {
     throw new Error('Estrutura de dados inválida.');
+  }
+  // Um backup unificado precisa declarar explicitamente as duas stores.
+  // Campo ausente não significa coleção vazia: rejeitar evita apagar dados atuais
+  // ao restaurar arquivos antigos/incompletos ou payloads malformados.
+  for (const field of ['docs', 'payslips']) {
+    if (!Object.prototype.hasOwnProperty.call(info, field) || !Array.isArray(info[field])) {
+      throw new Error(`Backup MHBK incompleto: campo "${field}" ausente ou inválido. Nenhum dado foi alterado.`);
+    }
   }
   const payloadTreeValidation = validateJsonBackupTree(info);
   if (!payloadTreeValidation.ok) throw new Error(payloadTreeValidation.reason);
@@ -374,6 +553,12 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
     }
   }
 
+  // Never replace a degraded IndexedDB store while it may contain session-only records.
+  // Those records are not part of the strict durable snapshot used by rollback.
+  if (idbDocsTemporary || idbPayslipsTemporary) {
+    throw new Error('Armazenamento temporário detectado em documentos ou holerites. Restauração cancelada sem alterar dados; recupere ou exporte os registros temporários primeiro.');
+  }
+
   // Snapshot previous state & IndexedDB stores for transactional rollback
   const prevStateSnapshot = JSON.parse(JSON.stringify(state));
   const prevWasCorrupted = storageRecoveryState.corrupted;
@@ -401,6 +586,45 @@ async function restoreUnifiedEncryptedBackup(file, pass) {
   } catch (e) {
     throw new Error('IndexedDB indisponível: restauração cancelada para evitar gravação apenas temporária.');
   }
+
+  if (!impactConfirmed) {
+    if (typeof openConfirm !== 'function') {
+      throw new Error('Não foi possível abrir a confirmação da prévia. Nenhum dado foi alterado.');
+    }
+    const preview = buildRestoreImpactPreview('MHBK', info, {
+      state,
+      docs: prevDocs,
+      payslips: prevPayslips,
+      signaturePresent: prevSigRaw !== null,
+      fileSize: file.size
+    });
+    preview.fileName = file.name || 'arquivo selecionado';
+    openConfirm(
+      'Revisar impacto da restauração',
+      formatRestoreImpactPreviewMessage(preview),
+      async () => {
+        try {
+          await restoreUnifiedEncryptedBackup(file, pass, true);
+        } catch (restoreError) {
+          if (typeof showToast === 'function') {
+            showToast(restoreError && restoreError.message ? restoreError.message : 'Falha ao restaurar o backup.', 'error');
+          }
+        }
+      }
+    );
+    return { ok: false, stage: 'confirmation-required', preview };
+  }
+
+  // Antes da primeira escrita operacional, persistir e reler uma cópia MHBK
+  // criptografada do estado atual. Se qualquer etapa falhar, a restauração para aqui.
+  if (storageRecoveryState && storageRecoveryState.corrupted) {
+    throw new Error('O estado principal está sinalizado como corrompido. A cópia automática não pode ser tratada como confiável; restauração bloqueada preventivamente.');
+  }
+  if (!window.MeuHubRecoveryStore || typeof window.MeuHubRecoveryStore.createVerifiedCopy !== 'function') {
+    throw new Error('Armazenamento independente de recuperação indisponível. Nenhum dado foi alterado.');
+  }
+  const recoveryBlob = await createUnifiedEncryptedBackup(pass, { returnBlob: true });
+  await window.MeuHubRecoveryStore.createVerifiedCopy(recoveryBlob, { source: 'MHBK' });
 
   window.isCriticalOpRunning = true;
   try {
@@ -746,7 +970,8 @@ function validateLegacyJsonBackup(parsed) {
     }
     const finArrays = [
       'accounts', 'transactions', 'investments', 'otherAssets', 'debts', 'goals',
-      'fxRates', 'netWorthSnapshots', 'investmentEvents', 'cards',
+      'fxRates', 'netWorthSnapshots', 'investmentEvents', 'investmentOperations',
+      'investmentQuotes', 'investmentCorporateActions', 'cards',
       'cardPurchases', 'cardInvoicePayments', 'finHistory', 'trash'
     ];
     for (const key of finArrays) {
@@ -770,6 +995,17 @@ function validateLegacyJsonBackup(parsed) {
     transactionsCount: parsed.finance && Array.isArray(parsed.finance.transactions) ? parsed.finance.transactions.length : 0
   };
   return { ok: true, warnings, summary };
+}
+
+async function prepareRecoveryCopyForLegacyJsonRestore(pass) {
+  if (storageRecoveryState && storageRecoveryState.corrupted) {
+    throw new Error('O estado principal está sinalizado como corrompido. Não é seguro gerar uma cópia automática; restauração JSON bloqueada.');
+  }
+  if (!window.MeuHubRecoveryStore || typeof window.MeuHubRecoveryStore.createVerifiedCopy !== 'function') {
+    throw new Error('Armazenamento independente de recuperação indisponível. Nenhum dado foi alterado.');
+  }
+  const recoveryBlob = await createUnifiedEncryptedBackup(pass, { returnBlob: true });
+  await window.MeuHubRecoveryStore.createVerifiedCopy(recoveryBlob, { source: 'JSON' });
 }
 
 function executeLegacyJsonRestore(parsed) {
@@ -883,11 +1119,7 @@ function initBackupListeners() {
     const f = e.target.files[0];
     e.target.value = '';
     if (!f) return;
-    openConfirm(
-      'Restaurar Backup Criptografado',
-      `O arquivo "${f.name}" substituirá os dados e documentos atuais (com reversão automática em caso de erro). Deseja continuar?`,
-      () => askEncryptedBackupPass(false, (p) => restoreUnifiedEncryptedBackup(f, p))
-    );
+    askEncryptedBackupPass(false, (p) => restoreUnifiedEncryptedBackup(f, p));
   });
 
   const btnDiag = document.getElementById('btn-open-backup-diag');
@@ -930,7 +1162,7 @@ function initBackupListeners() {
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       let parsed;
       try {
         parsed = JSON.parse(reader.result);
@@ -945,13 +1177,33 @@ function initBackupListeners() {
         showToast(`Backup JSON inválido: ${validation.reason}`, 'error');
         return;
       }
-      const s = validation.summary;
-      const avisoLegado = s.legacyNoSchema ? ' (Aviso: arquivo sem schemaVersion; será migrado como legado.)' : '';
-      const detalheFin = s.hasFinance ? `, ${s.accountsCount} conta(s) e ${s.transactionsCount} lançamento(s)` : '';
-      const msg = `Isso substituirá os dados principais atuais (${s.companiesCount} empresa(s), ${s.recordsCount} registro(s)${detalheFin}, schema ${s.schemaLabel}). Documentos no IndexedDB serão preservados.${avisoLegado} Continuar?`;
-      openConfirm('Restaurar backup JSON', msg, () => {
-        executeLegacyJsonRestore(parsed);
+      let currentDocs = null;
+      let currentPayslips = null;
+      let signaturePresent = null;
+      try { currentDocs = await listAllDocRecordsStrict(); } catch (e) {}
+      try { currentPayslips = await listAllPayslipRecordsStrict(); } catch (e) {}
+      try { signaturePresent = localStorage.getItem(SIG_STORAGE_KEY) !== null; } catch (e) {}
+      const preview = buildRestoreImpactPreview('JSON', parsed, {
+        state,
+        docs: currentDocs,
+        payslips: currentPayslips,
+        signaturePresent,
+        fileSize: file.size
       });
+      preview.fileName = file.name || 'arquivo selecionado';
+      openConfirm(
+        'Revisar impacto da restauração JSON',
+        formatRestoreImpactPreviewMessage(preview),
+        () => {
+          askEncryptedBackupPass(true, async (recoveryPass) => {
+            await prepareRecoveryCopyForLegacyJsonRestore(recoveryPass);
+            const result = executeLegacyJsonRestore(parsed);
+            if (!result || !result.ok) {
+              throw new Error(result && result.error ? result.error : 'A restauração JSON não foi confirmada.');
+            }
+          }, { recoveryOnly: true });
+        }
+      );
     };
     reader.onerror = () => {
       console.warn('[MeuHub JSON Restore] Falha ao ler arquivo selecionado.');

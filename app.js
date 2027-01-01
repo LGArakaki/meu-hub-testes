@@ -1,6 +1,8 @@
 // Meu Hub - Inicialização, Navegação, Tema e PIN
 
 let confirmCallback = null;
+let confirmModalOriginalParent = null;
+let confirmParentBackdropState = null;
 
       function showToast(msg, type = 'info') {
         const container = document.getElementById('toast-container');
@@ -37,11 +39,49 @@ let confirmCallback = null;
         window.scrollTo(0, 0);
       }
 
-      function openConfirm(title, message, onConfirm) {
+      function openConfirm(title, message, onConfirm, parentModalId = null) {
+        const modal = document.getElementById('modal-confirm');
+        if (parentModalId) {
+          const parent = document.getElementById(parentModalId);
+          if (parent) {
+            if (!confirmParentBackdropState) {
+              confirmParentBackdropState = {
+                element: parent,
+                backgroundColor: parent.style.backgroundColor,
+                hadBackdropClass: parent.classList.contains('bg-slate-900/60'),
+                hadBlurClass: parent.classList.contains('backdrop-blur-xs')
+              };
+            }
+            parent.classList.remove('bg-slate-900/60', 'backdrop-blur-xs');
+            parent.style.backgroundColor = 'transparent';
+            if (modal.parentElement !== parent) {
+              if (!confirmModalOriginalParent) confirmModalOriginalParent = modal.parentElement;
+              parent.appendChild(modal);
+            }
+          }
+        } else if (confirmModalOriginalParent) {
+          confirmModalOriginalParent.appendChild(modal);
+          confirmModalOriginalParent = null;
+        }
         document.getElementById('confirm-title').textContent = title;
         document.getElementById('confirm-message').textContent = message;
         confirmCallback = onConfirm;
-        document.getElementById('modal-confirm').classList.remove('hidden');
+        modal.classList.remove('hidden');
+      }
+
+      function closeConfirmModal() {
+        const modal = document.getElementById('modal-confirm');
+        modal.classList.add('hidden');
+        if (confirmParentBackdropState) {
+          confirmParentBackdropState.element.style.backgroundColor = confirmParentBackdropState.backgroundColor;
+          if (confirmParentBackdropState.hadBackdropClass) confirmParentBackdropState.element.classList.add('bg-slate-900/60');
+          if (confirmParentBackdropState.hadBlurClass) confirmParentBackdropState.element.classList.add('backdrop-blur-xs');
+          confirmParentBackdropState = null;
+        }
+        if (confirmModalOriginalParent) {
+          confirmModalOriginalParent.appendChild(modal);
+          confirmModalOriginalParent = null;
+        }
       }
 
       function closeModal(id) {
@@ -55,7 +95,75 @@ let confirmCallback = null;
       function closeDrawer() {
         document.getElementById('side-drawer-overlay').classList.add('hidden');
       }
-      document.getElementById('btn-open-drawer').addEventListener('click', openDrawer);
+
+      function navigateHubMain(targetId) {
+        if (targetId === 'more') {
+          openDrawer();
+          return;
+        }
+        if (targetId === 'view-dashboard') {
+          showMainView(targetId);
+          renderDashboard();
+        } else if (targetId === 'view-home') {
+          showMainView(targetId);
+          renderHome();
+        } else if (targetId === 'view-finance-hub') {
+          openFinanceHub();
+        } else if (targetId === 'view-docs-hub') {
+          openDocsHub();
+        } else {
+          return;
+        }
+        // Fechar o menu lateral sempre que uma aba válida for selecionada.
+        closeDrawer();
+        document.querySelectorAll('[data-hub-nav]').forEach((button) => {
+          const active = button.dataset.hubNav === targetId;
+          button.classList.toggle('is-active', active);
+          if (active) button.setAttribute('aria-current', 'page');
+          else button.removeAttribute('aria-current');
+        });
+      }
+
+      // A navegação superior, inferior e os atalhos usam os mesmos módulos funcionais.
+      document.addEventListener('click', (event) => {
+        const navButton = event.target.closest('[data-hub-nav], [data-main-nav]');
+        if (navButton) {
+          const target = navButton.dataset.hubNav || navButton.dataset.mainNav;
+          if (target) {
+            event.preventDefault();
+            navigateHubMain(target);
+          }
+          return;
+        }
+
+        const shortcut = event.target.closest('[data-hub-action]');
+        if (!shortcut) return;
+        const action = shortcut.dataset.hubAction;
+        if (action === 'ponto') navigateHubMain('view-home');
+        else if (action === 'financas') navigateHubMain('view-finance-hub');
+        else if (action === 'documentos') navigateHubMain('view-docs-hub');
+        else if (action === 'holerites') {
+          navigateHubMain('view-finance-hub');
+          switchFinanceTab('holerites');
+        }
+      });
+      // Navegação financeira por delegação: clique no ícone, texto ou cartão inteiro.
+      // O listener fica no document para não depender dos nós internos gerados pelo Lucide.
+      document.addEventListener('click', (event) => {
+        const tabButton = event.target.closest('[data-fin-tab]');
+        if (tabButton) {
+          event.preventDefault();
+          const tab = tabButton.dataset.finTab;
+          if (typeof switchFinanceTab === 'function') switchFinanceTab(tab);
+          return;
+        }
+        const backButton = event.target.closest('[data-fin-back]');
+        if (backButton) {
+          event.preventDefault();
+          if (typeof switchFinanceTab === 'function') switchFinanceTab('inicio');
+        }
+      });
+
       document.getElementById('btn-close-drawer').addEventListener('click', closeDrawer);
       document.getElementById('side-drawer-overlay').addEventListener('click', (e) => {
         if (e.target.id === 'side-drawer-overlay') closeDrawer();
@@ -122,11 +230,17 @@ let confirmCallback = null;
       document.addEventListener('click', (e) => {
         const tBtn = e.target.closest('[data-toggle-theme]');
         if (!tBtn) return;
+        const previousTheme = state.theme;
         const isDarkNow = document.documentElement.classList.contains('dark-theme');
         state.theme = isDarkNow ? 'light' : 'dark';
         const sel = document.getElementById('global-theme');
         if (sel) sel.value = state.theme;
-        saveState();
+        if (!saveState()) {
+          state.theme = previousTheme;
+          if (sel) sel.value = previousTheme || 'auto';
+          applyTheme();
+          return;
+        }
         applyTheme();
         if (typeof refreshThemeCharts === 'function') refreshThemeCharts();
         showToast(state.theme === 'dark' ? 'Tema escuro ativado' : 'Tema claro ativado', 'info');
@@ -152,10 +266,22 @@ let confirmCallback = null;
       });
 
       document.getElementById('btn-save-general-settings').addEventListener('click', () => {
+        const previous = {
+          userName: state.userName,
+          theme: state.theme,
+          liquidGlass: state.liquidGlass
+        };
         state.userName = document.getElementById('global-user-name').value.trim();
         state.theme = document.getElementById('global-theme').value;
         state.liquidGlass = document.getElementById('global-liquid-glass').checked;
-        saveState();
+        if (!saveState()) {
+          Object.assign(state, previous);
+          document.getElementById('global-user-name').value = previous.userName || '';
+          document.getElementById('global-theme').value = previous.theme || 'auto';
+          document.getElementById('global-liquid-glass').checked = Boolean(previous.liquidGlass);
+          applyTheme();
+          return;
+        }
         applyTheme();
         closeModal('modal-general-settings');
         updateGreetings();
@@ -168,8 +294,13 @@ let confirmCallback = null;
       // Backup & Restore
       document.getElementById('btn-load-demo-data').addEventListener('click', () => {
         openConfirm('Carregar dados de exemplo', 'Isso substituirá os dados atuais por empresas, registros e finanças de exemplo para teste. Continuar?', () => {
+          const previousState = JSON.parse(JSON.stringify(state));
           state = getDemoState();
-          saveState();
+          if (!saveState()) {
+            state = previousState;
+            applyTheme();
+            return;
+          }
           applyTheme();
           closeModal('modal-general-settings');
           renderHome();
@@ -188,9 +319,15 @@ let confirmCallback = null;
           if (rawBaseCurr && supportedCurrencies && Object.prototype.hasOwnProperty.call(supportedCurrencies, rawBaseCurr)) {
             freshFinance.baseCurrency = rawBaseCurr;
           }
+          const previousFinance = state.finance;
+          const previousExpenses = state.expenses;
           state.finance = freshFinance;
           state.expenses = [];
-          saveState();
+          if (!saveState()) {
+            state.finance = previousFinance;
+            state.expenses = previousExpenses;
+            return;
+          }
           closeModal('modal-general-settings');
           if (!document.getElementById('view-finance-hub').classList.contains('hidden')) renderFinanceHub();
           showToast('Dados de Finanças zerados!', 'success');
@@ -201,12 +338,12 @@ let confirmCallback = null;
       // Custom Confirm Modal Handlers
       document.getElementById('btn-confirm-cancel').addEventListener('click', () => {
         confirmCallback = null;
-        closeModal('modal-confirm');
+        closeConfirmModal();
       });
       document.getElementById('btn-confirm-ok').addEventListener('click', () => {
         const cb = confirmCallback;
         confirmCallback = null;
-        closeModal('modal-confirm');
+        closeConfirmModal();
         if (cb) cb();
       });
 
@@ -293,7 +430,6 @@ let confirmCallback = null;
       if (getPinData()) lockApp();
 
 
-      document.getElementById('btn-dash-open-drawer').addEventListener('click', openDrawer);
       document.getElementById('btn-toggle-privacy').addEventListener('click', togglePrivacyMode);
       document.addEventListener('click', (e) => {
         const navBtn = e.target.closest('[data-main-nav]');

@@ -25,6 +25,11 @@ async function renderDashboard() {
   const ym = `${y}-${m}`;
   const monthBadge = document.getElementById('dash-month-badge');
   if (monthBadge) monthBadge.textContent = now.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const dateLabel = document.getElementById('dash-date-label');
+  if (dateLabel) {
+    dateLabel.dateTime = now.toISOString().slice(0, 10);
+    dateLabel.textContent = now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }
 
   const fin = state.finance || { accounts: [], transactions: [], investments: [], otherAssets: [], debts: [], goals: [], fxRates: [] };
   const baseCurr = normalizeCurrencyCode(fin.baseCurrency || (state.companies[0] ? state.companies[0].currency : 'JPY'));

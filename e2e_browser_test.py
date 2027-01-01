@@ -244,7 +244,7 @@ async def run_tests():
               const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
               const rec = {
                 id: 'doc_e2e_1', name: 'Holerite Dezembro', cat: 'Holerites', mode: 'a4',
-                val: '2026-12-25', expired: false, del: false, created: new Date().toISOString(),
+                val: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-25`, expired: false, del: false, created: new Date().toISOString(),
                 pages: [blob]
               };
               await docsTx('readwrite', s => s.put(rec));
@@ -282,15 +282,24 @@ async def run_tests():
               state = getDefaultState();
               saveState();
               await docsTx('readwrite', s => s.clear());
-              await restoreUnifiedEncryptedBackup(fileBlob, 'senhaForte123');
+              const previewResult = await restoreUnifiedEncryptedBackup(fileBlob, 'senhaForte123');
+              const previewVisible = !document.getElementById('modal-confirm').classList.contains('hidden');
+              const previewText = document.getElementById('confirm-message').textContent;
+              document.getElementById('btn-confirm-cancel').click();
+              await restoreUnifiedEncryptedBackup(fileBlob, 'senhaForte123', true);
               const restoredDocs = await docsTx('readonly', s => s.getAll());
               return {
                 wrongPassRejected,
+                previewRequired: previewResult.stage === 'confirmation-required',
+                previewVisible,
+                previewText,
                 companiesAfterRestore: state.companies.length,
                 docsAfterRestore: restoredDocs.length
               };
             })()""")
             assert res4["wrongPassRejected"] is True, "Senha errada não foi rejeitada!"
+            assert res4["previewRequired"] is True and res4["previewVisible"] is True, "Prévia de impacto não foi exibida antes da restauração!"
+            assert "DOCUMENTOS" in res4["previewText"] and "HOLERITES" in res4["previewText"], "Prévia não detalhou documentos e holerites!"
             assert res4["companiesAfterRestore"] == 2 and res4["docsAfterRestore"] >= 1
             print("PASS E2E 4: Backup criptografado .mhbk (MHBK2 + SHA-256), rejeição de senha errada e restauração completa verificados")
 
@@ -352,7 +361,7 @@ async def run_tests():
                 const ctx = cv.getContext('2d'); ctx.fillStyle = '#e2e8f0'; ctx.fillRect(0, 0, w, h);
                 ctx.fillStyle = '#0f172a'; ctx.fillText(name, 20, 40);
                 const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.9));
-                return { id, name, cat: 'Pessoais', mode: 'a4', val: '2026-12-20', expired: false, del: false, created: new Date().toISOString(), pages: [blob] };
+                return { id, name, cat: 'Pessoais', mode: 'a4', val: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-20`, expired: false, del: false, created: new Date().toISOString(), pages: [blob] };
               };
               const dSmall = await mkDocBlob(200, 150, 'doc_small', 'Doc Pequeno');
               const dLarge = await mkDocBlob(1400, 1800, 'doc_large', 'Doc Grande');
@@ -379,7 +388,7 @@ async def run_tests():
               window.replaceAllDocsTransactional = async () => { throw new Error('Falha simulada IDB'); };
               let rollbackTriggered = false;
               try {
-                await restoreUnifiedEncryptedBackup(mhbkBlob, 'testeTransacao99');
+                await restoreUnifiedEncryptedBackup(mhbkBlob, 'testeTransacao99', true);
               } catch (e) {
                 rollbackTriggered = e.message.includes('Restauração revertida') || (e.message.includes('rollback automático NÃO pôde ser concluído') && e.message.includes('documentos'));
               }
@@ -388,7 +397,7 @@ async def run_tests():
               // Agora restauração real completa
               await replaceAllDocsTransactional([]);
               await replaceAllPayslipsTransactional([]);
-              const resOk = await restoreUnifiedEncryptedBackup(mhbkBlob, 'testeTransacao99');
+              const resOk = await restoreUnifiedEncryptedBackup(mhbkBlob, 'testeTransacao99', true);
               const verifyDocs = await listAllDocRecordsStrict();
               const verifyPs = await listAllPayslipRecords();
               return { rollbackTriggered, ok: resOk.ok, docsRestored: verifyDocs.length, psRestored: verifyPs.length };
@@ -427,20 +436,34 @@ async def run_tests():
               state.finance.fxRates = [];
               state.finance.transactions.push({ id: 'tx_brl_1', type: 'expense', date: new Date().toISOString().slice(0, 10), desc: 'Mercado BR', amount: 500, category: 'Alimentação', currency: 'BRL', accountId: '' });
               state.finance.investments.push({ id: 'inv_brl_1', name: 'Tesouro BR', type: 'Renda Fixa', currency: 'BRL', rate: 10, amount: 2000 });
-              saveState();
+              const initialSaveOk = saveState();
               openFinanceHub();
               switchFinanceTab('categorias');
               const catNoticeNoFx = document.getElementById('fin-cat-fx-notice').textContent;
               switchFinanceTab('investimentos');
               const invNoticeNoFx = document.getElementById('fin-inv-fx-notice').textContent;
-              const evoText = document.getElementById('fin-evo-cards').innerText;
-              document.getElementById('btn-save-nw-snapshot').click();
+              const evoCards = document.getElementById('fin-evo-cards');
+              const evoText = evoCards ? evoCards.innerText : '';
+              const evoHtml = evoCards ? evoCards.innerHTML : '';
+              const investmentTabClass = document.getElementById('fin-tab-investimentos').className;
+              const activeTab = activeFinTab;
+              const snapshotButton = document.getElementById('btn-save-nw-snapshot');
+              const snapshotButtonVisible = Boolean(snapshotButton && snapshotButton.getClientRects().length);
+              snapshotButton?.click();
               const snapCount = (state.finance.netWorthSnapshots || []).length;
               return {
                 catNoticeNoFx,
                 invNoticeNoFx,
                 evoText,
+                evoHtml,
+                investmentTabClass,
+                activeTab,
+                snapshotButtonVisible,
+                initialSaveOk,
                 snapCount,
+                externalStorageConflict,
+                storageInitialized,
+                toastText: document.getElementById('toast-container')?.innerText || '',
                 balCur: document.getElementById('fin-bal-current').textContent,
                 balEnd: document.getElementById('fin-bal-monthend').textContent,
                 balProj: document.getElementById('fin-bal-projected').textContent
@@ -448,7 +471,8 @@ async def run_tests():
             })()""")
             assert "Moedas separadas" in res11["catNoticeNoFx"]
             assert "Gráfico exibindo apenas" in res11["invNoticeNoFx"]
-            assert "Patrimônio atual" in res11["evoText"] and res11["snapCount"] >= 1
+            assert "Patrimônio atual" in res11["evoText"], f"E2E 11: evolução não renderizada: {res11}"
+            assert res11["snapCount"] >= 1, f"E2E 11: snapshot não salvo: {res11}"
             print("PASS E2E 11: Isolamento multi-moeda em gráficos, saldos temporais e MINHA EVOLUÇÃO verificados")
 
             # Test 12: v3.2 - Conferência de Pagamento (Holerite vs Estimativa)
@@ -1045,7 +1069,7 @@ async def run_tests():
               }
               state = getDefaultState();
               saveState();
-              const rest = await restoreUnifiedEncryptedBackup(capturedBlob, 'SenhaMigracao36');
+              const rest = await restoreUnifiedEncryptedBackup(capturedBlob, 'SenhaMigracao36', true);
               const nwAfter = computeNetWorthSummary(state.finance, 'JPY', new Date()).netWorthByCurr.JPY;
               return {
                 migratedVer: migrated.schemaVersion,
@@ -1350,9 +1374,12 @@ async def run_tests():
 
               // Limpa estado e docs e restaura backup válido, conferindo conteúdo (não apenas contagem)
               await replaceAllDocsTransactional([]);
+              // A restauração agora exige snapshot estrito sem fallback temporário/stale.
+              memoryDocsFallback = [];
+              memoryPayslipsFallback = [];
               state = getDefaultState();
               saveState();
-              const restOk = await restoreUnifiedEncryptedBackup(capturedBlob, 'Senha37Forte');
+              const restOk = await restoreUnifiedEncryptedBackup(capturedBlob, 'Senha37Forte', true);
               const docsAfter = await listAllDocRecordsStrict();
               const hasDoc37 = docsAfter.some(d => d.id === 'doc_37' && d.name === 'Doc 37');
 
@@ -1464,7 +1491,7 @@ async def run_tests():
 
               // Restaura em ambiente sem assinatura -> deve restaurar sigA
               localStorage.removeItem('meu_hub_testes_sig_v1');
-              await restoreUnifiedEncryptedBackup(blobWithSig, 'Senha40Forte');
+              await restoreUnifiedEncryptedBackup(blobWithSig, 'Senha40Forte', true);
               const sigRestored = localStorage.getItem('meu_hub_testes_sig_v1') === sigA;
 
               // Backup legado sem extras.encryptedSignature -> deve preservar sigB existente no dispositivo
@@ -1477,7 +1504,7 @@ async def run_tests():
                 URL.createObjectURL = origCreate;
               }
               localStorage.setItem('meu_hub_testes_sig_v1', sigB);
-              await restoreUnifiedEncryptedBackup(blobNoSig, 'Senha40Forte');
+              await restoreUnifiedEncryptedBackup(blobNoSig, 'Senha40Forte', true);
               const sigPreservedOnLegacy = localStorage.getItem('meu_hub_testes_sig_v1') === sigB;
 
               // Assinatura malformada deve ser rejeitada
@@ -1520,7 +1547,7 @@ async def run_tests():
                 URL.createObjectURL = origCreate;
               }
               await replaceAllDocsTransactional([]);
-              await restoreUnifiedEncryptedBackup(captured, 'Senha41Forte');
+              await restoreUnifiedEncryptedBackup(captured, 'Senha41Forte', true);
               const docs = await listAllDocRecordsStrict();
               const d = docs.find(x => x.id === 'doc_mime');
               const mime0 = d && d.pages[0] ? d.pages[0].type : null;
@@ -1544,14 +1571,14 @@ async def run_tests():
               const iv = crypto.getRandomValues(new Uint8Array(12));
               const ciph = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveAesKey('Senha41Forte', s), fp);
               const legacyBlob = new Blob([MHBK_MAGIC_V2, s, iv, ciph], { type: 'application/octet-stream' });
-              await restoreUnifiedEncryptedBackup(legacyBlob, 'Senha41Forte');
+              await restoreUnifiedEncryptedBackup(legacyBlob, 'Senha41Forte', true);
               const legDocs = await listAllDocRecordsStrict();
               const legDoc = legDocs.find(x => x.id === 'doc_old_mime');
               const legacyFallbackMime = legDoc && legDoc.pages[0] ? legDoc.pages[0].type : null;
 
               // Também testa MHBK1 (legado sem hash SHA-256)
               const mhbk1Blob = new Blob([MHBK_MAGIC_V1, s, iv, await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveAesKey('Senha41Forte', s), bb)], { type: 'application/octet-stream' });
-              const resV1 = await restoreUnifiedEncryptedBackup(mhbk1Blob, 'Senha41Forte');
+              const resV1 = await restoreUnifiedEncryptedBackup(mhbk1Blob, 'Senha41Forte', true);
 
               return { mime0, mime1, legacyFallbackMime, resV1Ok: resV1.ok, resV1Ver: resV1.formatVersion };
             })()""")
@@ -1577,12 +1604,12 @@ async def run_tests():
               try {
                 // Falha tanto na escrita quanto no rollback de documentos
                 replaceAllDocsTransactional = async () => { throw new Error('IDB_DOCS_FAIL'); };
-                try { await restoreUnifiedEncryptedBackup(validBlob, 'Senha42Forte'); } catch (e) { msgDocs = e.message || String(e); }
+                try { await restoreUnifiedEncryptedBackup(validBlob, 'Senha42Forte', true); } catch (e) { msgDocs = e.message || String(e); }
                 replaceAllDocsTransactional = origDocs;
 
                 // Falha tanto na escrita quanto no rollback de holerites
                 replaceAllPayslipsTransactional = async () => { throw new Error('IDB_PS_FAIL'); };
-                try { await restoreUnifiedEncryptedBackup(validBlob, 'Senha42Forte'); } catch (e) { msgPs = e.message || String(e); }
+                try { await restoreUnifiedEncryptedBackup(validBlob, 'Senha42Forte', true); } catch (e) { msgPs = e.message || String(e); }
               } finally {
                 replaceAllDocsTransactional = origDocs;
                 replaceAllPayslipsTransactional = origPs;
@@ -3774,6 +3801,94 @@ async def run_tests():
                     "const t=state.finance.transactions.find(x=>x.desc.startsWith('E109'));return t?{amount:t.amount,toAmount:t.toAmount,toCurrency:t.toCurrency,fxFee:t.fxFee,fxRateUsed:t.fxRateUsed}:null;})()")
                 assert transfer_jpy == {"amount":1000,"toAmount":2,"toCurrency":"JPY","fxFee":0.5,"fxRateUsed":0.002}, f"E109 BRL to JPY transfer precision: {transfer_jpy}"
                 print("PASS E2E 109: transferência BRL/JPY respeita precisão zero-casas do iene")
+
+
+            # Test 110: navegação real dos cartões de Finanças e ações de Holerites/Carteira de Investimentos
+            res110 = await cdp_eval(ws, 8510, """(() => {
+              state = getDefaultState();
+              state.companies = [{
+                id: 'c_ui110', name: 'Empresa UI Teste', currency: 'JPY',
+                hourlyRate: 1200, employmentType: 'direct'
+              }];
+              state.payslipStatements = [{
+                id: 'p_ui110', companyId: 'c_ui110', companyNameSnapshot: 'Empresa UI Teste',
+                referenceMonth: '2026-12', paymentDate: '2026-12-31', currency: 'JPY',
+                employmentTypeSnapshot: 'direct', earnings: [], deductions: [],
+                grossTotal: 1000, deductionsTotal: 100, netTotal: 900, notes: ''
+              }];
+              state.finance.investments = [{
+                id: 'inv_ui110', name: 'ETF UI Teste', type: 'ETF', valuationMode: 'market',
+                ticker: 'UITEST', exchange: 'NASDAQ', currency: 'USD', quoteCurrency: 'USD',
+                currentValue: null, amount: 0, investedCapital: 0, costBasisComplete: true
+              }];
+              state.finance.investmentOperations = [];
+              state.finance.investmentQuotes = [];
+              state.finance.investmentCorporateActions = [];
+              saveState(true);
+              openFinanceHub();
+              switchFinanceTab('inicio');
+
+              const holeritesCard = document.querySelector('[data-fin-tab="holerites"]');
+              if (!holeritesCard) throw new Error('Cartão Holerites ausente');
+              holeritesCard.click();
+              const navigatedToPayslips = activeFinTab === 'holerites'
+                && !document.getElementById('fin-tab-holerites').classList.contains('hidden');
+
+              const backButton = document.querySelector('[data-fin-back]');
+              if (!backButton) throw new Error('Botão voltar de Finanças ausente');
+              backButton.click();
+              const returnedToFinanceHome = activeFinTab === 'inicio'
+                && !document.getElementById('fin-tab-inicio').classList.contains('hidden');
+
+              const investmentsCard = document.querySelector('[data-fin-tab="investimentos"]');
+              if (!investmentsCard) throw new Error('Cartão Carteira de investimentos ausente');
+              investmentsCard.click();
+              const navigatedToInvestments = activeFinTab === 'investimentos'
+                && !document.getElementById('fin-tab-investimentos').classList.contains('hidden');
+
+              const marketButton = document.querySelector('[data-add-market-operation="inv_ui110"]');
+              if (!marketButton) throw new Error('Ação de registrar compra/venda ausente');
+              marketButton.click();
+              const operationModalOpened = !document.getElementById('modal-market-investment-operation').classList.contains('hidden');
+              document.getElementById('market-op-date').value = '2026-12-31';
+              document.getElementById('market-op-quantity').value = '2';
+              document.getElementById('market-op-price').value = '10';
+              document.getElementById('market-op-fees').value = '1';
+              document.getElementById('market-op-taxes').value = '0';
+              document.getElementById('form-market-investment-operation').dispatchEvent(
+                new Event('submit', { bubbles: true, cancelable: true })
+              );
+              const operationSaved = state.finance.investmentOperations.some(op =>
+                op.investmentId === 'inv_ui110' && op.side === 'buy'
+                && op.quantity === 2 && op.unitPrice === 10 && op.fees === 1
+              );
+              const operationModalClosed = document.getElementById('modal-market-investment-operation').classList.contains('hidden');
+
+              switchFinanceTab('holerites');
+              let printedPayslipId = null;
+              const originalGenerate = generatePayslipPdf;
+              generatePayslipPdf = (record) => { printedPayslipId = record && record.id; };
+              document.querySelector('[data-print-payslip="p_ui110"]').click();
+              generatePayslipPdf = originalGenerate;
+              const pdfActionDispatched = printedPayslipId === 'p_ui110';
+
+              document.querySelector('[data-edit-payslip="p_ui110"]').click();
+              const editModalOpened = !document.getElementById('modal-payslip-statement').classList.contains('hidden');
+              closeModal('modal-payslip-statement');
+
+              document.querySelector('[data-delete-payslip="p_ui110"]').click();
+              const deleteConfirmOpened = !document.getElementById('modal-confirm').classList.contains('hidden');
+              document.getElementById('btn-confirm-ok').click();
+              const payslipDeleted = !state.payslipStatements.some(item => item.id === 'p_ui110');
+
+              return {
+                navigatedToPayslips, returnedToFinanceHome, navigatedToInvestments,
+                operationModalOpened, operationSaved, operationModalClosed,
+                pdfActionDispatched, editModalOpened, deleteConfirmOpened, payslipDeleted
+              };
+            })()""")
+            assert all(res110.values()), f"E2E 110: navegação/ações de Finanças não concluídas: {res110}"
+            print("PASS E2E 110: cartões de Finanças, compra de ativo de mercado e ações PDF/editar/excluir de Holerites verificadas")
 
     finally:
         proc.terminate()
