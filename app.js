@@ -2,6 +2,7 @@
 
 let confirmCallback = null;
 let confirmModalOriginalParent = null;
+let confirmParentBackdropState = null;
 
       function showToast(msg, type = 'info') {
         const container = document.getElementById('toast-container');
@@ -42,9 +43,15 @@ let confirmModalOriginalParent = null;
         const modal = document.getElementById('modal-confirm');
         if (parentModalId) {
           const parent = document.getElementById(parentModalId);
-          if (parent && modal.parentElement !== parent) {
-            if (!confirmModalOriginalParent) confirmModalOriginalParent = modal.parentElement;
-            parent.appendChild(modal);
+          if (parent) {
+            if (!confirmParentBackdropState) {
+              confirmParentBackdropState = { element: parent, backgroundColor: parent.style.backgroundColor };
+            }
+            parent.style.backgroundColor = 'transparent';
+            if (modal.parentElement !== parent) {
+              if (!confirmModalOriginalParent) confirmModalOriginalParent = modal.parentElement;
+              parent.appendChild(modal);
+            }
           }
         } else if (confirmModalOriginalParent) {
           confirmModalOriginalParent.appendChild(modal);
@@ -59,6 +66,10 @@ let confirmModalOriginalParent = null;
       function closeConfirmModal() {
         const modal = document.getElementById('modal-confirm');
         modal.classList.add('hidden');
+        if (confirmParentBackdropState) {
+          confirmParentBackdropState.element.style.backgroundColor = confirmParentBackdropState.backgroundColor;
+          confirmParentBackdropState = null;
+        }
         if (confirmModalOriginalParent) {
           confirmModalOriginalParent.appendChild(modal);
           confirmModalOriginalParent = null;
