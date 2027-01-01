@@ -335,7 +335,7 @@ function formatRestoreImpactPreviewMessage(preview) {
     '',
     'Se cancelar, nenhum dado será alterado.'
   );
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 
 function buildRestoreImpactPreview(format, backupPayload, currentSnapshot = {}) {
@@ -1076,11 +1076,7 @@ function initBackupListeners() {
     const f = e.target.files[0];
     e.target.value = '';
     if (!f) return;
-    openConfirm(
-      'Restaurar Backup Criptografado',
-      `O arquivo "${f.name}" substituirá os dados e documentos atuais (com reversão automática em caso de erro). Deseja continuar?`,
-      () => askEncryptedBackupPass(false, (p) => restoreUnifiedEncryptedBackup(f, p))
-    );
+    askEncryptedBackupPass(false, (p) => restoreUnifiedEncryptedBackup(f, p));
   });
 
   const btnDiag = document.getElementById('btn-open-backup-diag');
