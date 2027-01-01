@@ -45,8 +45,14 @@ let confirmParentBackdropState = null;
           const parent = document.getElementById(parentModalId);
           if (parent) {
             if (!confirmParentBackdropState) {
-              confirmParentBackdropState = { element: parent, backgroundColor: parent.style.backgroundColor };
+              confirmParentBackdropState = {
+                element: parent,
+                backgroundColor: parent.style.backgroundColor,
+                hadBackdropClass: parent.classList.contains('bg-slate-900/60'),
+                hadBlurClass: parent.classList.contains('backdrop-blur-xs')
+              };
             }
+            parent.classList.remove('bg-slate-900/60', 'backdrop-blur-xs');
             parent.style.backgroundColor = 'transparent';
             if (modal.parentElement !== parent) {
               if (!confirmModalOriginalParent) confirmModalOriginalParent = modal.parentElement;
@@ -68,6 +74,8 @@ let confirmParentBackdropState = null;
         modal.classList.add('hidden');
         if (confirmParentBackdropState) {
           confirmParentBackdropState.element.style.backgroundColor = confirmParentBackdropState.backgroundColor;
+          if (confirmParentBackdropState.hadBackdropClass) confirmParentBackdropState.element.classList.add('bg-slate-900/60');
+          if (confirmParentBackdropState.hadBlurClass) confirmParentBackdropState.element.classList.add('backdrop-blur-xs');
           confirmParentBackdropState = null;
         }
         if (confirmModalOriginalParent) {
