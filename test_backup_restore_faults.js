@@ -237,6 +237,11 @@ async function run() {
     assert.deepStrictEqual(preview.payslips, { backupCount: null, currentCount: 1, effect: 'preserve' });
     assert.deepStrictEqual(preview.signature, { backupIncluded: false, currentPresent: true, effect: 'preserve' });
     assert.ok(preview.warnings[0].includes('somente os dados principais'));
+    const jsonImpactMessage = env.ctx.formatRestoreImpactPreviewMessage(preview);
+    assert.ok(jsonImpactMessage.includes('backup JSON'));
+    assert.ok(jsonImpactMessage.includes('será preservado'));
+    assert.ok(jsonImpactMessage.includes('Documentos: backup não informado | atual 1'));
+    assert.ok(jsonImpactMessage.includes('ATENÇÃO: Este JSON substitui somente os dados principais'));
     console.log('PASS: prévia JSON deixa explícito que documentos, holerites e assinatura são preservados');
   }
   {
