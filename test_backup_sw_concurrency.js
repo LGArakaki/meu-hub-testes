@@ -192,10 +192,10 @@ function makeBackupEnv() {
       return { id: 'recovery-concurrency-test', status: 'verified' };
     }
   };
-  ctx.createUnifiedEncryptedBackup = async () => new NodeBlob(['MHBK2', new Uint8Array(40)]);
   vm.runInContext('state = loadState();', ctx);
   ctx.listAllDocRecordsStrict = async () => idbDocs.map((d) => ({ ...d }));
   ctx.listAllPayslipRecordsStrict = async () => idbPayslips.map((p) => ({ ...p }));
+  ctx.listAllPayslipRecords = async () => idbPayslips.map((p) => ({ ...p }));
   ctx.replaceAllDocsTransactional = async (docs) => {
     if (failDocsWrite) throw new Error('DOCS_TX_FAIL');
     idbDocs = docs.map((d) => ({ ...d }));
