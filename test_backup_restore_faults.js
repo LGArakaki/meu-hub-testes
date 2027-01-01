@@ -24,7 +24,7 @@ function makeEnv() {
   let corruptDocsAfterNextWrite = false, corruptPayslipsAfterNextWrite = false;
   let docsWriteCount = 0, payslipsWriteCount = 0;
   let failDocsWriteOnCall = 0, failPayslipsWriteOnCall = 0;
-  let failDocsReadAt = 0, docsReadCount = 0, failPayslipsRead = false;
+  let failDocsReadAt = 0, docsReadCount = 0, failPayslipsRead = false, failRecoveryCopy = false;
   const events = [];
   const localStorage = {
     getItem(key) { return kv.has(key) ? kv.get(key) : null; },
@@ -99,6 +99,8 @@ function makeEnv() {
   };
   ctx.window.MeuHubRecoveryStore = {
     async createVerifiedCopy(blob, metadata) {
+      events.push('recovery-copy-attempt');
+      if (failRecoveryCopy) throw new Error('injected recovery copy failure');
       events.push('recovery-copy-verified');
       assert.ok(blob instanceof Blob, 'cópia de recuperação deve ser um Blob');
       assert.strictEqual(metadata && metadata.source, 'MHBK');
@@ -124,7 +126,8 @@ function makeEnv() {
     corruptPayslipsAfterNextWrite() { corruptPayslipsAfterNextWrite = true; },
     failDocsReadDuringVerification() { failDocsReadAt = docsReadCount + 1; },
     failPayslipsReadDuringSnapshot() { failPayslipsRead = true; },
-    failSaveAfterWrite() { failSaveAfterWrite = true; }
+    failSaveAfterWrite() { failSaveAfterWrite = true; },
+    failRecoveryCopy() { failRecoveryCopy = true; }
   };
 }
 
@@ -161,6 +164,20 @@ async function makeBackup(env, stateOverride = null, trailingBytes = 0, docsFixt
   return new Blob(['MHBK2', salt, iv, cipher], { type: 'application/octet-stream' });
 }
 
+async function testRecoveryCopyFailureBlocksRestore() {
+  const env = makeEnv();
+  const backup = await makeBackup(env);
+  env.failRecoveryCopy();
+  await assert.rejects(
+    () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
+    /injected recovery copy failure/
+  );
+  assert.ok(!env.events.some(event => event.startsWith('write-') || event === 'save-state'),
+    'falha na cópia independente deve bloquear todas as escritas operacionais');
+  await assertOriginalDataRestored(env, 'falha na cópia independente');
+  console.log('PASS: falha na cópia independente bloqueia a restauração antes de qualquer escrita');
+}
+
 async function assertOriginalDataRestored(env, label) {
   const restoredState = JSON.parse(vm.runInContext('JSON.stringify(state)', env.ctx));
   assert.deepStrictEqual(restoredState, {
@@ -180,6 +197,7 @@ async function assertOriginalDataRestored(env, label) {
 }
 
 async function run() {
+  await testRecoveryCopyFailureBlocksRestore();
   {
     const env = makeEnv();
     const backupPayload = {
