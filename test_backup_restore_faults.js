@@ -113,7 +113,7 @@ function makeEnv() {
   };
 }
 
-async function makeBackup(env, stateOverride = null, trailingBytes = 0, docsFixture = [], payslipsFixture = null) {
+async function makeBackup(env, stateOverride = null, trailingBytes = 0, docsFixture = [], payslipsFixture = null, omitFields = []) {
   const encoder = new TextEncoder();
   const docBinaryParts = [];
   const docMetadata = docsFixture.map(({ record, pages }) => ({
@@ -132,6 +132,7 @@ async function makeBackup(env, stateOverride = null, trailingBytes = 0, docsFixt
     payslips: payslipsFixture || [{ id: 'pay-restored', companyId: 'company-restored', name: 'Holerite restaurado' }],
     docs: docMetadata, extras: { encryptedSignature: env.newSignature }
   };
+  for (const field of omitFields) delete payload[field];
   const json = encoder.encode(JSON.stringify(payload));
   const body = await new Blob([new Uint32Array([json.length]), json, ...docBinaryParts]).arrayBuffer();
   const bodyWithTrailing = trailingBytes > 0
@@ -236,7 +237,37 @@ async function run() {
     const env = makeEnv();
     assert.throws(() => env.ctx.buildRestoreImpactPreview('UNKNOWN', {}, {}), /Formato de restauração não reconhecido/);
     assert.throws(() => env.ctx.buildRestoreImpactPreview('MHBK', null, {}), /Payload inválido/);
-    console.log('PASS: prévia rejeita formato ou payload inválido');
+    assert.throws(
+      () => env.ctx.buildRestoreImpactPreview('MHBK', { state: { companies: [] }, docs: [] }, {}),
+      /Backup MHBK incompleto: campo "payslips" ausente ou inválido/
+    );
+    assert.throws(
+      () => env.ctx.buildRestoreImpactPreview('MHBK', { state: { companies: [] }, payslips: [] }, {}),
+      /Backup MHBK incompleto: campo "docs" ausente ou inválido/
+    );
+    console.log('PASS: prévia rejeita formato/payload inválido e MHBK sem coleções obrigatórias');
+  }
+  {
+    const env = makeEnv(), backup = await makeBackup(env, null, 0, [], null, ['docs']);
+    await assert.rejects(
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      /Backup MHBK incompleto: campo "docs" ausente ou inválido/
+    );
+    assert.ok(!env.events.some(event => event.startsWith('write-')),
+      'MHBK sem docs deve ser rejeitado antes de qualquer gravação');
+    await assertOriginalDataRestored(env, 'MHBK sem campo docs');
+    console.log('PASS: restauração rejeita MHBK sem docs sem alterar dados atuais');
+  }
+  {
+    const env = makeEnv(), backup = await makeBackup(env, null, 0, [], null, ['payslips']);
+    await assert.rejects(
+      () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123'),
+      /Backup MHBK incompleto: campo "payslips" ausente ou inválido/
+    );
+    assert.ok(!env.events.some(event => event.startsWith('write-')),
+      'MHBK sem payslips deve ser rejeitado antes de qualquer gravação');
+    await assertOriginalDataRestored(env, 'MHBK sem campo payslips');
+    console.log('PASS: restauração rejeita MHBK sem payslips sem alterar dados atuais');
   }
   {
     const env = makeEnv(), backup = await makeBackup(env);
