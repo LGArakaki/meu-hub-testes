@@ -111,11 +111,12 @@ async function deriveAesKey(pass, salt) {
   );
 }
 
-function askEncryptedBackupPass(isCreate, onRun) {
-  document.getElementById('enc-pass-title').textContent = isCreate ? 'Criar Backup Criptografado' : 'Restaurar Backup Criptografado';
-  document.getElementById('enc-pass-help').textContent = isCreate
-    ? 'Use 8 ou mais caracteres. Sem essa senha não é possível recuperar o arquivo.'
-    : 'Digite a senha usada ao gerar este backup (.mhbk).';
+function askEncryptedBackupPass(isCreate, onRun, options = {}) {
+  const recoveryOnly = Boolean(options && options.recoveryOnly);
+  document.getElementById('enc-pass-title').textContent = recoveryOnly ? 'Proteger cópia de recuperação' : (isCreate ? 'Criar Backup Criptografado' : 'Restaurar Backup Criptografado');
+  document.getElementById('enc-pass-help').textContent = recoveryOnly
+    ? 'Defina uma senha com 8 ou mais caracteres. Ela protegerá a cópia local de recuperação e será necessária para restaurá-la.'
+    : (isCreate ? 'Use 8 ou mais caracteres. Sem essa senha não é possível recuperar o arquivo.' : 'Digite a senha usada ao gerar este backup (.mhbk).');
   document.getElementById('enc-pass-2-wrap').classList.toggle('hidden', !isCreate);
   document.getElementById('enc-pass-1').value = '';
   document.getElementById('enc-pass-2').value = '';
@@ -996,6 +997,17 @@ function validateLegacyJsonBackup(parsed) {
   return { ok: true, warnings, summary };
 }
 
+async function prepareRecoveryCopyForLegacyJsonRestore(pass) {
+  if (storageRecoveryState && storageRecoveryState.corrupted) {
+    throw new Error('O estado principal está sinalizado como corrompido. Não é seguro gerar uma cópia automática; restauração JSON bloqueada.');
+  }
+  if (!window.MeuHubRecoveryStore || typeof window.MeuHubRecoveryStore.createVerifiedCopy !== 'function') {
+    throw new Error('Armazenamento independente de recuperação indisponível. Nenhum dado foi alterado.');
+  }
+  const recoveryBlob = await createUnifiedEncryptedBackup(pass, { returnBlob: true });
+  await window.MeuHubRecoveryStore.createVerifiedCopy(recoveryBlob, { source: 'JSON' });
+}
+
 function executeLegacyJsonRestore(parsed) {
   const validation = validateLegacyJsonBackup(parsed);
   if (!validation.ok) {
@@ -1182,12 +1194,14 @@ function initBackupListeners() {
       openConfirm(
         'Revisar impacto da restauração JSON',
         formatRestoreImpactPreviewMessage(preview),
-        async () => {
-          try {
-            await executeLegacyJsonRestore(parsed);
-          } catch (restoreError) {
-            showToast(restoreError && restoreError.message ? restoreError.message : 'Falha ao restaurar o backup JSON.', 'error');
-          }
+        () => {
+          askEncryptedBackupPass(true, async (recoveryPass) => {
+            await prepareRecoveryCopyForLegacyJsonRestore(recoveryPass);
+            const result = executeLegacyJsonRestore(parsed);
+            if (!result || !result.ok) {
+              throw new Error(result && result.error ? result.error : 'A restauração JSON não foi confirmada.');
+            }
+          }, { recoveryOnly: true });
         }
       );
     };
