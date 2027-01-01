@@ -417,27 +417,16 @@ async function run() {
   {
     const env = makeEnv(), backup = await makeBackup(env);
     env.ctx.storageRecoveryState = { corrupted: true, rawBackup: '{preserved-corrupt-source', reason: 'fixture corruption' };
-    env.failDocsWrite();
     await assert.rejects(
       () => env.ctx.restoreUnifiedEncryptedBackup(backup, 'FaultTest123', true),
-      /rollback automático NÃO pôde ser concluído integralmente para: dados principais/
+      /estado principal está sinalizado como corrompido/
     );
-    assert.strictEqual(vm.runInContext('state.companies[0].id', env.ctx), 'company-restored',
-      'sem rollback primário confiável, a memória deve refletir o estado restaurado que permaneceu persistido');
-    const durablePrimary = JSON.parse(env.kv.get('meu_hub_testes_state_v1'));
-    assert.deepStrictEqual(durablePrimary.companies.map(company => company.id), ['company-restored'],
-      'o estado principal persistido deve continuar sendo o estado restaurado');
-    assert.deepStrictEqual(
-      JSON.parse(vm.runInContext('JSON.stringify(state)', env.ctx)),
-      durablePrimary,
-      'memória e estado principal persistido devem permanecer alinhados após rollback incompleto'
-    );
-    assert.strictEqual(env.events.filter(event => event === 'save-state').length, 1,
-      'sem snapshot íntegro anterior, não deve haver uma falsa gravação de rollback do state persistido');
-    assert.strictEqual(env.ctx.storageRecoveryState.corrupted, true,
-      'evidência de corrupção anterior deve permanecer até uma restauração integral');
+    assert.ok(!env.events.some(event => event.startsWith('write-')),
+      'estado principal corrompido deve bloquear antes de qualquer escrita operacional');
+    assert.strictEqual(env.ctx.storageRecoveryState.corrupted, true);
     assert.strictEqual(env.ctx.storageRecoveryState.rawBackup, '{preserved-corrupt-source');
-    console.log('PASS: restauração parcial sobre estado previamente corrompido é reportada como rollback incompleto e preserva a evidência');
+    await assertOriginalDataRestored(env, 'bloqueio preventivo por corrupção prévia');
+    console.log('PASS: restauração é bloqueada quando o estado principal já está corrompido');
   }
   {
     const env = makeEnv(), backup = await makeBackup(env);
