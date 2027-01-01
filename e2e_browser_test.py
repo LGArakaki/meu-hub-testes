@@ -282,15 +282,24 @@ async def run_tests():
               state = getDefaultState();
               saveState();
               await docsTx('readwrite', s => s.clear());
-              await restoreUnifiedEncryptedBackup(fileBlob, 'senhaForte123');
+              const previewResult = await restoreUnifiedEncryptedBackup(fileBlob, 'senhaForte123');
+              const previewVisible = !document.getElementById('modal-confirm').classList.contains('hidden');
+              const previewText = document.getElementById('confirm-message').textContent;
+              document.getElementById('btn-confirm-cancel').click();
+              await restoreUnifiedEncryptedBackup(fileBlob, 'senhaForte123', true);
               const restoredDocs = await docsTx('readonly', s => s.getAll());
               return {
                 wrongPassRejected,
+                previewRequired: previewResult.stage === 'confirmation-required',
+                previewVisible,
+                previewText,
                 companiesAfterRestore: state.companies.length,
                 docsAfterRestore: restoredDocs.length
               };
             })()""")
             assert res4["wrongPassRejected"] is True, "Senha errada não foi rejeitada!"
+            assert res4["previewRequired"] is True and res4["previewVisible"] is True, "Prévia de impacto não foi exibida antes da restauração!"
+            assert "DOCUMENTOS" in res4["previewText"] and "HOLERITES" in res4["previewText"], "Prévia não detalhou documentos e holerites!"
             assert res4["companiesAfterRestore"] == 2 and res4["docsAfterRestore"] >= 1
             print("PASS E2E 4: Backup criptografado .mhbk (MHBK2 + SHA-256), rejeição de senha errada e restauração completa verificados")
 
