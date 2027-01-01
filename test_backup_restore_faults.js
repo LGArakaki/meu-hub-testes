@@ -97,7 +97,22 @@ function makeEnv() {
     }
     return payslips.length;
   };
+  ctx.window.MeuHubRecoveryStore = {
+    async createVerifiedCopy(blob, metadata) {
+      events.push('recovery-copy-verified');
+      assert.ok(blob instanceof Blob, 'cópia de recuperação deve ser um Blob');
+      assert.strictEqual(metadata && metadata.source, 'MHBK');
+      return { id: 'recovery-test-id', status: 'verified' };
+    }
+  };
   vm.runInContext(backupCode, ctx);
+  // O teste de restauração injeta a geração do artefato atual para isolar
+  // o contrato de ordenação sem depender de APIs de download do navegador.
+  ctx.createUnifiedEncryptedBackup = async (_pass, options) => {
+    assert.strictEqual(options && options.returnBlob, true);
+    events.push('create-recovery-backup');
+    return new Blob(['MHBK2', new Uint8Array(40)]);
+  };
   return {
     ctx, kv, events, originalSignature, newSignature, getDocs: () => docs, getPayslips: () => payslips,
     failDocsWrite() { failNextDocsWrite = true; },
